@@ -143,9 +143,12 @@ def test_probe_dm_218_self_update_from_the_button_to_the_new_heartbeat(
 
 
 def test_the_releases_the_panel_knows_are_written_out() -> None:
-    """The real table, written out: one release with ``self-update`` -- the
-    Panel's own pin, the last of it."""
+    """The real table, written out: the releases with ``self-update`` -- the
+    Panel's own pin, the last of it.
+
+    Changed by DM-226, by the dispatcher's word: the raise of the machine's
+    pin to v0.1.13 adds its row."""
     import pridem
 
-    assert verbs.MACHINE_RELEASES == ("v0.1.12",)
+    assert verbs.MACHINE_RELEASES == ("v0.1.12", "v0.1.13")
     assert verbs.MACHINE_RELEASES[-1] == f"v{pridem.__version__}"

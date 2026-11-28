@@ -78,7 +78,9 @@ def test_a_box_whose_machine_is_not_known_is_refused(
 
 
 @pytest.mark.parametrize(
-    "tag", ["v0.1.11", "v0.1.13", "0.1.12", "v0.1.12 ", "latest", "", 12]
+    # changed by DM-226: v0.1.13 is in the table now; v0.1.14 is not
+    "tag",
+    ["v0.1.11", "v0.1.14", "0.1.12", "v0.1.12 ", "latest", "", 12],
 )
 def test_a_tag_that_is_no_release_of_the_table_is_refused(
     world: World, tag: object
