@@ -23,6 +23,9 @@
   --err-bg: rgba(229, 83, 75, 0.12);
   --err-line: rgba(229, 83, 75, 0.4);
   --main: #316dca;
+  --dim: #545d68;
+  --ac-line: rgba(83, 155, 245, 0.4);
+  --ac-bg: rgba(83, 155, 245, 0.08);
   --on-main: #ffffff;
   --logo-from: #539bf5;
   --logo-to: #986ee2;

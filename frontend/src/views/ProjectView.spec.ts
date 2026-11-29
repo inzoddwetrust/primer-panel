@@ -1,3 +1,4 @@
+import { BUILT_IN } from '../texts'
 import { describe, expect, it } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import ProjectView from './ProjectView.vue'
@@ -213,5 +214,23 @@ describe('a project’s people and invites', () => {
     expect(holder.wrapper.get('[data-test="add-server"]').attributes('href')).toBe(
       '/projects/pa/servers/new',
     )
+  })
+
+  it('keeps "appoint an admin" inactive until a person is chosen (DM-221)', async () => {
+    const { wrapper, asked } = await page(ProjectView, { projectId: 'pa' }, me(true, []), answers())
+    const button = wrapper.get('[data-test="appoint-submit"]')
+    expect(button.attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-test="appoint"]').trigger('submit')
+    expect(asked.some((a) => a.method === 'POST' && a.path.endsWith('/members'))).toBe(false)
+    // the pair: a person chosen -- the button works
+    await wrapper.get('[data-test="appoint-person"]').setValue('n')
+    expect(wrapper.get('[data-test="appoint-submit"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('says each right by its words, never by its code (DM-221)', async () => {
+    const { wrapper } = await page(ProjectView, { projectId: 'pa' }, me(true, []), answers())
+    const box = wrapper.get('[data-test="invite-form"]').text()
+    expect(box).toContain(BUILT_IN.en?.w.perm.deploy_prod.title)
+    expect(box).not.toContain('deploy_prod')
   })
 })

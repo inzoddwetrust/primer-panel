@@ -26,6 +26,7 @@ import LoginView from './views/LoginView.vue'
 import MeView from './views/MeView.vue'
 import PassportView from './views/PassportView.vue'
 import ProjectView from './views/ProjectView.vue'
+import PeopleView from './views/PeopleView.vue'
 import ProjectsView from './views/ProjectsView.vue'
 import RunView from './views/RunView.vue'
 import ServerView from './views/ServerView.vue'
@@ -72,6 +73,8 @@ export function createPanelRouter(history: RouterHistory) {
         props: true,
       },
       { path: '/superadmin/admins', name: 'admins', component: AdminsView },
+      // People and rights of a project (DM-221, the canvas' board)
+      { path: '/people', name: 'people', component: PeopleView },
       { path: '/:rest(.*)*', redirect: '/' },
     ],
   })

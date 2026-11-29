@@ -1,3 +1,4 @@
+import { BUILT_IN } from '../texts'
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -48,7 +49,11 @@ describe('the page of the person', () => {
     expect(wrapper.get('[data-test="name"]').text()).toBe('Anna')
     expect(wrapper.get('[data-test="telegram-id"]').text()).toContain('7000000011')
     expect(wrapper.get('[data-test="projects"]').text()).toContain('Velo')
-    expect(wrapper.get('[data-test="projects"]').text()).toContain('deploy_test, people')
+    // changed by DM-221: the rights in the dictionary's words, not codes
+    expect(wrapper.get('[data-test="projects"]').text()).toContain(
+      BUILT_IN.en?.w.perm.deploy_test.title.toLowerCase(),
+    )
+    expect(wrapper.get('[data-test="projects"]').text()).not.toContain('deploy_test')
     expect(wrapper.find('[data-test="superadmin"]').exists()).toBe(false)
     // Changed by DM-152: the way to the screens of access
     expect(wrapper.find('[data-test="projects-link"]').exists()).toBe(true)
@@ -61,7 +66,8 @@ describe('the page of the person', () => {
     )
     expect(wrapper.get('[data-test="error-class"]').text()).toBe('forbidden')
     expect(wrapper.get('[data-test="error-message"]').text()).toBe('The account is deactivated')
-    expect(wrapper.get('[data-test="request-id"]').text()).toContain('req-7')
+    // changed by DM-221: the request's id is under the technical details
+    expect(wrapper.get('[data-test="api-error"] details').text()).toContain('req-7')
   })
 
   it('signs out and shows the sign-in', async () => {

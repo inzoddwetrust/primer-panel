@@ -1,3 +1,4 @@
+import { BUILT_IN } from '../texts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -101,10 +102,12 @@ describe('a new server', () => {
   it('says what a box may answer, from the API', async () => {
     const { wrapper } = await view({})
     const text = wrapper.get('[data-test="refusals"]').text()
+    // changed by DM-221: a phrase for a person, then the code the server
+    // printed; an unknown code -- the code alone
     expect(text).toContain('token-used')
-    expect(text).toContain('the token is used: issue a new one')
+    expect(text).toContain(BUILT_IN.en?.add_server.refusal['token-used'])
     expect(text).toContain('register:already')
-    expect(text).toContain('from-the-future — from-the-future')
+    expect(text).toContain('from-the-future')
   })
 
   it('shows a refusal of the API to issue', async () => {

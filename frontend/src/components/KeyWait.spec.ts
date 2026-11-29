@@ -50,7 +50,10 @@ describe('a wait for a key', () => {
     expect(link.attributes('target')).toBe('_blank')
     expect(link.attributes('rel')).toBe('noopener noreferrer')
     expect(wrapper.get('[data-test="key-repo"]').text()).toContain('read only')
-    expect(wrapper.get('[data-test="key-until"]').text()).toContain('2026-11-26T12:30:03Z')
+    // changed by DM-221: the moment in words; its exact value is the time's
+    expect(wrapper.get('[data-test="key-until"] time').attributes('datetime')).toBe(
+      '2026-11-26T12:30:03Z',
+    )
     expect(wrapper.find('[data-test="key-run"]').exists()).toBe(false)
   })
 
@@ -196,7 +199,10 @@ describe('probe DM-210: the page of a key is a link only when it is https', () =
 describe('a wait the box counts oddly takes no screen down (DM-210)', () => {
   it('a wait that ended before it began is shown as it is, a moment in the past', async () => {
     const wrapper = await shown(wait({ wait_s: -5 }))
-    expect(wrapper.get('[data-test="key-until"]').text()).toContain('2026-11-26T11:59:58Z')
+    // changed by DM-221: the moment in words; its exact value is the time's
+    expect(wrapper.get('[data-test="key-until"] time').attributes('datetime')).toBe(
+      '2026-11-26T11:59:58Z',
+    )
     expect(wrapper.find('[data-test="key-no-wait"]').exists()).toBe(false)
   })
 

@@ -19,7 +19,7 @@ interface Row {
   staff: Member[]
 }
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const api = useApi()
 const permissions = ref<string[]>([])
 const rows = ref<Row[]>([])
@@ -112,11 +112,22 @@ async function onForAll(permission: string): Promise<void> {
 }
 
 onMounted(load)
+
+// The matrix (DM-152), as the mockup "Админы Панели" the owner approved
+// (changed by DM-221): a permission's head is its word, "всем" under it; the
+// legend of the words under the table.
+function short(permission: string): string {
+  return te(`w.perm.${permission}.short`) ? t(`w.perm.${permission}.short`) : permission
+}
 </script>
 
 <template>
-  <main class="admins">
-    <h1>{{ t('admins.heading') }}</h1>
+  <main class="wrap admins">
+    <div class="head">
+      <h1>{{ t('admins.heading') }}</h1>
+      <span class="tag">{{ t('admins.owner_only') }}</span>
+    </div>
+    <p class="lead">{{ t('admins.lead') }}</p>
     <ApiErrorNote v-if="error" :error="error" />
     <ConfirmBox
       v-if="pending"
@@ -124,20 +135,28 @@ onMounted(load)
       @confirm="pending.run()"
       @cancel="pending = null"
     />
-    <p v-if="rows.length === 0" data-test="no-admins">{{ t('admins.none') }}</p>
-    <div class="scroll">
+    <div v-if="rows.length === 0" class="box">
+      <p class="empty" data-test="no-admins">{{ t('admins.none') }}</p>
+    </div>
+    <div v-else class="tbl matrix">
       <table data-test="matrix">
         <thead>
           <tr>
-            <th>{{ t('admins.project') }}</th>
-            <th>{{ t('admins.person') }}</th>
+            <th scope="col">{{ t('admins.project') }}</th>
+            <th scope="col" class="l">{{ t('admins.person') }}</th>
             <th
               v-for="permission in permissions"
               :key="permission"
+              scope="col"
               :data-test="`col-${permission}`"
             >
-              {{ permission }}
-              <button type="button" :data-test="`all-${permission}`" @click="onForAll(permission)">
+              {{ short(permission) }}<br />
+              <button
+                type="button"
+                class="all"
+                :data-test="`all-${permission}`"
+                @click="onForAll(permission)"
+              >
                 {{ t('admins.all_on') }}
               </button>
             </th>
@@ -149,11 +168,21 @@ onMounted(load)
             :key="`${row.project.id}-${row.member.user.id}`"
             :data-test="`row-${row.project.slug}-${row.member.user.telegram_id}`"
           >
-            <td>{{ row.project.name }}</td>
-            <td>{{ personName(row.member.user) }}</td>
+            <td>
+              <RouterLink
+                class="nm"
+                :to="{ name: 'project', params: { projectId: row.project.id } }"
+                >{{ row.project.name }}</RouterLink
+              >
+            </td>
+            <td class="l">
+              <div class="n">{{ personName(row.member.user) }}</div>
+              <div class="m">{{ t('people.admin') }}</div>
+            </td>
             <td v-for="permission in permissions" :key="permission">
               <input
                 type="checkbox"
+                :aria-label="short(permission)"
                 :data-test="`cell-${permission}`"
                 :checked="cell(row.member, permission).on"
                 :disabled="cell(row.member, permission).fixed"
@@ -164,11 +193,11 @@ onMounted(load)
         </tbody>
       </table>
     </div>
+    <div class="legend">
+      <span v-for="permission in permissions" :key="permission"
+        ><b>{{ short(permission) }}</b> —
+        {{ te(`w.perm.${permission}.hint`) ? t(`w.perm.${permission}.hint`) : '' }}</span
+      >
+    </div>
   </main>
 </template>
-
-<style scoped>
-.scroll {
-  overflow-x: auto;
-}
-</style>

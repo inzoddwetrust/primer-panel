@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import { useRuntimeConfig } from '../config-key'
+import { useMeStore } from '../stores/me'
 
 // A new server of a project (DM-157): a one-time registration token -- shown
 // once, here, never again -- the command a box registers with, and the wait
@@ -78,43 +80,135 @@ async function issue(): Promise<void> {
 }
 
 onBeforeUnmount(stop)
+
+// The canvas' board "Подключить сервер" (DM-221): the steps, the command in
+// its frame with "copy", the wait, "something went wrong?" -- with today's
+// way to connect (DM-157; one command alone is DM-219).
+const { me } = storeToRefs(useMeStore())
+const projectName = computed(
+  () =>
+    me.value?.projects.find((access) => access.project.id === props.projectId)?.project.name ?? '',
+)
+const minutesLeft = computed(() => {
+  if (!issued.value) return 0
+  const left = new Date(issued.value.expires_at).getTime() - Date.now()
+  return Math.max(0, Math.round(left / 60000))
+})
+
+async function copyCommand(): Promise<void> {
+  await navigator.clipboard.writeText(command.value.trim())
+}
 </script>
 
 <template>
-  <main class="add-server">
-    <h1>{{ t('add_server.heading') }}</h1>
+  <main class="wrap narrow add-server">
+    <div class="crumb">
+      <RouterLink :to="{ name: 'projects' }">{{ t('menu.projects') }}</RouterLink> /
+      <RouterLink :to="{ name: 'project', params: { projectId } }">{{
+        projectName || t('add_server.project')
+      }}</RouterLink>
+      / {{ t('add_server.link') }}
+    </div>
+    <h1>
+      {{
+        projectName ? t('add_server.heading_of', { project: projectName }) : t('add_server.heading')
+      }}
+    </h1>
+    <p class="lead">{{ t('add_server.lead') }}</p>
     <ApiErrorNote v-if="error" :error="error" />
-    <button type="button" data-test="issue" @click="issue">{{ t('add_server.issue') }}</button>
-    <template v-if="issued">
-      <p data-test="once">{{ t('add_server.once') }}</p>
-      <h2>{{ t('add_server.box') }}</h2>
-      <p data-test="needs">{{ t('add_server.needs', { release: issued.release }) }}</p>
-      <pre data-test="command">{{ command }}</pre>
-      <p data-test="warning">{{ t('add_server.warning') }}</p>
-      <h2>{{ t('add_server.vps') }}</h2>
-      <ol data-test="vps">
+    <div v-if="!issued" class="line">
+      <button type="button" class="btn main" data-test="issue" @click="issue">
+        {{ t('add_server.issue') }}
+      </button>
+    </div>
+    <template v-else>
+      <ol class="steps">
         <li>
-          {{ t('add_server.step_machine', { release: issued.release }) }}
-          <pre data-test="install">curl -fsSLO {{ issued.install_url }} && bash install.sh</pre>
+          <span class="num">1</span>
+          <span
+            ><b>{{ t('add_server.step_machine', { release: issued.release }) }}</b> <br /><span
+              class="mu"
+              data-test="needs"
+            >
+              {{ t('add_server.needs', { release: issued.release }) }}</span
+            ></span
+          >
         </li>
-        <li>{{ t('add_server.step_product') }}</li>
-        <li>{{ t('add_server.step_register') }}</li>
       </ol>
-      <p v-if="state?.server" data-test="registered">
-        {{ t('add_server.used') }}
-        <RouterLink :to="{ name: 'server', params: { serverId: state.server.id } }">
-          {{ state.server.name }}
-        </RouterLink>
-      </p>
-      <p v-else-if="expired" data-test="expired">{{ t('add_server.expired') }}</p>
-      <p v-else data-test="waiting">{{ t('add_server.waiting') }}</p>
-      <h3>{{ t('add_server.refusals') }}</h3>
-      <ul data-test="refusals">
-        <li v-for="code in issued.box_refusals" :key="code">
-          <code>{{ code }}</code>
-          — {{ te(`add_server.refusal.${code}`) ? t(`add_server.refusal.${code}`) : code }}
+      <div class="cmd">
+        <pre data-test="install">curl -fsSLO {{ issued.install_url }} && bash install.sh</pre>
+      </div>
+      <ol class="steps" start="2">
+        <li>
+          <span class="num">2</span
+          ><span
+            ><b>{{ t('add_server.step_product') }}</b></span
+          >
         </li>
-      </ul>
+        <li>
+          <span class="num">3</span
+          ><span
+            ><b>{{ t('add_server.step_register') }}</b></span
+          >
+        </li>
+      </ol>
+      <div class="cmd">
+        <pre data-test="command">{{ command }}</pre>
+        <div class="bar">
+          <button type="button" class="btn main" data-test="copy-command" @click="copyCommand">
+            {{ t('add_server.copy') }}
+          </button>
+          <span data-test="once">{{ t('add_server.left', { n: minutesLeft }) }}</span>
+        </div>
+      </div>
+      <p class="cap" data-test="warning">{{ t('add_server.warning') }}</p>
+      <div v-if="state?.server" class="wait" data-test="registered">
+        <span class="st ok"></span>
+        <div>
+          <b>{{ t('add_server.used') }}</b>
+          <RouterLink :to="{ name: 'server', params: { serverId: state.server.id } }">
+            {{ state.server.name }}
+          </RouterLink>
+        </div>
+      </div>
+      <div v-else-if="expired" class="wait" data-test="expired">
+        <span class="st bad"></span>
+        <div>
+          <b>{{ t('add_server.expired') }}</b>
+          <button type="button" class="btn" @click="issue">{{ t('add_server.again') }}</button>
+        </div>
+      </div>
+      <div v-else class="wait" data-test="waiting">
+        <span class="spin"></span>
+        <div>
+          <b>{{ t('add_server.waiting') }}</b
+          ><br />
+          <span>{{ t('add_server.waiting_hint') }}</span>
+        </div>
+      </div>
+      <details>
+        <summary>{{ t('add_server.refusals') }}</summary>
+        <ul data-test="refusals">
+          <li v-for="code in issued.box_refusals" :key="code">
+            {{ te(`add_server.refusal.${code}`) ? t(`add_server.refusal.${code}`) : code }}
+            <!-- the code the server prints in its terminal, to match it here -->
+            <code class="mono mu">{{ code }}</code>
+          </li>
+        </ul>
+      </details>
     </template>
   </main>
 </template>
+
+<style scoped>
+.narrow h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--hi);
+}
+.steps + .cmd,
+.cmd + .steps {
+  margin-top: -6px;
+}
+</style>

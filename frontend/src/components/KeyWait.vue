@@ -2,19 +2,32 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { httpsPage, waitsUntil, type KeyWait } from '../run'
+import { dayAndTime } from '../when'
 
 // A run waiting for a key to a repository (DM-159): the public key -- no
 // secret, shown to everybody who sees the server -- the page of the
 // repository's deploy keys when the machine named one (a GitHub address), with
 // which rights, until when; and how it stands. The box goes on by itself once
 // the key works: nothing here sends anything. With `serverId` (the card) it
-// leads to its run.
+// leads to its run as well. Changed by DM-221: the mockup
+// "Ожидание ключа" the owner approved -- a note in the colour of its state,
+// the key in its frame with "copy", the page as the main button.
 const props = defineProps<{ wait: KeyWait; serverId?: string }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const until = computed(() => waitsUntil(props.wait))
 // A link only of an `https` address; anything else the box wrote is neither a
 // link nor a text on the page (DM-210).
 const page = computed(() => httpsPage(props.wait.page))
+const look = computed(
+  () => ({ waiting: '', granted: 'ok', not_granted: 'err', ended: 'mu' })[props.wait.state],
+)
+const ring = computed(
+  () => ({ waiting: 'half', granted: 'ok', not_granted: 'bad', ended: 'mu' })[props.wait.state],
+)
+const minutesLeft = computed(() => {
+  if (!until.value) return null
+  return Math.max(0, Math.round((new Date(until.value).getTime() - Date.now()) / 60000))
+})
 
 async function copy(): Promise<void> {
   await navigator.clipboard.writeText(props.wait.key)
@@ -22,44 +35,72 @@ async function copy(): Promise<void> {
 </script>
 
 <template>
-  <section class="key-wait" data-test="key-wait">
-    <h2>{{ t(`key.state.${wait.state}`) }}</h2>
-    <p data-test="key-repo">
-      {{ wait.write ? t('key.write') : t('key.read') }} <code>{{ wait.repo }}</code>
-    </p>
-    <p v-if="wait.write && wait.why" data-test="key-why">{{ wait.why }}</p>
-    <pre data-test="key-key">{{ wait.key }}</pre>
-    <button type="button" data-test="key-copy" @click="copy">{{ t('key.copy') }}</button>
-    <p v-if="page">
-      <a :href="page" target="_blank" rel="noopener noreferrer" data-test="key-page">{{
-        t('key.page')
-      }}</a>
-    </p>
-    <template v-if="wait.state === 'waiting'">
-      <p v-if="until" data-test="key-until">{{ t('key.until') }} {{ until }}</p>
-      <p v-else data-test="key-no-wait">{{ t('key.no_wait') }}</p>
-      <p v-if="wait.again" data-test="key-again">{{ t('key.again') }}</p>
-    </template>
-    <p v-if="wait.state === 'not_granted' && wait.reason" data-test="key-reason">
-      {{ wait.reason }}
-    </p>
-    <p v-if="serverId">
+  <section class="hint-note" :class="look" data-test="key-wait">
+    <span class="st" :class="ring"></span>
+    <div>
+      <h2 class="kw-title">{{ t(`key.state.${wait.state}`) }}</h2>
+      <span data-test="key-repo"
+        >{{ wait.write ? t('key.write') : t('key.read') }} <code class="mono">{{ wait.repo }}</code
+        >.</span
+      >
+      <span v-if="wait.write && wait.why" class="mu" data-test="key-why">{{ wait.why }}</span>
+      <div class="link">
+        <code data-test="key-key">{{ wait.key }}</code>
+        <button type="button" class="btn" data-test="key-copy" @click="copy">
+          {{ t('key.copy') }}
+        </button>
+      </div>
+      <div class="line">
+        <a
+          v-if="page"
+          class="btn main"
+          :href="page"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-test="key-page"
+          >{{ t('key.page') }}</a
+        >
+        <template v-if="wait.state === 'waiting'">
+          <span v-if="until" class="mu" data-test="key-until"
+            >{{ t('key.until') }}
+            <time :datetime="until">{{ dayAndTime(until, t, locale) }}</time>
+            <template v-if="minutesLeft !== null">
+              · {{ t('key.left', { n: minutesLeft }) }}</template
+            ></span
+          >
+          <span v-else class="mu" data-test="key-no-wait">{{ t('key.no_wait') }}</span>
+        </template>
+      </div>
+      <span v-if="wait.state === 'waiting' && wait.again" class="mu" data-test="key-again">{{
+        t('key.again')
+      }}</span>
+      <span v-if="wait.state === 'not_granted' && wait.reason" class="mu" data-test="key-reason">
+        {{ wait.reason }}
+      </span>
       <RouterLink
+        v-if="serverId"
         :to="{ name: 'run', params: { serverId, runId: wait.run_id } }"
         data-test="key-run"
         >{{ t('key.run') }}</RouterLink
       >
-    </p>
+    </div>
   </section>
 </template>
 
 <style scoped>
-.key-wait {
-  border: 1px solid var(--color-brand-primary);
-  padding: 0.5rem;
-}
-.key-wait pre {
+.link code {
   white-space: pre-wrap;
   word-break: break-all;
+}
+.kw-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--hi);
+}
+.hint-note .st {
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
 }
 </style>

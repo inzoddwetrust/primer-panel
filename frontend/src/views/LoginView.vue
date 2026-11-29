@@ -5,6 +5,10 @@ import { useI18n } from 'vue-i18n'
 import { useRuntimeConfig } from '../config-key'
 import { parseRefusal, startUrl } from '../login'
 
+// The sign-in (DM-151), as the canvas' board "Вход" (changed by DM-221):
+// the usual way on the left; when the sign-in came back refused -- the
+// reason on the right, and the person's Telegram number to send to the
+// admin, with "copy". The page has no tabs: nobody is signed in here.
 const route = useRoute()
 const { t } = useI18n()
 const config = useRuntimeConfig()
@@ -15,31 +19,147 @@ const invite = computed(() => {
 })
 const href = computed(() => startUrl(config.apiOrigin, invite.value))
 const refusal = computed(() => parseRefusal(route.hash))
+
+async function copyId(): Promise<void> {
+  if (refusal.value?.telegramId) await navigator.clipboard.writeText(refusal.value.telegramId)
+}
 </script>
 
 <template>
   <main class="login">
-    <h1 data-test="login-heading">{{ t('login.heading') }}</h1>
-    <section v-if="refusal" role="alert" data-test="refusal">
-      <p v-if="refusal.reason" data-test="refusal-text">{{ t(`refusal.${refusal.reason}`) }}</p>
-      <p v-else data-test="refusal-text">{{ t('refusal.unknown') }} {{ refusal.given }}</p>
-      <p v-if="refusal.telegramId" data-test="telegram-id">
-        {{ t('refusal.your_id') }} <strong>{{ refusal.telegramId }}</strong>
-      </p>
-    </section>
-    <p v-if="invite" data-test="invite-note">{{ t('login.invite') }}</p>
-    <a class="button" :href="href" data-test="login-button">{{ t('login.button') }}</a>
+    <div class="pair">
+      <section class="card">
+        <span class="label">{{ t('login.usual') }}</span>
+        <h1 data-test="login-heading">{{ t('login.heading') }}</h1>
+        <p>{{ t('login.lead') }}</p>
+        <p v-if="invite" class="hint" data-test="invite-note">{{ t('login.invite') }}</p>
+        <a class="go" :href="href" data-test="login-button">{{ t('login.button') }}</a>
+      </section>
+      <section v-if="refusal" class="card" role="alert" data-test="refusal">
+        <span class="label">{{
+          refusal.reason === 'stranger' ? t('login.no_access_label') : t('login.refused_label')
+        }}</span>
+        <h2>
+          {{ refusal.reason === 'stranger' ? t('login.no_access') : t('login.refused') }}
+        </h2>
+        <p v-if="refusal.reason" data-test="refusal-text">{{ t(`refusal.${refusal.reason}`) }}</p>
+        <p v-else data-test="refusal-text">{{ t('refusal.unknown') }} {{ refusal.given }}</p>
+        <div v-if="refusal.telegramId" class="id">
+          <span data-test="telegram-id"
+            >{{ t('refusal.your_id') }} <code>{{ refusal.telegramId }}</code></span
+          >
+          <button type="button" @click="copyId">{{ t('login.copy') }}</button>
+        </div>
+        <p class="hint">{{ t('login.in_telegram') }}</p>
+        <a class="other" :href="href">{{ t('login.other') }}</a>
+      </section>
+    </div>
   </main>
 </template>
 
 <style scoped>
 /* Colors and fonts come only from the theme's custom properties
    (src/theme.css): no literal here. */
-.button {
-  display: inline-block;
-  padding: 0.5rem 1rem;
-  background: var(--color-brand-primary);
-  color: var(--color-brand-on-primary);
+.login {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 32px 24px 72px;
+  box-sizing: border-box;
+}
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  justify-content: center;
+  width: 100%;
+}
+.card {
+  flex: 0 1 360px;
+  min-width: 0;
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  background: var(--bg);
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+}
+.card h1,
+.card h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--hi);
+}
+.card p {
+  margin: 0;
+  line-height: 1.6;
+}
+.label {
+  color: var(--mu);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.go,
+.other {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  min-height: 44px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   text-decoration: none;
+}
+.go {
+  border: 1px solid var(--main);
+  background: var(--main);
+  color: var(--on-main);
+}
+.login .other {
+  border: 1px solid var(--bd);
+  background: var(--sf);
+  color: var(--hi);
+}
+.login .go:hover,
+.login .other:hover {
+  text-decoration: none;
+}
+.login .go {
+  color: var(--on-main);
+}
+.id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--bd);
+  border-radius: 6px;
+  background: var(--sf);
+}
+.id code {
+  font: 14px var(--mono);
+  color: var(--hi);
+}
+.id button {
+  margin-left: auto;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--bd);
+  background: var(--bg);
+  color: var(--hi);
+  cursor: pointer;
+}
+.hint {
+  font-size: 13px;
+  color: var(--mu);
+  line-height: 1.5;
 }
 </style>

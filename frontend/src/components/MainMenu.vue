@@ -22,6 +22,7 @@ const SECTION: Record<string, string> = {
   project: 'projects',
   'add-server': 'projects',
   admins: 'admins',
+  people: 'people',
 }
 const section = computed(() => SECTION[String(route.name ?? '')] ?? '')
 </script>
@@ -34,6 +35,9 @@ const section = computed(() => SECTION[String(route.name ?? '')] ?? '')
       }}</RouterLink>
       <RouterLink class="tab" :class="{ on: section === 'projects' }" :to="{ name: 'projects' }">{{
         t('menu.projects')
+      }}</RouterLink>
+      <RouterLink class="tab" :class="{ on: section === 'people' }" :to="{ name: 'people' }">{{
+        t('menu.people')
       }}</RouterLink>
       <RouterLink
         v-if="me?.is_superadmin"

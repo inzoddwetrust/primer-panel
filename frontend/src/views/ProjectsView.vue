@@ -1,26 +1,37 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { useApi } from '../api/client'
 import type { Project } from '../access'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
+import type { FleetServer } from '../fleet'
 import { useMeStore } from '../stores/me'
 
-// The projects a person sees (the API answers only theirs; the superadmin's,
-// all), and the superadmin's form of a new project.
+// The projects (DM-152), as the mockup "Проекты" the owner approved (changed
+// by DM-221): a table -- the name, what it is, the repository, its servers
+// and their state by the fleet (the list of projects has no servers; null --
+// the fleet not read: those cells say no data); "New project" for the
+// Panel's owner, its button inactive until every field is filled.
 const { t } = useI18n()
 const api = useApi()
 const { me } = storeToRefs(useMeStore())
 const projects = ref<Project[] | null>(null)
+const servers = ref<FleetServer[] | null>(null)
 const error = ref<unknown>(null)
 const form = reactive({ slug: '', name: '', kind: 'product', repo: '' })
+const filled = computed(() => form.slug !== '' && form.name !== '' && form.repo !== '')
 
 async function load(): Promise<void> {
   try {
     projects.value = await api.get<Project[]>('/api/v1/projects')
   } catch (failure: unknown) {
     error.value = failure
+  }
+  try {
+    servers.value = await api.get<FleetServer[]>('/api/v1/servers')
+  } catch {
+    servers.value = null
   }
 }
 
@@ -35,37 +46,111 @@ async function create(): Promise<void> {
   }
 }
 
+function mine(project: Project): FleetServer[] {
+  return (servers.value ?? []).filter((server) => server.project.id === project.id)
+}
+
+function serversText(project: Project): string {
+  if (servers.value === null) return t('fleet.no_data')
+  const found = mine(project)
+  if (found.length === 0) return t('projects.no_servers')
+  return found.map((s) => `${s.name} · ${t(`w.role.${s.role}`)}`).join(', ')
+}
+
+function repoShort(repo: string): string {
+  return repo.replace(/^git@([^:]+):/, '$1/').replace(/\.git$/, '')
+}
+
 onMounted(load)
 </script>
 
 <template>
-  <main class="projects">
-    <h1>{{ t('projects.heading') }}</h1>
+  <main class="wrap projects">
+    <div class="head">
+      <h1>{{ t('projects.heading') }}</h1>
+    </div>
     <ApiErrorNote v-if="error" :error="error" />
-    <p v-if="projects === null">{{ t('common.loading') }}</p>
-    <p v-else-if="projects.length === 0" data-test="no-projects">{{ t('projects.none') }}</p>
-    <ul v-else data-test="projects">
-      <li v-for="project in projects" :key="project.id">
-        <RouterLink :to="{ name: 'project', params: { projectId: project.id } }">
-          {{ project.name }}
-        </RouterLink>
-        ({{ t(`projects.kind_${project.kind}`) }})
-        <span v-if="project.archived_at">— {{ t('projects.archived') }}</span>
-      </li>
-    </ul>
-    <form v-if="me?.is_superadmin" data-test="new-project" @submit.prevent="create">
-      <h2>{{ t('projects.new') }}</h2>
-      <label>{{ t('projects.slug') }} <input v-model="form.slug" data-test="slug" /></label>
-      <label>{{ t('projects.name') }} <input v-model="form.name" data-test="name" /></label>
-      <label>
-        {{ t('projects.kind') }}
-        <select v-model="form.kind" data-test="kind">
-          <option value="product">{{ t('projects.kind_product') }}</option>
-          <option value="service">{{ t('projects.kind_service') }}</option>
-        </select>
-      </label>
-      <label>{{ t('projects.repo') }} <input v-model="form.repo" data-test="repo" /></label>
-      <button type="submit" data-test="create">{{ t('projects.create') }}</button>
-    </form>
+    <div v-if="projects === null && !error" class="cards" aria-busy="true">
+      <div class="card"><div class="skeleton"></div></div>
+    </div>
+    <div v-else-if="projects && projects.length === 0" class="box">
+      <p class="empty" data-test="no-projects">{{ t('projects.none') }}</p>
+    </div>
+    <div v-else-if="projects" class="tbl">
+      <table data-test="projects">
+        <thead>
+          <tr>
+            <th scope="col">{{ t('projects.project') }}</th>
+            <th scope="col">{{ t('projects.kind') }}</th>
+            <th scope="col">{{ t('projects.repo') }}</th>
+            <th scope="col">{{ t('menu.fleet') }}</th>
+            <th scope="col">{{ t('fleet.state') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="project in projects" :key="project.id">
+            <td>
+              <RouterLink class="nm" :to="{ name: 'project', params: { projectId: project.id } }">
+                {{ project.name }}
+              </RouterLink>
+            </td>
+            <td>{{ t(`projects.kind_${project.kind}`) }}</td>
+            <td class="mu">{{ repoShort(project.repo) }}</td>
+            <td :class="{ mu: mine(project).length === 0 }">{{ serversText(project) }}</td>
+            <td>
+              <span v-if="project.archived_at" class="pill"
+                ><i></i>{{ t('projects.archived') }}</span
+              >
+              <span v-else-if="mine(project).some((s) => s.reasons.length > 0)" class="pill warn"
+                ><i></i>{{ t('w.state.attention') }}</span
+              >
+              <span v-else-if="mine(project).length" class="pill ok"
+                ><i></i>{{ t('w.state.ok') }}</span
+              >
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <section v-if="me?.is_superadmin" class="box">
+      <h2>
+        {{ t('projects.new') }} <span class="r tag">{{ t('projects.owner_only') }}</span>
+      </h2>
+      <form data-test="new-project" @submit.prevent="create">
+        <div class="f">
+          <label for="pname">{{ t('projects.name') }}</label>
+          <input id="pname" v-model="form.name" type="text" data-test="name" />
+          <small>{{ t('projects.name_hint') }}</small>
+        </div>
+        <div class="f">
+          <label for="pslug">{{ t('projects.slug') }}</label>
+          <input id="pslug" v-model="form.slug" type="text" data-test="slug" />
+          <small>{{ t('projects.slug_hint') }}</small>
+        </div>
+        <div class="f">
+          <label for="pkind">{{ t('projects.kind') }}</label>
+          <select id="pkind" v-model="form.kind" data-test="kind">
+            <option value="product">{{ t('projects.kind_product_long') }}</option>
+            <option value="service">{{ t('projects.kind_service_long') }}</option>
+          </select>
+        </div>
+        <div class="f">
+          <label for="prepo">{{ t('projects.repo') }}</label>
+          <input
+            id="prepo"
+            v-model="form.repo"
+            type="text"
+            data-test="repo"
+            placeholder="git@github.com:owner/repo.git"
+          />
+          <small>{{ t('projects.repo_hint') }}</small>
+        </div>
+        <div class="actions grp">
+          <button type="submit" class="btn main" :disabled="!filled" data-test="create">
+            {{ t('projects.create') }}
+          </button>
+        </div>
+      </form>
+    </section>
   </main>
 </template>

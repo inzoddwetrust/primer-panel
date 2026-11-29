@@ -31,7 +31,7 @@ import { useMeStore } from '../stores/me'
 // the answer, the person types it again.
 const props = defineProps<{ serverId: string }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const api = useApi()
 const me = useMeStore()
 const head = ref<FleetServer | null>(null)
@@ -168,98 +168,222 @@ async function copyKey(key: string): Promise<void> {
 }
 
 onMounted(() => void load())
+
+// The canvas' board "Паспорт" (DM-221 B, the gate's В7): the fields in its
+// sections -- the server, the addresses, the possibilities -- and the rest
+// under "Other settings"; a field is saved alone (one commit), "Apply" is its
+// own button; the role is shown, never edited (DM-158 A, the owner's); a
+// secret has no date (sops keeps none per value). A field's word is the
+// dictionary's (`passport.f.<path>`), another -- its path.
+const SECTIONS: { key: string; paths: string[] }[] = [
+  { key: 'server', paths: ['server.name', 'server.role', 'product.ref'] },
+  { key: 'addresses', paths: ['domains.frontend', 'domains.api'] },
+  { key: 'possibilities', paths: ['options', 'policies.backup.enabled'] },
+]
+const placed = new Set(SECTIONS.flatMap((s) => s.paths))
+
+function section(paths: string[]): Field[] {
+  const all = shown(passport.value) ? passport.value.fields : []
+  return paths
+    .map((path) => all.find((field) => dotted(field.path) === path))
+    .filter((field): field is Field => field !== undefined)
+}
+
+const others = computed(() =>
+  (shown(passport.value) ? passport.value.fields : []).filter(
+    (field) => !placed.has(dotted(field.path)) && !dotted(field.path).startsWith('domains.'),
+  ),
+)
+const domains = computed(() =>
+  (shown(passport.value) ? passport.value.fields : []).filter((field) =>
+    dotted(field.path).startsWith('domains.'),
+  ),
+)
+
+// A path as a key of the texts: vue-i18n reads a dot as a level, so the
+// dots of a path become underscores (`server.name` -> `server_name`).
+const keyOf = (field: Field) => field.path.join('_')
+
+function word(field: Field): string {
+  const key = `passport.f.${keyOf(field)}`
+  return te(key) ? t(key) : dotted(field.path)
+}
+
+function hint(field: Field): string {
+  const key = `passport.h.${keyOf(field)}`
+  return te(key) ? t(key) : ''
+}
+
+function valueText(field: Field): string {
+  if (dotted(field.path) === 'server.role' && typeof field.value === 'string') {
+    return te(`w.role.${field.value}`) ? t(`w.role.${field.value}`) : field.value
+  }
+  if (typeof field.value === 'boolean') return field.value ? t('passport.on') : t('passport.off')
+  if (dotted(field.path) === 'options' && Array.isArray(field.value)) {
+    return field.value
+      .map((o) =>
+        te(`passport.option.${String(o)}`) ? t(`passport.option.${String(o)}`) : String(o),
+      )
+      .join(' · ')
+  }
+  return textOf(field.value)
+}
+
+function secretWord(key: string): string {
+  return te(`passport.s.${key}`) ? t(`passport.s.${key}`) : key
+}
+
+// The role is the owner's (DM-158 A): shown, never a button.
+function changeable(field: Field): boolean {
+  return editable.value && !['server.role', 'server.name'].includes(dotted(field.path))
+}
 </script>
 
 <template>
-  <main class="passport">
-    <p v-if="missingServer" data-test="not-found">{{ t('common.not_found') }}</p>
+  <main class="wrap mid passport">
+    <p v-if="missingServer" class="note" data-test="not-found">{{ t('common.not_found') }}</p>
     <template v-else>
-      <h1>
-        {{ t('passport.title') }}<template v-if="head"> · {{ head.name }}</template>
-      </h1>
-      <p>
+      <div class="crumb">
+        <RouterLink :to="{ name: 'fleet' }">{{ t('menu.fleet') }}</RouterLink> /
         <RouterLink :to="{ name: 'server', params: { serverId } }" data-test="to-server">{{
-          t('passport.to_server')
+          head?.name ?? t('passport.to_server')
         }}</RouterLink>
-        ·
-        <button type="button" :disabled="busy" data-test="reread" @click="load">
+        / {{ t('passport.title') }}
+      </div>
+      <div class="head">
+        <h1>{{ t('passport.heading', { name: head?.name ?? '' }) }}</h1>
+        <button type="button" class="btn right" :disabled="busy" data-test="reread" @click="load">
           {{ t('passport.reread') }}
         </button>
-      </p>
+      </div>
+      <p class="lead">{{ t('passport.lead') }}</p>
       <ApiErrorNote v-if="error" :error="error" />
-      <p v-if="saved" data-test="saved">{{ t('passport.saved') }} {{ saved.version }}</p>
-      <p v-if="queued" data-test="queued">{{ t('passport.queued') }}</p>
+      <p v-if="saved" class="hint-note ok" data-test="saved">
+        {{ t('passport.saved') }} {{ saved.version }}
+      </p>
+      <p v-if="queued" class="hint-note ok" data-test="queued">{{ t('passport.queued') }}</p>
 
       <template v-if="passport">
-        <p v-if="passport.state === 'absent'" data-test="state-absent">
+        <p v-if="passport.state === 'absent'" class="hint-note" data-test="state-absent">
           {{ t('passport.absent') }}
         </p>
-        <p v-else-if="passport.state === 'file'" data-test="state-file">
-          {{ t('passport.file') }}
+        <p v-else-if="passport.state === 'file'" class="hint-note" data-test="state-file">
+          <span
+            ><b>{{ t('passport.file_b') }}</b> {{ t('passport.file') }}</span
+          >
         </p>
-        <p v-else-if="passport.state === 'damaged'" data-test="state-damaged">
+        <p v-else-if="passport.state === 'damaged'" class="hint-note err" data-test="state-damaged">
           {{ t(`passport.damaged.${passport.reason}`) }}
         </p>
-        <div v-else-if="passport.state === 'not-recipient'" data-test="state-not-recipient">
-          <p>{{ t('passport.not_recipient') }}</p>
-          <code data-test="panel-key">{{ passport.panel_key }}</code>
-          <button type="button" data-test="copy-key" @click="copyKey(passport.panel_key)">
-            {{ t('passport.copy_key') }}
-          </button>
+        <div
+          v-else-if="passport.state === 'not-recipient'"
+          class="hint-note"
+          data-test="state-not-recipient"
+        >
+          <div>
+            <b>{{ t('passport.not_recipient') }}</b>
+            <div class="link">
+              <code data-test="panel-key">{{ passport.panel_key }}</code>
+              <button
+                type="button"
+                class="btn"
+                data-test="copy-key"
+                @click="copyKey(passport.panel_key)"
+              >
+                {{ t('passport.copy_key') }}
+              </button>
+            </div>
+          </div>
         </div>
 
         <template v-else>
-          <p data-test="version">
+          <p class="cap" data-test="version">
             {{ t('passport.version') }} {{ passport.version }} · {{ t('passport.base') }}
             {{ short(passport.base) }}
           </p>
-          <div v-if="passport.problems.length" role="alert" data-test="problems">
-            <p>{{ t('passport.problems') }}</p>
-            <ul>
-              <li v-for="problem in passport.problems" :key="problem">{{ problem }}</li>
-            </ul>
+          <div
+            v-if="passport.problems.length"
+            class="hint-note err"
+            role="alert"
+            data-test="problems"
+          >
+            <div>
+              <b>{{ t('passport.problems') }}</b>
+              <ul>
+                <li v-for="problem in passport.problems" :key="problem">{{ problem }}</li>
+              </ul>
+            </div>
           </div>
 
-          <h2>{{ t('passport.apply') }}</h2>
-          <p data-test="apply-state">
-            {{ t(`passport.apply_state.${passport.apply.state}`) }}
-            <template v-if="passport.apply.commit"> · {{ short(passport.apply.commit) }} </template>
-          </p>
-          <button v-if="editable" type="button" :disabled="busy" data-test="apply" @click="apply">
-            {{ t('passport.apply') }}
-          </button>
-          <ConfirmBox
-            v-if="asking"
-            :message="t('passport.sure')"
-            @confirm="send(true)"
-            @cancel="asking = false"
-          />
-
-          <h2>{{ t('passport.fields') }}</h2>
-          <table data-test="fields">
-            <tbody>
-              <tr
-                v-for="field in passport.fields"
+          <div class="stack" data-test="fields">
+            <section
+              v-for="part in SECTIONS"
+              v-show="
+                section(part.key === 'addresses' ? domains.map((f) => dotted(f.path)) : part.paths)
+                  .length
+              "
+              :key="part.key"
+              class="box"
+            >
+              <h2>{{ t(`passport.section.${part.key}`) }}</h2>
+              <div
+                v-for="field in section(
+                  part.key === 'addresses' ? domains.map((f) => dotted(f.path)) : part.paths,
+                )"
                 :key="dotted(field.path)"
+                class="f"
                 :data-test="`field-${dotted(field.path)}`"
               >
-                <th>{{ dotted(field.path) }}</th>
-                <td>{{ textOf(field.value) }}</td>
-                <td>
-                  <span v-if="ruleOf(passport, field.path)" data-test="rule">{{
-                    t(`passport.rule.${ruleOf(passport, field.path)}`)
-                  }}</span>
-                </td>
-                <td>
-                  <button v-if="editable" type="button" data-test="edit" @click="startField(field)">
+                <span class="k">{{ word(field) }}</span>
+                <span class="sec">
+                  <span class="val">{{ valueText(field) }}</span>
+                  <button
+                    v-if="changeable(field)"
+                    type="button"
+                    class="btn"
+                    data-test="edit"
+                    @click="startField(field)"
+                  >
                     {{ t('passport.edit') }}
                   </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <form v-if="editing" data-test="field-form" @submit.prevent="saveField">
-            <h3>{{ dotted(editing.path) }}</h3>
+                  <span v-if="ruleOf(passport, field.path)" class="cap" data-test="rule">{{
+                    t(`passport.rule.${ruleOf(passport, field.path)}`)
+                  }}</span>
+                </span>
+                <small v-if="hint(field)">{{ hint(field) }}</small>
+              </div>
+            </section>
+            <details v-if="others.length" class="box">
+              <summary>{{ t('passport.section.other') }}</summary>
+              <div
+                v-for="field in others"
+                :key="dotted(field.path)"
+                class="f"
+                :data-test="`field-${dotted(field.path)}`"
+              >
+                <span class="k mono">{{ word(field) }}</span>
+                <span class="sec">
+                  <span class="val">{{ valueText(field) }}</span>
+                  <button
+                    v-if="changeable(field)"
+                    type="button"
+                    class="btn"
+                    data-test="edit"
+                    @click="startField(field)"
+                  >
+                    {{ t('passport.edit') }}
+                  </button>
+                  <span v-if="ruleOf(passport, field.path)" class="cap" data-test="rule">{{
+                    t(`passport.rule.${ruleOf(passport, field.path)}`)
+                  }}</span>
+                </span>
+              </div>
+            </details>
+          </div>
+          <form v-if="editing" class="box form" data-test="field-form" @submit.prevent="saveField">
+            <p>
+              {{ t('passport.editing') }} <b>{{ word({ path: editing.path, value: null }) }}</b>
+            </p>
             <input
               v-if="editing.kind === 'boolean'"
               v-model="editing.checked"
@@ -277,88 +401,172 @@ onMounted(() => void load())
               :type="editing.kind === 'number' ? 'number' : 'text'"
               data-test="field-text"
             />
-            <button type="submit" :disabled="busy" data-test="field-save">
-              {{ t('common.save') }}
-            </button>
-            <button type="button" data-test="field-cancel" @click="editing = null">
-              {{ t('common.cancel') }}
-            </button>
+            <div class="line">
+              <button type="submit" class="btn main" :disabled="busy" data-test="field-save">
+                {{ t('common.save') }}
+              </button>
+              <button type="button" class="btn" data-test="field-cancel" @click="editing = null">
+                {{ t('common.cancel') }}
+              </button>
+            </div>
           </form>
 
-          <h2>{{ t('passport.secrets') }}</h2>
-          <p v-if="passport.secrets.length === 0" data-test="no-secrets">
-            {{ t('passport.no_secrets') }}
-          </p>
-          <ul data-test="secrets">
-            <li
-              v-for="item in passport.secrets"
-              :key="`${item.stack}.${item.key}`"
-              :data-test="`secret-${item.stack}.${item.key}`"
-            >
-              {{ item.stack }} · {{ item.key }} — {{ t(`passport.state.${item.state}`) }}
-              <button
-                v-if="editable"
-                type="button"
-                data-test="replace"
-                @click="startSecret(item.stack, item.key, null)"
+          <section class="box">
+            <h2>{{ t('passport.secrets') }}</h2>
+            <p v-if="passport.secrets.length === 0" class="empty" data-test="no-secrets">
+              {{ t('passport.no_secrets') }}
+            </p>
+            <div data-test="secrets">
+              <div
+                v-for="item in passport.secrets"
+                :key="`${item.stack}.${item.key}`"
+                class="f"
+                :data-test="`secret-${item.stack}.${item.key}`"
               >
-                {{ t('passport.replace') }}
-              </button>
-            </li>
-            <li
-              v-for="part in passport.tls"
-              :key="`tls.${part.key}`"
-              :data-test="`tls-${part.key}`"
-            >
-              tls · {{ part.key }} — {{ t(`passport.state.${part.state}`) }}
-              <button
-                v-if="editable"
-                type="button"
-                data-test="replace"
-                @click="startSecret('', '', part.key)"
+                <span class="k">{{ secretWord(item.key) }}</span>
+                <span class="sec">
+                  <span>{{ item.stack }} · {{ t(`passport.state.${item.state}`) }}</span>
+                  <button
+                    v-if="editable"
+                    type="button"
+                    class="btn"
+                    data-test="replace"
+                    @click="startSecret(item.stack, item.key, null)"
+                  >
+                    {{ t('passport.replace') }}
+                  </button>
+                </span>
+              </div>
+              <div
+                v-for="part in passport.tls"
+                :key="`tls.${part.key}`"
+                class="f"
+                :data-test="`tls-${part.key}`"
               >
-                {{ t('passport.replace') }}
+                <span class="k">{{ t(`passport.tls.${part.key}`) }}</span>
+                <span class="sec">
+                  <span>{{ t(`passport.state.${part.state}`) }}</span>
+                  <button
+                    v-if="editable"
+                    type="button"
+                    class="btn"
+                    data-test="replace"
+                    @click="startSecret('', '', part.key)"
+                  >
+                    {{ t('passport.replace') }}
+                  </button>
+                </span>
+              </div>
+            </div>
+            <div v-if="editable" class="grp">
+              <button
+                type="button"
+                class="btn"
+                data-test="new-secret"
+                @click="startSecret('', '', null)"
+              >
+                {{ t('passport.new_secret') }}
               </button>
-            </li>
-          </ul>
-          <button
-            v-if="editable"
-            type="button"
-            data-test="new-secret"
-            @click="startSecret('', '', null)"
-          >
-            {{ t('passport.new_secret') }}
-          </button>
-          <form v-if="secret" data-test="secret-form" @submit.prevent="saveSecret">
-            <h3 v-if="secret.tls">tls · {{ secret.tls }}</h3>
-            <h3 v-else-if="secret.known">{{ secret.stack }} · {{ secret.key }}</h3>
-            <template v-else>
-              <input v-model="secret.stack" :placeholder="t('passport.stack')" data-test="stack" />
-              <input v-model="secret.key" :placeholder="t('passport.key')" data-test="key" />
-            </template>
-            <textarea
-              v-if="secret.tls"
-              v-model="secret.value"
-              autocomplete="off"
-              spellcheck="false"
-              data-test="secret-value"
-            ></textarea>
-            <input
-              v-else
-              v-model="secret.value"
-              type="password"
-              autocomplete="new-password"
-              data-test="secret-value"
-            />
-            <button type="submit" :disabled="busy || secret.value === ''" data-test="secret-save">
-              {{ t('common.save') }}
+            </div>
+            <form v-if="secret" class="form" data-test="secret-form" @submit.prevent="saveSecret">
+              <p v-if="secret.tls">{{ t(`passport.tls.${secret.tls}`) }}</p>
+              <p v-else-if="secret.known">{{ secretWord(secret.key) }} · {{ secret.stack }}</p>
+              <div v-else class="line">
+                <input
+                  v-model="secret.stack"
+                  type="text"
+                  :placeholder="t('passport.stack')"
+                  data-test="stack"
+                />
+                <input
+                  v-model="secret.key"
+                  type="text"
+                  :placeholder="t('passport.key')"
+                  data-test="key"
+                />
+              </div>
+              <textarea
+                v-if="secret.tls"
+                v-model="secret.value"
+                autocomplete="off"
+                spellcheck="false"
+                data-test="secret-value"
+              ></textarea>
+              <input
+                v-else
+                v-model="secret.value"
+                type="password"
+                autocomplete="new-password"
+                data-test="secret-value"
+              />
+              <div class="line">
+                <button
+                  type="submit"
+                  class="btn main"
+                  :disabled="busy || secret.value === ''"
+                  data-test="secret-save"
+                >
+                  {{ t('common.save') }}
+                </button>
+                <button type="button" class="btn" data-test="secret-cancel" @click="secret = null">
+                  {{ t('common.cancel') }}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <div class="actions">
+            <span class="mu" data-test="apply-state"
+              >{{ t(`passport.apply_state.${passport.apply.state}`) }}
+              <template v-if="passport.apply.commit">
+                · {{ short(passport.apply.commit) }}</template
+              >
+            </span>
+            <button
+              v-if="editable"
+              type="button"
+              class="btn main"
+              :disabled="busy"
+              data-test="apply"
+              @click="apply"
+            >
+              {{ t('passport.apply') }}
             </button>
-            <button type="button" data-test="secret-cancel" @click="secret = null">
-              {{ t('common.cancel') }}
-            </button>
-          </form>
+          </div>
+          <ConfirmBox
+            v-if="asking"
+            :message="t('passport.sure')"
+            @confirm="send(true)"
+            @cancel="asking = false"
+          />
         </template>
       </template>
     </template>
   </main>
 </template>
+
+<style scoped>
+.passport textarea {
+  font: 12px var(--mono);
+  min-height: 80px;
+  background: var(--bar);
+  color: var(--hi);
+  border: 1px solid var(--bd);
+  border-radius: 6px;
+  padding: 8px;
+}
+.val {
+  color: var(--hi);
+}
+details.box {
+  padding: 0;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+details.box summary {
+  padding: 12px 16px;
+}
+</style>

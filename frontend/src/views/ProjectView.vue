@@ -20,13 +20,15 @@ import {
 } from '../access'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConfirmBox from '../components/ConfirmBox.vue'
+import { byCanvas } from '../words'
+import type { FleetServer } from '../fleet'
 import { useMeStore } from '../stores/me'
 
 // A project: its people and their permissions, the superadmin's admin, the
 // invites. Every action goes through the API, which checks it again
 // (DM-149); the page shows only what the person may do (gate DM-152).
 const props = defineProps<{ projectId: string }>()
-const { t } = useI18n()
+const { t, te } = useI18n()
 const api = useApi()
 const { me } = storeToRefs(useMeStore())
 
@@ -61,6 +63,10 @@ const chosen = ref<string[]>([])
 const appoint = reactive({ userId: '', permissions: [] as string[] })
 const invite = reactive({ isAdmin: false, permissions: [] as string[], ttlHours: 168 })
 const link = ref<string | null>(null)
+// The project's servers, by the fleet (DM-221: the canvas' box "Серверы");
+// null -- not read: the box says no data, the page goes on.
+const servers = ref<FleetServer[] | null>(null)
+const TTL_DAYS = [1, 7, 30]
 
 const base = computed(() => apiPath`/api/v1/projects/${props.projectId}`)
 
@@ -194,13 +200,45 @@ async function copy(): Promise<void> {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  void loadServers()
+})
+
+async function loadServers(): Promise<void> {
+  try {
+    const all = await api.get<FleetServer[]>('/api/v1/servers')
+    servers.value = all.filter((server) => server.project.id === props.projectId)
+  } catch {
+    servers.value = null // the box says "no data"; the project's page stands
+  }
+}
+
+// A permission as the canvas writes it: its title, its hint, its short name.
+function perm(permission: string, part: 'title' | 'hint' | 'short'): string {
+  const key = `w.perm.${permission}.${part}`
+  return te(key) ? t(key) : permission
+}
+
+function rightsOf(member: Member): string {
+  if (member.effective.length === 0) return t('project.only_sees')
+  return member.effective.map((p) => perm(p, 'title').toLowerCase()).join(' · ')
+}
+
+// The repository as the canvas shows it: github.com/<owner>/<name>.
+function repoShort(repo: string): string {
+  return repo.replace(/^git@([^:]+):/, '$1/').replace(/\.git$/, '')
+}
 </script>
 
 <template>
-  <main class="project">
-    <p v-if="missing" data-test="not-found">{{ t('common.not_found') }}</p>
+  <main class="wrap project">
+    <p v-if="missing" class="note" data-test="not-found">{{ t('common.not_found') }}</p>
     <template v-else>
+      <div class="crumb">
+        <RouterLink :to="{ name: 'projects' }">{{ t('menu.projects') }}</RouterLink> /
+        {{ project?.name ?? '' }}
+      </div>
       <ApiErrorNote v-if="error" :error="error" />
       <ConfirmBox
         v-if="pending"
@@ -209,135 +247,266 @@ onMounted(load)
         @confirm="pending.run()"
         @cancel="pending = null"
       />
-      <h1 v-if="project" data-test="project-name">{{ project.name }}</h1>
-      <button
-        v-if="superadmin && project && !project.archived_at"
-        type="button"
-        data-test="archive"
-        @click="archive"
-      >
-        {{ t('project.archive') }}
-      </button>
-
-      <RouterLink
-        v-if="superadmin || held.includes('servers')"
-        :to="{ name: 'add-server', params: { projectId } }"
-        data-test="add-server"
-      >
-        {{ t('add_server.link') }}
-      </RouterLink>
-      <h2>{{ t('project.members') }}</h2>
-      <p v-if="!hasAdmin" data-test="no-admin">{{ t('project.no_admin') }}</p>
-      <p v-if="members.length === 0">{{ t('project.nobody') }}</p>
-      <ul data-test="members">
-        <li
-          v-for="member in members"
-          :key="member.user.id"
-          :data-test="`member-${member.user.telegram_id}`"
+      <div v-if="project" class="head">
+        <h1 data-test="project-name">{{ project.name }}</h1>
+        <span class="tag">{{ t(`projects.kind_${project.kind}`) }}</span>
+        <span class="mu">{{ repoShort(project.repo) }}</span>
+        <span v-if="project.archived_at" class="pill"><i></i>{{ t('projects.archived') }}</span>
+        <button
+          v-if="superadmin && !project.archived_at"
+          type="button"
+          class="btn danger right"
+          data-test="archive"
+          @click="archive"
         >
-          {{ personName(member.user) }} ({{ member.user.telegram_id }})
-          <span v-if="member.is_admin">— {{ t('project.admin') }}</span>
-          <code data-test="effective">{{ member.effective.join(', ') }}</code>
-          <template v-if="mayChange(member, held, superadmin)">
-            <button type="button" data-test="edit" @click="edit(member)">
-              {{ t('project.edit') }}
-            </button>
-            <button type="button" data-test="revoke" @click="revoke(member)">
-              {{ t('project.revoke') }}
-            </button>
-          </template>
-          <form
-            v-if="editing?.user.id === member.user.id"
-            data-test="editor"
-            @submit.prevent="save(member)"
-          >
-            <label
-              v-for="permission in member.is_admin ? all : visible"
-              :key="permission"
-              :data-test="`perm-${permission}`"
+          {{ t('project.archive') }}
+        </button>
+      </div>
+      <p v-if="project && !hasAdmin" class="hint-note" data-test="no-admin">
+        {{ t('project.no_admin') }}
+      </p>
+
+      <div class="cols top-align">
+        <section class="box">
+          <h2>
+            {{ t('menu.fleet') }}
+            <RouterLink
+              v-if="superadmin || held.includes('servers')"
+              :to="{ name: 'add-server', params: { projectId } }"
+              data-test="add-server"
+              >{{ t('add_server.link') }}</RouterLink
             >
-              <input
-                type="checkbox"
-                :value="permission"
-                :checked="cell(member, permission).fixed || chosen.includes(permission)"
-                :disabled="cell(member, permission).fixed"
-                @change="
-                  chosen = chosen.includes(permission)
-                    ? chosen.filter((p) => p !== permission)
-                    : [...chosen, permission]
-                "
-              />
-              {{ permission }}
+          </h2>
+          <p v-if="servers === null" class="empty">{{ t('fleet.no_data') }}</p>
+          <p v-else-if="servers.length === 0" class="empty">{{ t('project.no_servers') }}</p>
+          <div v-for="server in servers ?? []" :key="server.id" class="row">
+            <RouterLink class="n" :to="{ name: 'server', params: { serverId: server.id } }">{{
+              server.name
+            }}</RouterLink>
+            <span class="tag">{{ t(`w.role.${server.role}`) }}</span>
+            <span class="r"
+              >{{
+                server.reasons.length === 0
+                  ? t('w.state.ok').toLowerCase()
+                  : t('w.state.attention').toLowerCase()
+              }}
+              · {{ t('fleet.machine').toLowerCase() }}
+              {{ server.machine_version ?? t('fleet.no_data') }}</span
+            >
+          </div>
+        </section>
+
+        <section class="box">
+          <h2>{{ t('project.members') }}</h2>
+          <p v-if="members.length === 0" class="empty">{{ t('project.nobody') }}</p>
+          <div v-if="superadmin" class="row" data-test="me-owner">
+            <span class="av"></span>
+            <div class="who">
+              <span class="n">{{ t('people.you') }}</span>
+              <span class="m">{{ t('people.owner') }} · {{ t('project.all_rights') }}</span>
+            </div>
+          </div>
+          <div data-test="members">
+            <div
+              v-for="member in members"
+              :key="member.user.id"
+              class="row"
+              :data-test="`member-${member.user.telegram_id}`"
+            >
+              <span class="av"></span>
+              <div class="who">
+                <span class="n">{{ personName(member.user) }}</span>
+                <span class="m" data-test="effective"
+                  ><template v-if="member.is_admin">{{ t('project.admin') }} · </template
+                  >{{ rightsOf(member) }}</span
+                >
+              </div>
+              <template v-if="mayChange(member, held, superadmin)">
+                <button type="button" class="btn right" data-test="edit" @click="edit(member)">
+                  {{ t('project.edit') }}
+                </button>
+                <button type="button" class="btn danger" data-test="revoke" @click="revoke(member)">
+                  {{ t('project.revoke') }}
+                </button>
+              </template>
+              <form
+                v-if="editing?.user.id === member.user.id"
+                class="form full"
+                data-test="editor"
+                @submit.prevent="save(member)"
+              >
+                <div class="rights">
+                  <label
+                    v-for="permission in byCanvas(member.is_admin ? all : visible)"
+                    :key="permission"
+                    class="ch"
+                    :class="{ danger: permission === 'destructive' }"
+                    :data-test="`perm-${permission}`"
+                  >
+                    <input
+                      type="checkbox"
+                      :value="permission"
+                      :checked="cell(member, permission).fixed || chosen.includes(permission)"
+                      :disabled="cell(member, permission).fixed"
+                      @change="
+                        chosen = chosen.includes(permission)
+                          ? chosen.filter((p) => p !== permission)
+                          : [...chosen, permission]
+                      "
+                    />
+                    <span
+                      ><b>{{ perm(permission, 'title') }}</b
+                      ><small>{{ perm(permission, 'hint') }}</small></span
+                    >
+                  </label>
+                </div>
+                <div class="line">
+                  <button type="submit" class="btn main" data-test="save">
+                    {{ t('common.save') }}
+                  </button>
+                  <button type="button" class="btn" @click="editing = null">
+                    {{ t('common.cancel') }}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section v-if="superadmin" class="box">
+        <h2>{{ t('project.appoint') }}</h2>
+        <form class="form" data-test="appoint" @submit.prevent="appointAdmin">
+          <p>{{ t('project.appoint_lead') }}</p>
+          <div class="line">
+            <select v-model="appoint.userId" data-test="appoint-person">
+              <option value="" disabled>{{ t('project.appoint_choose') }}</option>
+              <option v-for="user in strangers" :key="user.id" :value="user.id">
+                {{ personName(user) }} · {{ user.telegram_id }}
+              </option>
+            </select>
+          </div>
+          <div class="rights">
+            <label
+              v-for="permission in byCanvas(all)"
+              :key="permission"
+              class="ch"
+              :class="{ danger: permission === 'destructive' }"
+            >
+              <input v-model="appoint.permissions" type="checkbox" :value="permission" />
+              <span
+                ><b>{{ perm(permission, 'title') }}</b
+                ><small>{{ perm(permission, 'hint') }}</small></span
+              >
             </label>
-            <button type="submit" data-test="save">{{ t('common.save') }}</button>
-            <button type="button" @click="editing = null">{{ t('common.cancel') }}</button>
-          </form>
-        </li>
-      </ul>
+          </div>
+          <div class="line">
+            <button
+              type="submit"
+              class="btn main"
+              :disabled="!appoint.userId"
+              data-test="appoint-submit"
+            >
+              {{ t('project.appoint') }}
+            </button>
+          </div>
+        </form>
+      </section>
 
-      <form v-if="superadmin" data-test="appoint" @submit.prevent="appointAdmin">
-        <h3>{{ t('project.appoint') }}</h3>
-        <select v-model="appoint.userId" data-test="appoint-person">
-          <option v-for="user in strangers" :key="user.id" :value="user.id">
-            {{ personName(user) }} ({{ user.telegram_id }})
-          </option>
-        </select>
-        <label v-for="permission in all" :key="permission">
-          <input v-model="appoint.permissions" type="checkbox" :value="permission" />
-          {{ permission }}
-        </label>
-        <button type="submit">{{ t('project.appoint') }}</button>
-      </form>
-
-      <section v-if="givesPeople" data-test="invites">
+      <section v-if="givesPeople" class="box" data-test="invites">
         <h2>{{ t('invites.heading') }}</h2>
-        <p v-if="invites.length === 0">{{ t('invites.none') }}</p>
-        <ul>
-          <li v-for="item in invites" :key="item.id" :data-test="`invite-${item.id}`">
-            <code>{{ item.permissions.join(', ') }}</code>
-            <span v-if="item.is_admin">— {{ t('invites.is_admin') }}</span>
-            <span data-test="invite-state">{{
-              t(`invites.state_${inviteState(item, new Date())}`)
-            }}</span>
+        <form class="form" data-test="invite-form" @submit.prevent="createInvite">
+          <p>{{ t('invites.lead') }}</p>
+          <div class="rights">
+            <label
+              v-for="permission in byCanvas(visible)"
+              :key="permission"
+              class="ch"
+              :class="{ danger: permission === 'destructive' }"
+              :data-test="`invite-perm-${permission}`"
+            >
+              <input v-model="invite.permissions" type="checkbox" :value="permission" />
+              <span
+                ><b>{{ perm(permission, 'title') }}</b
+                ><small>{{ perm(permission, 'hint') }}</small></span
+              >
+            </label>
+            <label v-if="superadmin" class="ch" data-test="invite-admin">
+              <input v-model="invite.isAdmin" type="checkbox" />
+              <span
+                ><b>{{ t('invites.is_admin') }}</b
+                ><small>{{ t('invites.is_admin_hint') }}</small></span
+              >
+            </label>
+          </div>
+          <div class="line">
+            <label class="mu" for="ttl">{{ t('invites.ttl') }}</label>
+            <select id="ttl" v-model.number="invite.ttlHours" data-test="invite-ttl">
+              <option v-for="days in TTL_DAYS" :key="days" :value="days * 24">
+                {{ t(`invites.days_${days}`) }}
+              </option>
+            </select>
+            <button type="submit" class="btn main" data-test="invite-create">
+              {{ t('invites.create') }}
+            </button>
+          </div>
+          <div v-if="link" class="link" data-test="invite-link">
+            <code data-test="invite-link-text">{{ link }}</code>
+            <button type="button" class="btn" data-test="invite-copy" @click="copy">
+              {{ t('invites.copy') }}
+            </button>
+            <button type="button" class="btn" data-test="invite-close" @click="link = null">
+              {{ t('common.close') }}
+            </button>
+            <small>{{ t('invites.link') }}</small>
+          </div>
+        </form>
+        <div v-if="invites.length" class="invites">
+          <div v-for="item in invites" :key="item.id" class="row" :data-test="`invite-${item.id}`">
+            <span class="m"
+              >{{
+                item.permissions.map((p) => perm(p, 'short')).join(' · ') || t('project.only_sees')
+              }}
+              <template v-if="item.is_admin"> · {{ t('invites.is_admin') }}</template></span
+            >
+            <span class="pill r-pill" data-test="invite-state"
+              ><i></i>{{ t(`invites.state_${inviteState(item, new Date())}`) }}</span
+            >
             <button
               v-if="inviteState(item, new Date()) === 'active'"
               type="button"
+              class="btn"
               data-test="invite-revoke"
               @click="revokeInvite(item)"
             >
               {{ t('invites.revoke') }}
             </button>
-          </li>
-        </ul>
-        <form data-test="invite-form" @submit.prevent="createInvite">
-          <label
-            v-for="permission in visible"
-            :key="permission"
-            :data-test="`invite-perm-${permission}`"
-          >
-            <input v-model="invite.permissions" type="checkbox" :value="permission" />
-            {{ permission }}
-          </label>
-          <label v-if="superadmin" data-test="invite-admin">
-            <input v-model="invite.isAdmin" type="checkbox" /> {{ t('invites.is_admin') }}
-          </label>
-          <label>
-            {{ t('invites.ttl') }}
-            <input v-model.number="invite.ttlHours" type="number" min="1" max="720" />
-          </label>
-          <button type="submit" data-test="invite-create">{{ t('invites.create') }}</button>
-        </form>
-        <div v-if="link" data-test="invite-link">
-          <p>{{ t('invites.link') }}</p>
-          <code data-test="invite-link-text">{{ link }}</code>
-          <button type="button" data-test="invite-copy" @click="copy">
-            {{ t('invites.copy') }}
-          </button>
-          <button type="button" data-test="invite-close" @click="link = null">
-            {{ t('common.close') }}
-          </button>
+          </div>
         </div>
       </section>
     </template>
   </main>
 </template>
+
+<style scoped>
+.top-align {
+  align-items: flex-start;
+}
+.who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+.full {
+  flex-basis: 100%;
+  padding: 0;
+}
+.r-pill {
+  margin-left: auto;
+}
+.invites {
+  border-top: 1px solid var(--bd);
+}
+</style>

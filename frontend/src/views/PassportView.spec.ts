@@ -1,3 +1,4 @@
+import { BUILT_IN } from '../texts'
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import PassportView from './PassportView.vue'
@@ -109,7 +110,8 @@ describe('the page of a passport', () => {
 
   it.each([
     [{ state: 'absent', panel_key: KEY }, 'state-absent', 'no passport'],
-    [{ state: 'file' }, 'state-file', 'from a file'],
+    // changed by DM-221: the canvas' words of a passport kept on the box
+    [{ state: 'file' }, 'state-file', 'kept on the server itself'],
     [
       { state: 'damaged', reason: 'sops-damaged', base: BASE, panel_key: KEY },
       'state-damaged',
@@ -152,7 +154,11 @@ describe('the page of a passport', () => {
       [PASSPORT]: ready(),
       [FIELD]: { commit: NEXT, version: 8 },
     })
-    await wrapper.findAll('[data-test="edit"]')[1]!.trigger('click')
+    // changed by DM-221: the fields stand in the canvas' sections -- the field
+    // is found by its path, not by its place
+    await wrapper
+      .get('[data-test="field-policies.gc.keep_releases"] [data-test="edit"]')
+      .trigger('click')
     await wrapper.get('[data-test="field-text"]').setValue('1')
     await wrapper.get('[data-test="field-form"]').trigger('submit')
     await flushPromises()
@@ -299,5 +305,24 @@ describe('the card of a server and the passport', () => {
     expect(card.wrapper.get('[data-test="to-passport"]').attributes('href')).toBe(
       '/servers/s1/passport',
     )
+  })
+
+  it('shows the role and the name, never as a button to change (DM-221, В7)', async () => {
+    const withRole = {
+      ...ready(),
+      fields: [
+        { path: ['server', 'name'], value: 'velo-test' },
+        { path: ['server', 'role'], value: 'test' },
+        { path: ['product', 'ref'], value: 'main' },
+        ...ready().fields,
+      ],
+    }
+    const { wrapper } = await open({ [PASSPORT]: withRole })
+    const role = wrapper.get('[data-test="field-server.role"]')
+    expect(role.text()).toContain(BUILT_IN.en?.w.role.test)
+    expect(role.find('[data-test="edit"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="field-server.name"] [data-test="edit"]').exists()).toBe(false)
+    // the pair: the product's version is a field to change
+    expect(wrapper.find('[data-test="field-product.ref"] [data-test="edit"]').exists()).toBe(true)
   })
 })

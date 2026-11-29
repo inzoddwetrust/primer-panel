@@ -4,7 +4,16 @@
   "login": {
     "heading": "Sign in to the Panel",
     "button": "Sign in with Telegram",
-    "invite": "You came with an invite: sign in to accept it."
+    "invite": "You came by an invitation: sign in to take it.",
+    "usual": "The usual sign-in",
+    "lead": "The Panel knows you by Telegram. No password needed.",
+    "no_access_label": "If there is no access",
+    "refused_label": "The sign-in failed",
+    "no_access": "You have no access yet",
+    "refused": "Signing in did not work",
+    "copy": "Copy",
+    "in_telegram": "Already sent an invitation in Telegram? Open the link in Safari or Chrome — the sign-in does not work inside Telegram.",
+    "other": "Sign in with another account"
   },
   "refusal": {
     "restart": "The sign-in did not finish. Start it again.",
@@ -13,22 +22,22 @@
     "defect": "The sign-in failed on our side. Tell the Panel's owner.",
     "unavailable": "Sign-in is not available yet.",
     "foreign_state": "This sign-in was started in another browser. Start it again here.",
-    "stranger": "You have no access to the Panel. Ask for an invite.",
+    "stranger": "Ask the admin to send you an invitation, and tell them this number.",
     "deactivated": "Your access to the Panel is closed.",
     "invite_invalid": "The invite is used, revoked or out of time. Ask for a new one.",
     "unknown": "The sign-in did not succeed:",
-    "your_id": "Your Telegram id:"
+    "your_id": "Your Telegram number:"
   },
   "me": {
-    "heading": "You",
-    "telegram_id": "Telegram id:",
-    "superadmin": "Superadmin of the Panel",
-    "projects": "Projects",
-    "no_projects": "No projects yet.",
+    "heading": "My profile",
+    "telegram_id": "Telegram ·",
+    "superadmin": "the Panel's owner",
+    "projects": "My projects",
+    "no_projects": "You are in no project yet. Ask the admin to send you an invitation, and tell them your Telegram number: {id}.",
     "admin": "admin",
     "logout": "Sign out",
     "loading": "Loading…",
-    "projects_link": "To the projects"
+    "projects_link": "All projects"
   },
   "error": {
     "network": "The Panel's API is not reachable.",
@@ -54,58 +63,79 @@
     "heading": "Projects",
     "none": "No projects yet.",
     "new": "New project",
-    "slug": "Slug",
+    "slug": "Short name",
     "name": "Name",
-    "kind": "Kind",
+    "kind": "What it is",
     "repo": "Repository",
-    "create": "Create",
+    "create": "Create the project",
     "kind_product": "product",
     "kind_service": "service",
-    "archived": "archived"
+    "archived": "Archived",
+    "project": "Project",
+    "no_servers": "none",
+    "owner_only": "the Panel's owner only",
+    "name_hint": "How people will see the project.",
+    "slug_hint": "Latin letters, digits and a dash — for addresses and links.",
+    "kind_product_long": "product — what users see",
+    "kind_service_long": "service — what products use",
+    "repo_hint": "Where the server takes the code from."
   },
   "project": {
     "members": "People",
     "nobody": "Nobody yet.",
-    "no_admin": "The project has no admin.",
+    "no_admin": "The project has no admin yet — appoint one below.",
     "admin": "admin",
-    "edit": "Permissions",
-    "revoke": "Revoke",
+    "edit": "Change",
+    "revoke": "Remove",
     "appoint": "Appoint an admin",
     "person": "Person",
-    "archive": "Archive the project",
-    "archive_confirm": "Archiving cannot be undone. Type the project's slug to go on:",
-    "revoke_admin_confirm": "Revoking an admin takes his permissions from all the staff. Type his Telegram id to go on:",
-    "revoke_staff_confirm": "Revoke this person's access?",
-    "take_confirm": "Taking these permissions from an admin takes them from staff members of the project: {count}. Go on?"
+    "archive": "Archive",
+    "archive_confirm": "The project goes to the archive for good. To go on, type its short name:",
+    "revoke_admin_confirm": "Removing an admin takes his rights from the people he invited too. To go on, type his Telegram number:",
+    "revoke_staff_confirm": "Remove this person from the project?",
+    "take_confirm": "Taking these rights from the admin takes them from the project's people: {count}. Go on?",
+    "only_sees": "only sees",
+    "no_servers": "No servers yet.",
+    "appoint_lead": "A project's admin gives people only what is checked here.",
+    "appoint_choose": "Choose a person",
+    "all_rights": "every right"
   },
   "invites": {
-    "heading": "Invites",
+    "heading": "Invite a person",
     "none": "No invites.",
-    "create": "Create an invite",
-    "is_admin": "an admin",
-    "ttl": "Valid, hours",
-    "link": "The link — it is shown once:",
+    "create": "Create a link",
+    "is_admin": "Make the project's admin",
+    "ttl": "The link works for",
+    "link": "The link is shown only now. Send it to the person and ask to open it in a usual browser — Safari or Chrome, not inside Telegram.",
     "copy": "Copy",
     "revoke": "Revoke",
     "revoke_confirm": "Revoke this invite?",
     "state_active": "active",
     "state_used": "used",
     "state_revoked": "revoked",
-    "state_expired": "expired"
+    "state_expired": "expired",
+    "lead": "Check what the person will be able to do in this project. The rest they will only see.",
+    "is_admin_hint": "will invite people and give them his own rights",
+    "days_1": "1 day",
+    "days_7": "7 days",
+    "days_30": "30 days"
   },
   "admins": {
-    "heading": "Admins × permissions",
-    "none": "No admins yet.",
+    "heading": "The Panel's admins",
+    "none": "No admins yet. Appoint an admin on the project's page.",
     "project": "Project",
     "person": "Admin",
-    "all_on": "On for all"
+    "all_on": "all",
+    "owner_only": "only the Panel's owner sees it",
+    "lead": "What each admin may in his project. An admin gives the project's people only what he has himself. «all» under a right turns it on for every admin — the Panel asks to confirm."
   },
   "menu": {
     "fleet": "Servers",
     "projects": "Projects",
     "admins": "Admins",
     "me": "My profile",
-    "sections": "Sections"
+    "sections": "Sections",
+    "people": "People and rights"
   },
   "fleet": {
     "heading": "Servers",
@@ -209,31 +239,35 @@
     }
   },
   "add_server": {
-    "heading": "Add a server",
-    "link": "Add a server",
-    "issue": "Issue a registration token",
-    "once": "The token is shown once: leave this page and it is gone.",
-    "box": "A box with the machine and the product installed",
-    "needs": "The machine v{release} or newer. An older one: update it by its install.sh.",
-    "vps": "A bare VPS",
-    "step_machine": "Install the machine of release v{release}:",
-    "step_product": "Install the product by its passport: pridem install",
-    "step_register": "Run the registration command above.",
-    "warning": "The token works once and for one hour. Run the command from a root shell; the leading space keeps it out of bash's history. Do not run it with sudo: sudo drops the variable.",
-    "waiting": "Waiting for the box to register…",
-    "used": "Registered: server",
-    "expired": "The token expired: issue a new one.",
-    "refusals": "What the box may answer",
+    "heading": "Connect a server",
+    "link": "Connect a server",
+    "issue": "Get the command",
+    "needs": "The machine v{release} or newer is needed.",
+    "step_machine": "If the server has no machine yet, install it with one command:",
+    "step_product": "Install the product by its passport: pridem install.",
+    "step_register": "Copy the connecting command with the button under it and run it on the server as root.",
+    "warning": "Run the command from a root shell, not through sudo: sudo drops the variable. A space at the start keeps the command out of the history.",
+    "waiting": "Waiting for the server…",
+    "used": "The server connected:",
+    "expired": "The command is out of date — an hour has passed.",
+    "refusals": "Something went wrong? What the server answered",
     "refusal": {
-      "token-unknown": "the Panel does not know the token",
-      "token-used": "the token is used: issue a new one",
-      "token-expired": "the token expired: issue a new one",
-      "name-taken": "a server of that name exists",
-      "product-mismatch": "the box's product is not this project's",
-      "protocol-too-old": "the box's machine is too old for the Panel",
-      "protocol-too-new": "the box's machine is too new for the Panel",
-      "register:already": "the box is registered already"
-    }
+      "token-unknown": "The Panel did not know the command — get a new one.",
+      "token-used": "This command has already connected a server — get a new one.",
+      "token-expired": "The command is out of date — an hour has passed. Get a new one.",
+      "name-taken": "A server with this name is already connected — it is in \"Servers\".",
+      "product-mismatch": "The server is of another project — open that project and take its command.",
+      "protocol-too-old": "The server's machine is too old — update it.",
+      "protocol-too-new": "The server's machine is newer than the Panel knows — update the Panel first.",
+      "register:already": "The server is already connected — no need to connect it again."
+    },
+    "heading_of": "Connect a server to the project {project}",
+    "project": "project",
+    "lead": "A server connects by a command on itself. Then updates, restarts and logs are done from here, without a terminal.",
+    "copy": "Copy the command",
+    "left": "works {n} more min · for one server only",
+    "waiting_hint": "The page updates itself when the server connects.",
+    "again": "Get a new command"
   },
   "passport": {
     "title": "Passport",
@@ -243,7 +277,7 @@
     "base": "read at",
     "problems": "The machine refuses this passport — an edit that passes its checks mends it:",
     "fields": "Fields",
-    "secrets": "Secrets",
+    "secrets": "Keys and secrets",
     "no_secrets": "No secrets.",
     "state": {
       "set": "set",
@@ -259,12 +293,12 @@
     "absent": "This server has no passport in primer-ops.",
     "not_recipient": "The Panel's key does not open this passport. Add the Panel's age key as a recipient of it in primer-ops:",
     "copy_key": "Copy the key",
-    "file": "This server reads its passport from a file on the box: an edit in the Panel would not reach it.",
+    "file": "To change it from here, it has to be moved once into the Panel's store.",
     "damaged": {
       "sops-damaged": "The passport in primer-ops is not a sops file the Panel decrypts: mend it in primer-ops.",
       "not-a-file": "The passport's path in primer-ops is not a file — a link or a directory: mend it in primer-ops."
     },
-    "apply": "Apply",
+    "apply": "Apply on the server",
     "apply_state": {
       "applied": "applied",
       "pending": "waiting to be applied",
@@ -274,6 +308,46 @@
     "sure": "This is prod. Apply the passport?",
     "rule": {
       "keep_releases": "1 removes the directory of the previous release: a rollback fetches its sources again."
+    },
+    "heading": "The passport of {name}",
+    "lead": "All the server knows of itself: what stands on it, its addresses and settings. Keys are kept encrypted; their values are not shown here.",
+    "file_b": "This server's passport is still kept on the server itself.",
+    "on": "on",
+    "off": "off",
+    "editing": "The new value:",
+    "section": {
+      "server": "Server",
+      "addresses": "Addresses",
+      "possibilities": "Possibilities",
+      "other": "Other settings"
+    },
+    "f": {
+      "server_name": "Name",
+      "server_role": "Purpose",
+      "product_ref": "Product version",
+      "domains_frontend": "Site",
+      "domains_api": "API",
+      "options": "Turned on",
+      "policies_backup_enabled": "Backups every day"
+    },
+    "h": {
+      "server_role": "Only people with the right \"Roll-out: prod\" roll out to production. The owner changes the purpose, by the passport's file.",
+      "product_ref": "What to install at the next roll-out.",
+      "domains_api": "The certificates of the addresses are issued and renewed by themselves."
+    },
+    "s": {
+      "TELEGRAM_BOT_TOKEN": "Telegram bot token",
+      "TELEGRAM_LOGIN_CLIENT_SECRET": "Telegram sign-in secret"
+    },
+    "tls": {
+      "cert": "Certificate",
+      "key": "Certificate key"
+    },
+    "option": {
+      "telegram": "Telegram bot",
+      "login": "sign-in with Telegram",
+      "email": "email",
+      "llm": "AI assistant"
     }
   },
   "key": {
@@ -286,11 +360,12 @@
     "read": "Add this key, read only, to",
     "write": "Add this key, with write access, to",
     "copy": "Copy the key",
-    "page": "The repository's deploy keys on GitHub",
-    "until": "It waits until",
+    "page": "Open the repository's keys on GitHub",
+    "until": "waits until",
     "no_wait": "The run does not wait: add the key, the next run sees it.",
-    "again": "The key was taken and refused once: GitHub has not spread it yet.",
-    "run": "The run"
+    "again": "GitHub has not spread the new key yet: if the run asked for it again, wait a minute.",
+    "run": "open the run",
+    "left": "{n} min more"
   },
   "w": {
     "verb": {
@@ -580,6 +655,68 @@
       "reset": "erase",
       "migrate": "update the structure",
       "connect": "connect"
+    },
+    "perm": {
+      "deploy_test": {
+        "title": "Roll out to test servers",
+        "hint": "new versions of the product on test",
+        "short": "Roll-out: test"
+      },
+      "deploy_prod": {
+        "title": "Roll out to production servers",
+        "hint": "what your users see",
+        "short": "Roll-out: prod"
+      },
+      "seeds": {
+        "title": "Fill with test data",
+        "hint": "on test servers only",
+        "short": "Test data"
+      },
+      "db": {
+        "title": "Work with the database",
+        "hint": "copies and restore",
+        "short": "Database"
+      },
+      "passport": {
+        "title": "Change a server's passport",
+        "hint": "domains, settings, keys",
+        "short": "Passport"
+      },
+      "servers": {
+        "title": "Connect and update servers",
+        "hint": "new servers and the machine's update",
+        "short": "Servers"
+      },
+      "project_verbs": {
+        "title": "Project commands",
+        "hint": "actions the product declared itself",
+        "short": "Commands"
+      },
+      "people": {
+        "title": "Invite people",
+        "hint": "and change their rights",
+        "short": "People"
+      },
+      "destructive": {
+        "title": "Dangerous actions",
+        "hint": "delete, reinstall, erase the database",
+        "short": "Dangerous"
+      }
     }
+  },
+  "people": {
+    "heading": "People and rights",
+    "project": "Project",
+    "lead": "Who may do what in a project. To change the rights, open the project.",
+    "person": "Person",
+    "you": "You",
+    "owner": "the Panel's owner",
+    "everything": "every right in every project",
+    "admin": "the project's admin",
+    "member": "in the project",
+    "yes": "yes",
+    "no": "no",
+    "invited": "An invitation by link",
+    "until": "the link works until {date}"
   }
 }

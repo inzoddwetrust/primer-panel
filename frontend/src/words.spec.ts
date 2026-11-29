@@ -7,7 +7,18 @@ import ApiErrorNote from './components/ApiErrorNote.vue'
 import { createPanelI18n } from './i18n'
 import { BUILT_IN } from './texts'
 import { ago, dayAndTime, form, length, lengthLong } from './when'
-import { GROUPS, PLACE, REASONS, RESULTS, ROLES, STEPS, VERBS, groupOf, stepKey } from './words'
+import {
+  GROUPS,
+  PERMISSIONS,
+  PLACE,
+  REASONS,
+  RESULTS,
+  ROLES,
+  STEPS,
+  VERBS,
+  groupOf,
+  stepKey,
+} from './words'
 
 // The verbs of the machine v0.1.13 (pridem.verbs.VERBS), written out.
 const MACHINE_VERBS = [
@@ -86,6 +97,28 @@ describe('the dictionary (DM-221)', () => {
     }
     expect(stepKey('release')).toBe('w.step.release')
     expect(stepKey('no_such_step')).toBe('w.step_unknown')
+  })
+
+  it('has the words of every right of a project, its title, hint and short name', () => {
+    expect(PERMISSIONS).toEqual([
+      'deploy_test',
+      'deploy_prod',
+      'seeds',
+      'db',
+      'passport',
+      'servers',
+      'project_verbs',
+      'people',
+      'destructive',
+    ])
+    for (const language of ['ru', 'en'] as const) {
+      for (const permission of PERMISSIONS) {
+        for (const part of ['title', 'hint', 'short']) {
+          expect(value(language, `w.perm.${permission}.${part}`), permission).toBeTruthy()
+        }
+      }
+    }
+    expect(value('ru', 'w.perm.deploy_prod.short')).toBe('Выкат: бой')
   })
 
   it('has the words of roles, results and reasons', () => {

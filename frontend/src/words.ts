@@ -177,3 +177,23 @@ export function gigabytes(bytes: number, locale: string): string {
     minimumFractionDigits: 0,
   }).format(value)
 }
+
+// The permissions of a project in the canvas' order (`w.perm.<p>.title`,
+// `.hint`, `.short` -- the box of a right, the head of a column).
+export const PERMISSIONS = [
+  'deploy_test',
+  'deploy_prod',
+  'seeds',
+  'db',
+  'passport',
+  'servers',
+  'project_verbs',
+  'people',
+  'destructive',
+] as const
+
+export function byCanvas(permissions: readonly string[]): string[] {
+  const order = PERMISSIONS as readonly string[]
+  const at = (p: string) => (order.includes(p) ? order.indexOf(p) : order.length)
+  return [...permissions].sort((a, b) => at(a) - at(b))
+}

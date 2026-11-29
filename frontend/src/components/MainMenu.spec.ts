@@ -14,9 +14,12 @@ function me(superadmin: boolean) {
 describe('the menu', () => {
   it('leads to the fleet, the projects and the person; the admins for the superadmin', async () => {
     const plain = await page(MainMenu, {}, me(false), {})
+    // changed by DM-221: the canvas' tab "Люди и права" between the projects
+    // and the person
     expect(plain.wrapper.findAll('a').map((a) => a.attributes('href'))).toEqual([
       '/',
       '/projects',
+      '/people',
       '/me',
     ])
     const superadmin = await page(MainMenu, {}, me(true), {})
