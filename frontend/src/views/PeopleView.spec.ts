@@ -6,10 +6,10 @@ import { BUILT_IN } from '../texts'
 // People and rights (DM-221, the canvas' board "Люди и права").
 const PROJECT = {
   id: 'pa',
-  slug: 'velo',
-  name: 'velo',
+  slug: 'alpha',
+  name: 'alpha',
   kind: 'product',
-  repo: 'git@github.com:o/velo.git',
+  repo: 'git@github.com:o/alpha.git',
   archived_at: null,
 }
 const OWNER = {

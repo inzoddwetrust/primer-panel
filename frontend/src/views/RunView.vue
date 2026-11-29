@@ -3,15 +3,18 @@ import CopyButton from '../components/CopyButton.vue'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
+import type { Act, Text } from '../actions'
+import { doctorRows, factsText, outcomeOf } from '../outcome'
 import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
-import ConfirmBox from '../components/ConfirmBox.vue'
+import ActionDialog from '../components/ActionDialog.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
 import { useRuntimeConfig } from '../config-key'
 import { useMeStore } from '../stores/me'
 import { between, dayAndTime, lengthLong } from '../when'
-import { stepKey, verbWord } from '../words'
+import { sizeOf, stepKey, verbWord } from '../words'
 import {
   ladder,
   logLines,
@@ -30,6 +33,11 @@ import {
 // machine's codes, the verdict and the log under "Technical details". A
 // line of the log is never red by its stream: the machine marks no line an
 // error, and a tool writes its usual words to stderr (DM-221 fix 2).
+// Changed by DM-229 (board "Прогон говорит правду"): the outcome in words by
+// the facts of the steps (src/outcome.ts) over the summary; the steps of a
+// check in the ladder from its report; the facts in the details and in the
+// report copied; "repeat" through the window of an action, then the
+// command's screen.
 const props = defineProps<{ serverId: string; runId: string }>()
 const { t, te, locale } = useI18n()
 const { me } = storeToRefs(useMeStore())
@@ -42,8 +50,9 @@ const status = ref<string | null>(null)
 const missing = ref(false)
 const error = ref<unknown>(null)
 const all = ref(false)
-const pending = ref<{ expected: string | null } | null>(null)
-const queued = ref(false)
+const repeating = ref<Act | null>(null)
+const product = ref('')
+const router = useRouter()
 const keyWait = ref<KeyWait | null>(null)
 let stream: StreamSource | undefined
 
@@ -91,38 +100,101 @@ function listen(): void {
   })
 }
 
-async function send(confirmed: boolean, name: string | null): Promise<void> {
+// "Repeat": the run's verb and arguments again, through the window of an
+// action -- a destructive one asks the tick, and the Panel puts the name.
+const repeatAct = computed((): Act | null => {
   const repeat = run.value?.repeat
-  if (!repeat) return
-  pending.value = null
-  const args = name === null ? { ...repeat.args } : { ...repeat.args, confirm: name }
-  try {
-    await api.post(apiPath`/api/v1/servers/${props.serverId}/commands`, {
-      verb: repeat.verb,
-      args,
-      confirmed,
-    })
-    queued.value = true
-    error.value = null
-  } catch (failure: unknown) {
-    error.value = failure
+  if (!repeat || !run.value) return null
+  const name = run.value.server_name
+  const args = repeat.name ? { ...repeat.args, confirm: name } : { ...repeat.args }
+  const verb = verbWord(repeat.verb, 'do', t, te)
+  return {
+    id: 'repeat',
+    verb: repeat.verb,
+    main: false,
+    label: { key: 'run.repeat' },
+    why: null,
+    off: null,
+    tag: null,
+    dialog: {
+      title: { key: 'act.dialog.repeat.title', params: { verb } },
+      lines: [{ key: 'act.dialog.repeat.what' }],
+      choice: null,
+      chosen: null,
+      warn: null,
+      dangerous: repeat.name,
+      confirm: () => ({ key: 'act.dialog.repeat.confirm' }),
+      args: () => args,
+    },
   }
+})
+
+async function queue(verb: string, args: Record<string, unknown>): Promise<void> {
+  const made = await api.post<{ id: string }>(apiPath`/api/v1/servers/${props.serverId}/commands`, {
+    verb,
+    args,
+    confirmed: true,
+  })
+  repeating.value = null
+  await router.push({ name: 'command', params: { serverId: props.serverId, commandId: made.id } })
 }
 
-function again(): void {
-  const repeat = run.value?.repeat
-  if (!repeat || !run.value) return
-  if (repeat.name) {
-    pending.value = { expected: run.value.server_name }
-  } else if (repeat.sure) {
-    pending.value = { expected: null }
-  } else {
-    void send(false, null)
+function say(text: Text): string {
+  return t(text.key, text.params ?? {})
+}
+
+const found = computed(() =>
+  outcomeOf(
+    run.value?.verb ?? null,
+    run.value?.verdict?.result ?? null,
+    run.value?.findings ?? null,
+    {
+      product: product.value,
+      when: (moment: string) => dayAndTime(moment, t, locale.value, new Date(), true),
+      size: (bytes: number) => sizeOf(bytes, t, locale.value),
+      step: (name: string) => t(stepKey(name)),
+    },
+  ),
+)
+
+// The verdict's steps, when the journal brought none (a run the history
+// brought, without its lines): the ladder of the facts, not "no steps yet".
+const factSteps = computed(() =>
+  steps.value.length === 0 ? (run.value?.findings?.steps ?? []) : [],
+)
+
+const checks = computed(() =>
+  run.value?.verb === 'doctor' ? doctorRows(run.value.findings ?? null) : [],
+)
+const checkedClean = computed(
+  () =>
+    run.value?.verb === 'doctor' &&
+    run.value.findings?.doctor_diff?.length === 0 &&
+    run.value.verdict?.result === 'green',
+)
+
+// The report copied for an LLM: the box's, then the facts of its steps.
+const report = computed(() => {
+  const llm = run.value?.report_llm ?? ''
+  const facts = factsText(run.value?.findings ?? null)
+  return facts ? `${llm}\n\n## ${t('outcome.facts')}\n${facts}\n` : llm
+})
+
+// The product's name, for the outcome's words.
+async function loadProduct(): Promise<void> {
+  try {
+    const head = await api.get<{ project: { name: string } }>(
+      apiPath`/api/v1/servers/${props.serverId}`,
+    )
+    product.value = head.project.name
+  } catch {
+    // the outcome stands without it
   }
 }
 
 onMounted(async () => {
   await load()
+  if (run.value) void loadProduct()
   if (!missing.value) listen()
 })
 onBeforeUnmount(() => stream?.close())
@@ -211,6 +283,21 @@ function seconds(value: unknown): string {
           ><i></i>{{ pill }}</span
         >
       </div>
+      <div v-if="found" class="res" :class="found.look" data-test="outcome">
+        <span class="st" :class="found.look === 'ok' ? 'ok' : 'half'" aria-hidden="true"></span>
+        <div>
+          <b data-test="outcome-title">{{ say(found.title) }}</b>
+          <span data-test="outcome-text">{{ say(found.text) }}</span>
+          <template v-if="found.link">
+            {{ ' ' }}
+            <RouterLink
+              :to="{ name: found.link.to, params: { serverId } }"
+              data-test="outcome-link"
+              >{{ say(found.link.text) }}</RouterLink
+            >
+          </template>
+        </div>
+      </div>
       <div v-if="run" class="sum" data-test="summary">
         <div>
           <span>{{ t('run.sum.outcome') }}</span
@@ -232,7 +319,12 @@ function seconds(value: unknown): string {
       <KeyWaitNote v-if="keyWait" :wait="keyWait" />
       <section class="box" :aria-label="t('run.steps')">
         <h2>{{ t('run.happened') }}</h2>
-        <p v-if="steps.length === 0" class="empty">{{ t('run.no_steps') }}</p>
+        <p v-if="checkedClean && steps.length === 0" class="empty" data-test="checks-clean">
+          {{ t('outcome.doctor_all') }}
+        </p>
+        <p v-else-if="steps.length + checks.length + factSteps.length === 0" class="empty">
+          {{ t('run.no_steps') }}
+        </p>
         <div v-for="step in steps" :key="step.key" class="step" :data-step="step.name">
           <span class="ic" :class="stepRing(step.status)" aria-hidden="true"></span>
           <div class="t">
@@ -242,10 +334,43 @@ function seconds(value: unknown): string {
           </div>
           <span class="r">{{ seconds(step.duration_s) }}</span>
         </div>
+        <div
+          v-for="step in factSteps"
+          :key="['v', step.phase, step.stack, step.name].join(' ')"
+          class="step"
+          :data-step="step.name"
+          data-test="fact-step"
+        >
+          <span class="ic" :class="stepRing(step.status)" aria-hidden="true"></span>
+          <div class="t">
+            <span class="n">{{ t(stepKey(step.name)) }}</span>
+            <span v-if="step.status === 'failed'" class="m">{{ t('run.step_failed') }}</span>
+            <span v-else-if="step.status === 'skipped'" class="m">{{ t('run.step_skipped') }}</span>
+          </div>
+        </div>
+        <div
+          v-for="check in checks"
+          :key="[check.stack, check.name, check.code].join(' ')"
+          class="step"
+          :data-step="check.name"
+          data-test="check"
+        >
+          <span class="ic half" aria-hidden="true"></span>
+          <div class="t">
+            <span class="n">{{ t(stepKey(check.name)) }}</span>
+            <span class="m">{{ t('outcome.diff_step') }}</span>
+          </div>
+        </div>
       </section>
 
       <div class="btns">
-        <button v-if="run?.repeat" type="button" class="btn" data-test="repeat" @click="again">
+        <button
+          v-if="repeatAct"
+          type="button"
+          class="btn"
+          data-test="repeat"
+          @click="repeating = repeatAct"
+        >
           {{ t('run.repeat') }}
         </button>
         <span v-else-if="run" class="mu" data-test="no-repeat">{{
@@ -253,28 +378,20 @@ function seconds(value: unknown): string {
         }}</span>
         <CopyButton
           v-if="run?.report_llm != null"
-          :text="run.report_llm"
+          :text="report"
           :label="t('run.copy')"
           test-id="copy"
         />
       </div>
-      <ConfirmBox
-        v-if="pending"
-        :message="pending.expected !== null ? t('server.type_name') : t('server.sure')"
-        :expected="pending.expected"
-        @confirm="send(true, pending?.expected ?? null)"
-        @cancel="pending = null"
-      />
-      <p v-if="queued" class="mu" data-test="queued">
-        {{ t('server.queued') }}
-        {{ run?.repeat ? verbWord(run.repeat.verb, 'do', t, te) : '' }}
-      </p>
+      <ActionDialog v-if="repeating" :act="repeating" :queue="queue" @close="repeating = null" />
 
       <details data-test="technical">
         <summary>{{ t('w.error.details') }}</summary>
         <pre><span data-test="verdict">{{ run?.verb ?? '' }} · run {{ runId }}<template v-if="run?.verdict"> · {{ run.verdict.result }} · exit {{ run.verdict.exit_code }}<template v-if="!run.verdict.verified"> · {{ t('fleet.unverified') }}</template></template></span>
-<span v-for="step in steps" :key="step.key" :data-test="`step-${step.name}`">{{ step.phase }}/{{ step.stack }}/{{ step.name }}  <span data-test="step-status">{{ step.status }}</span><template v-if="step.duration_s !== null">  {{ hundredths(step.duration_s) }} s</template><template v-if="step.reason">  {{ JSON.stringify(step.reason) }}</template>
-</span></pre>
+<span v-for="step in steps" :key="step.key" :data-test="`step-${step.name}`">{{ step.phase }}/{{ step.stack }}/{{ step.name }}  <span data-test="step-status">{{ step.status }}</span><template v-if="step.duration_s !== null">  {{ hundredths(step.duration_s) }} s</template><template v-if="step.reason">  {{ JSON.stringify(step.reason) }}</template><template v-if="step.verify">  {{ JSON.stringify(step.verify) }}</template>
+</span><span v-for="check in checks" :key="['d', check.stack, check.name, check.code].join(' ')" data-test="check-code">doctor_diff {{ check.stack }}/{{ check.name }}  {{ check.code }}
+</span><template v-if="run?.findings && steps.length === 0"><span v-for="step in run.findings.steps" :key="['f', step.phase, step.stack, step.name].join(' ')" data-test="fact">{{ step.phase }}/{{ step.stack }}/{{ step.name }}  {{ step.status }}<template v-if="step.verify">  {{ JSON.stringify(step.verify) }}</template>
+</span></template></pre>
       </details>
 
       <details :open="log.length > 0 && outcome.look === 'err'">

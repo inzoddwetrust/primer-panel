@@ -67,11 +67,24 @@ class ServiceRef(BaseModel):
     health: str
 
 
+class EntryRef(BaseModel):
+    """An entry of a stack (DM-229): the machine starts, stops and restarts
+    by the entry (``stack`` of its verbs is the entry's name), and keeps the
+    volumes of a persistent one through ``reinstall`` and ``destroy``.
+    ``services`` -- None: unmeasured."""
+
+    entry: str
+    persistent: bool
+    services: list[ServiceRef] | None
+
+
 class StackRef(BaseModel):
     stack: str
     release: str | None
     # DM-221: the containers of every entry of the stack; None -- unmeasured
     services: list[ServiceRef] | None = None
+    # DM-229: its entries, each with its own containers; None -- unmeasured
+    entries: list[EntryRef] | None = None
 
 
 class DiskRef(BaseModel):
@@ -232,6 +245,24 @@ def _services(part: StackPart) -> list[ServiceRef] | None:
     return found
 
 
+def _entries(part: StackPart) -> list[EntryRef] | None:
+    if not isinstance(part.entries, list):
+        return None
+    return [
+        EntryRef(
+            entry=entry.entry,
+            persistent=entry.persistent,
+            services=None
+            if not isinstance(entry.services, list)
+            else [
+                ServiceRef(service=s.service, state=str(s.state), health=str(s.health))
+                for s in entry.services
+            ],
+        )
+        for entry in part.entries
+    ]
+
+
 def _resources(snapshot: BoxSnapshot | None) -> ResourcesRef | None:
     if snapshot is None:
         return None
@@ -351,6 +382,7 @@ async def describe(
                         stack=part.stack,
                         release=part.release if isinstance(part.release, str) else None,
                         services=_services(part),
+                        entries=_entries(part),
                     )
                     for part in parts
                 ],

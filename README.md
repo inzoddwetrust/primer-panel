@@ -89,11 +89,15 @@ machine `pridem` installs it from `primer.yaml`.
   row), what stands on it as the box measured it, its runs, and the verbs of
   the machine's registry that end with a verdict as buttons (`GET
   /api/v1/servers/{id}/verbs`; DM-202: not `check`, `register`, `ssl status`,
-  `db connect` -- and what is not a button is not queued either): each
-  a form by the verb's own JSON Schema, only with the permission for the
-  server's role; a destructive action is confirmed by the server's name typed
-  exactly, any action but reading on `prod` by "are you sure?" -- both
-  checked by the API (`app/agent/verbs.py`).
+  `db connect` -- and what is not a button is not queued either), only with
+  the permission for the server's role. Changed by DM-229: the page makes
+  tasks of them (`frontend/src/actions.ts`) by the server's role and state,
+  each through a window that is its confirmation; a destructive one waits
+  for the tick "I understand", and the Panel puts the server's name the API
+  checks (`app/agent/verbs.py`); start, stop and restart are at each stack's
+  entry and container. Right after a button the command's screen waits for
+  the server (`GET /api/v1/servers/{id}/commands/{command_id}`), then the run's.
+  A run's outcome is said by the facts of its verdict's steps (`findings`).
 - The fleet (DM-154): `/`, the servers of the projects a person sees, red
   first, read again every 30 s; `GET /api/v1/servers` gives each with the
   facts its box sent (`null` -- no data) and the reasons it is red

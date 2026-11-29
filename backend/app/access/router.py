@@ -11,7 +11,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.access import service
@@ -32,6 +32,7 @@ from app.access.schemas import (
     InviteCreated,
     InviteIn,
     InviteOut,
+    LanguageIn,
     MemberOut,
     MeOut,
     PanelGrantIn,
@@ -123,7 +124,19 @@ async def me(actor: AsAnyone, session: Reader) -> MeOut:
         is_superadmin=actor.is_superadmin,
         projects=projects,
         panel_grants=sorted(grants),
+        language=user.language,
     )
+
+
+@router.patch("/me")
+async def set_my_language(body: LanguageIn, actor: AsAnyone, session: Writer) -> MeOut:
+    """The person's own language (DM-229). One column of the person's own row:
+    the update names it alone, so a sign-in that writes the name and the
+    username at the same moment loses nothing of it, nor it of them."""
+    await session.execute(
+        update(User).where(User.id == actor.user_id).values(language=body.language)
+    )
+    return await me(actor, session)
 
 
 @router.get("/permissions")

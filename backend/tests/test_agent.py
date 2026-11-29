@@ -71,7 +71,7 @@ def token_for(world: World, project: str = "a", who: str = "super") -> str:
     return token
 
 
-def registered(world: World, name: str = "velo-test-1", project: str = "a") -> FakeBox:
+def registered(world: World, name: str = "alpha-test-1", project: str = "a") -> FakeBox:
     box = FakeBox(world.client)
     answer = box.register(
         token_for(world, project), name, f"git@github.com:o/{project}.git"
@@ -129,7 +129,7 @@ def envelope(
 
 def test_a_box_registers_by_its_token(world: World) -> None:
     box = FakeBox(world.client)
-    answer = box.register(token_for(world), "velo-test-1", "git@github.com:o/a.git")
+    answer = box.register(token_for(world), "alpha-test-1", "git@github.com:o/a.git")
     assert answer.status_code == 201
     body = answer.json()
     assert body["agent_url"] == f"https://{API_HOST}/agent/v1/"
@@ -213,7 +213,9 @@ def test_only_servers_permission_makes_a_token(world: World) -> None:
 def test_probe_DM_153_request_with_bad_signature_refused(world: World) -> None:
     """A request the box's key did not sign is refused ``signature-bad``: a
     signature of something else, a body changed after signing, no headers.
-    The pair: the box's own signature passes."""
+    The pair: the box's own signature passes.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     box = registered(world)
     beat = {
         "measured_at": "2026-11-24T12:00:00Z",
@@ -308,11 +310,11 @@ FULL_STATE: dict[str, object] = {
     "journals_without_verdict": [],
     "stacks": [
         {
-            "stack": "velo",
+            "stack": "alpha",
             "release": "v1.2.0",
             "entries": [
                 {
-                    "entry": "velo",
+                    "entry": "alpha",
                     "persistent": False,
                     "services": [
                         {"service": "app", "state": "running", "health": "unhealthy"}
@@ -375,7 +377,7 @@ def test_the_queue_gives_one_command_at_a_time(
     server = server_of(world, box)
     assert box.send("GET", "/commands/next").status_code == 204
     # Changed by DM-202: a file of the box is no field of a button
-    first = queue_command(world, server, "update", {"tries": ["velo=1.2.3"]})
+    first = queue_command(world, server, "update", {"tries": ["alpha=1.2.3"]})
     second = queue_command(world, server, "status")
     assert isinstance(first, dict) and isinstance(second, dict)
     given = box.send("GET", "/commands/next")
@@ -385,7 +387,7 @@ def test_the_queue_gives_one_command_at_a_time(
     assert given.json() == {
         "id": first["id"],
         "verb": "update",
-        "args": {"tries": ["velo=1.2.3"]},
+        "args": {"tries": ["alpha=1.2.3"]},
         "expires_at": expires,
     }
     assert box.send("GET", "/commands/next").status_code == 204  # one taken per server
@@ -440,7 +442,7 @@ def test_a_taken_command_expires_after_ten_minutes(world: World) -> None:
 
 
 def test_a_command_of_another_box_is_not_this_box_s(world: World) -> None:
-    mine, other = registered(world, "velo-test-1"), registered(world, "velo-test-2")
+    mine, other = registered(world, "alpha-test-1"), registered(world, "alpha-test-2")
     command = queue_command(world, server_of(world, other), "status")
     assert isinstance(command, dict)
     refused(
@@ -458,7 +460,9 @@ def test_probe_DM_153_one_taken_command_per_server(world: World) -> None:
 
     Changed by DM-202, by the dispatcher's word on its gate: ``state`` is no
     button and is not queued, so the second command is ``doctor`` -- the probe
-    is of the queue, not of the verb."""
+    is of the queue, not of the verb.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     box = registered(world)
     server = server_of(world, box)
     for verb in ("status", "doctor"):
@@ -487,7 +491,9 @@ def test_probe_DM_153_command_without_permission_refused_before_queue(
     world: World,
 ) -> None:
     """A person without the action's permission is refused, and no command
-    is queued. The pair: with it, the command is queued."""
+    is queued. The pair: with it, the command is queued.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     box = registered(world)
     server = server_of(world, box)
     queue_command(world, server, "seed", {"list_": True}, who="staff_a", expect=403)
@@ -527,7 +533,7 @@ def test_a_destructive_command_comes_confirmed_by_the_server_s_name(
         world,
         server,
         "db",
-        {"action": "reset", "stack": "velo", "confirm": "velo-test-1"},
+        {"action": "reset", "stack": "alpha", "confirm": "alpha-test-1"},
         who="super",
         expect=409,
     )
@@ -535,7 +541,7 @@ def test_a_destructive_command_comes_confirmed_by_the_server_s_name(
         world,
         server,
         "db",
-        {"action": "reset", "stack": "velo", "confirm": "other"},
+        {"action": "reset", "stack": "alpha", "confirm": "other"},
         who="super",
         expect=422,
         confirmed=True,
@@ -544,7 +550,7 @@ def test_a_destructive_command_comes_confirmed_by_the_server_s_name(
         world,
         server,
         "destroy",
-        {"confirm": "velo-test-1"},
+        {"confirm": "alpha-test-1"},
         who="super",
         confirmed=True,
     )
@@ -555,8 +561,10 @@ def test_a_destructive_command_comes_confirmed_by_the_server_s_name(
 
 def test_probe_DM_153_foreign_project_server_not_found(world: World) -> None:
     """A server of a project the person does not see is "not found" on every
-    route of people about servers. The pair: the project's own member sees it."""
-    server = server_of(world, registered(world, "velo-test-1", project="a"))
+    route of people about servers. The pair: the project's own member sees it.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    server = server_of(world, registered(world, "alpha-test-1", project="a"))
     world.call("admin_b", "GET", f"{API}/servers/{server}/commands", expect=404)
     queue_command(world, server, "status", who="admin_b", expect=404)
     queue_command(world, server, "status", who="admin_s", expect=404)
@@ -579,7 +587,9 @@ def batch(lines: list[dict[str, object]]) -> dict[str, object]:
 
 def test_probe_DM_153_events_without_gap_or_duplicate_on_repeat(world: World) -> None:
     """Lines are kept by (run_id, seq) once; the answer is the last seq held
-    with no gap before it."""
+    with no gap before it.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     box = registered(world)
     path = f"/runs/{RUN_ID}/events"
     first = [header_line(), log_line(2), log_line(3)]
@@ -613,7 +623,7 @@ def test_probe_DM_153_events_without_gap_or_duplicate_on_repeat(world: World) ->
 
 
 def test_a_run_is_its_box_s(world: World) -> None:
-    mine, other = registered(world, "velo-test-1"), registered(world, "velo-test-2")
+    mine, other = registered(world, "alpha-test-1"), registered(world, "alpha-test-2")
     assert (
         mine.send("POST", f"/runs/{RUN_ID}/events", batch([header_line()])).status_code
         == 200
@@ -636,7 +646,9 @@ def test_a_run_is_its_box_s(world: World) -> None:
 
 def test_probe_DM_153_envelope_with_bad_signature_kept_unverified(world: World) -> None:
     """A verdict whose envelope's signature does not hold is kept, with
-    verified false -- red, never silent. The pair: a good one is verified."""
+    verified false -- red, never silent. The pair: a good one is verified.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     box = registered(world)
     bad_run = "2026-11-24T12:00:09Z-ee99"
     assert (

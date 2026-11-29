@@ -79,11 +79,13 @@ def test_probe_dm_218_self_update_from_the_button_to_the_new_heartbeat(
     machine. Queued with the upper tag, the box takes the command with that
     tag alone; its run ends green with its verdict; the next heartbeat says
     the upper release. The fleet shows it, and ``machine-behind`` -- there
-    before, while the box said the lower -- is gone."""
+    before, while the box said the lower -- is gone.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     two_releases(monkeypatch)
-    box = registered(world, "velo-test-1")
+    box = registered(world, "alpha-test-1")
     beat(box, LOWER)
-    before = row(world, "velo-test-1")
+    before = row(world, "alpha-test-1")
     assert before["machine_version"] == LOWER
     assert reasons_of(before) == ["machine-behind"]
 
@@ -137,7 +139,7 @@ def test_probe_dm_218_self_update_from_the_button_to_the_new_heartbeat(
     assert query_scalar(world.url, state) == "done"
 
     beat(box, UPPER)  # the agent of the new machine, up again
-    after = row(world, "velo-test-1")
+    after = row(world, "alpha-test-1")
     assert after["machine_version"] == UPPER
     assert reasons_of(after) == []
 

@@ -31,7 +31,7 @@ const ME =
 const CONFIG = `{"apiBaseUrl":"${API}","languages":"en","defaultLanguage":"en"}`
 const RUN_PAGE = JSON.stringify({
   run_id: RUN,
-  server_name: 'velo-test',
+  server_name: 'alpha-test',
   verb: 'update',
   started_at: '2026-11-25T10:00:00Z',
   ended_at: null,
@@ -337,6 +337,7 @@ const ALLOWED = [
   'src/login.ts: `${apiOrigin}/auth/telegram/start`',
   // the paths of the pages, made of the forms written in src/router.ts
   'src/router.ts: `${PROJECT}/servers/new`',
+  'src/router.ts: `${SERVER}/commands/:commandId(${UUID})`', // changed by DM-229
   'src/router.ts: `${SERVER}/passport`',
   'src/router.ts: `${SERVER}/runs/:runId(${RUN_ID})`',
   'src/router.ts: `/projects/:projectId(${UUID})`',

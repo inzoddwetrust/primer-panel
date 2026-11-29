@@ -111,10 +111,10 @@ NOT_BUTTON_COMMANDS: list[tuple[str, dict[str, object]]] = [
     ("version", {}),
     ("state", {}),
     ("report", {"run_id": "2026-11-24T12:00:00Z-ab12"}),
-    ("logs", {"stack": "velo"}),
+    ("logs", {"stack": "alpha"}),
     ("ssl", {"action": "status"}),
-    ("db", {"action": "connect", "stack": "velo"}),
-    ("check", {"path": "/srv/velo"}),
+    ("db", {"action": "connect", "stack": "alpha"}),
+    ("check", {"path": "/srv/alpha"}),
     ("register", {}),
 ]
 
@@ -144,8 +144,10 @@ def test_probe_DM_155_no_button_without_permission(world: World) -> None:
     Changed by DM-218, by the dispatcher's word on its gate (R6): the pin is
     v0.1.12 -- ``self-update`` is a button, of ``servers`` (the superadmin's
     list has it, the staff's of ``deploy_test`` has not), and the buttons come
-    in the machine's groups. The assertions are as they were."""
-    test, prod = server(world, "velo-test"), server(world, "velo-prod", "prod")
+    in the machine's groups. The assertions are as they were.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    test, prod = server(world, "alpha-test"), server(world, "alpha-prod", "prod")
     staff = labels(world, "staff_a", test)  # deploy_test
     assert sorted(staff) == sorted(READING + DEPLOY)
     assert labels(world, "staff_a", prod) == READING  # no deploy_prod
@@ -157,35 +159,42 @@ def test_probe_DM_155_no_button_without_permission(world: World) -> None:
 def test_probe_DM_155_destructive_never_queued_unconfirmed(world: World) -> None:
     """Every destructive action without its confirmation stays out of the
     queue; with a name not exactly the server's -- refused. The pair: typed
-    exactly and confirmed, it is queued."""
-    target = server(world, "velo-test")
+    exactly and confirmed, it is queued.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    target = server(world, "alpha-test")
     unconfirmed: list[tuple[str, dict[str, object]]] = [
         ("destroy", {}),
         ("reinstall", {}),
-        ("db", {"action": "restore", "stack": "velo", "dump": "d1"}),
-        ("db", {"action": "reset", "stack": "velo"}),
-        ("seed", {"stack": "velo", "reset": True}),
-        ("seed", {"stack": "velo", "reset_only": True}),
-        ("seed", {"reset_all": True, "stack": "velo"}),
+        ("db", {"action": "restore", "stack": "alpha", "dump": "d1"}),
+        ("db", {"action": "reset", "stack": "alpha"}),
+        ("seed", {"stack": "alpha", "reset": True}),
+        ("seed", {"stack": "alpha", "reset_only": True}),
+        ("seed", {"reset_all": True, "stack": "alpha"}),
     ]
     for verb, args in unconfirmed:
         queue(world, target, verb, args, expect=409)
-        queue(world, target, verb, {**args, "confirm": "velo-test"}, expect=409)
-    for wrong in ("Velo-test", " velo-test", "velo-test ", "velo-tes"):
-        args = {"action": "restore", "stack": "velo", "dump": "d1", "confirm": wrong}
+        queue(world, target, verb, {**args, "confirm": "alpha-test"}, expect=409)
+    for wrong in ("Alpha-test", " alpha-test", "alpha-test ", "alpha-tes"):
+        args = {"action": "restore", "stack": "alpha", "dump": "d1", "confirm": wrong}
         queue(world, target, "db", args, confirmed=True, expect=422)
     assert commands(world) == 0
-    args = {"action": "restore", "stack": "velo", "dump": "d1", "confirm": "velo-test"}
+    args = {
+        "action": "restore",
+        "stack": "alpha",
+        "dump": "d1",
+        "confirm": "alpha-test",
+    }
     made = queue(world, target, "db", args, confirmed=True)
     assert isinstance(made, dict) and made["confirmed_at"] is not None
     assert commands(world) == 1
 
 
 def test_a_project_verb_with_a_name_is_destructive(world: World) -> None:
-    target = server(world, "velo-test")
-    queue(world, target, "verb", {"name": "wipe", "confirm": "velo-test"}, expect=409)
+    target = server(world, "alpha-test")
+    queue(world, target, "verb", {"name": "wipe", "confirm": "alpha-test"}, expect=409)
     made = queue(
-        world, target, "verb", {"name": "wipe", "confirm": "velo-test"}, confirmed=True
+        world, target, "verb", {"name": "wipe", "confirm": "alpha-test"}, confirmed=True
     )
     assert isinstance(made, dict) and made["confirmed_at"] is not None
     plain = queue(world, target, "verb", {"name": "hello"})
@@ -193,25 +202,25 @@ def test_a_project_verb_with_a_name_is_destructive(world: World) -> None:
 
 
 def test_a_name_with_nothing_destructive_is_refused(world: World) -> None:
-    target = server(world, "velo-test")
-    args = {"action": "dump", "stack": "velo", "confirm": "velo-test"}
+    target = server(world, "alpha-test")
+    args = {"action": "dump", "stack": "alpha", "confirm": "alpha-test"}
     queue(world, target, "db", args, confirmed=True, expect=422)
 
 
 def test_prod_asks_are_you_sure_but_for_reading(world: World) -> None:
-    prod = server(world, "velo-prod", "prod")
+    prod = server(world, "alpha-prod", "prod")
     queue(world, prod, "update", expect=409)
     queue(world, prod, "doctor", expect=409)
     made = queue(world, prod, "update", confirmed=True)
     assert isinstance(made, dict) and made["confirmed_at"] is None
     # Changed by DM-202: of the reading verbs only status is a button
     queue(world, prod, "status")
-    test = server(world, "velo-test")
+    test = server(world, "alpha-test")
     queue(world, test, "update")  # test: no confirmation
 
 
 def test_a_form_carries_no_file_of_the_box(world: World) -> None:
-    target = server(world, "velo-test")
+    target = server(world, "alpha-test")
     found = world.call("super", "GET", f"{API}/{target}/verbs", expect=200)
     assert isinstance(found, list)
     forms = {
@@ -235,14 +244,14 @@ def test_a_form_carries_no_file_of_the_box(world: World) -> None:
 
 
 def test_a_foreign_server_s_card_is_not_found(world: World) -> None:
-    target = server(world, "velo-a")
+    target = server(world, "alpha-a")
     for path in ("", "/runs", "/verbs"):
         world.call("admin_b", "GET", f"{API}/{target}{path}", expect=404)
         world.call("staff_a", "GET", f"{API}/{target}{path}", expect=200)
 
 
 def test_the_head_is_the_fleet_s_row(world: World) -> None:
-    target = server(world, "velo-a")
+    target = server(world, "alpha-a")
     head = world.call("staff_a", "GET", f"{API}/{target}", expect=200)
     fleet = world.call("staff_a", "GET", API, expect=200)
     assert isinstance(fleet, list)
@@ -250,7 +259,7 @@ def test_the_head_is_the_fleet_s_row(world: World) -> None:
 
 
 def test_the_runs_last_first_and_one_running(world: World) -> None:
-    target = server(world, "velo-a")
+    target = server(world, "alpha-a")
     for run_id, started, ended in (
         ("2026-11-24T10:00:00Z-aa01", "2026-11-24T10:00:00Z", "2026-11-24T10:01:00Z"),
         ("2026-11-24T12:00:00Z-aa02", "2026-11-24T12:00:00Z", None),
@@ -278,7 +287,7 @@ def test_the_runs_last_first_and_one_running(world: World) -> None:
 def test_db_s_form_offers_no_connect(world: World) -> None:
     """``db connect`` writes no verdict (DM-202): the form of the button
     ``db`` does not offer it."""
-    target = server(world, "velo-test")
+    target = server(world, "alpha-test")
     found = world.call("super", "GET", f"{API}/{target}/verbs", expect=200)
     assert isinstance(found, list)
     (db,) = [b for b in found if b["verb"] == "db"]
@@ -289,8 +298,8 @@ def test_db_s_form_offers_no_connect(world: World) -> None:
 def test_a_non_button_does_not_tell_the_permission(world: World) -> None:
     """What is not a button is refused as that before the permission: 422,
     not 403 (DM-202). The pair: a button without its permission is 403."""
-    target = server(world, "velo-test")
-    queue(world, target, "logs", {"stack": "velo"}, who="people_a", expect=422)
+    target = server(world, "alpha-test")
+    queue(world, target, "logs", {"stack": "alpha"}, who="people_a", expect=422)
     queue(world, target, "register", who="staff_a", expect=422)
     queue(world, target, "update", who="people_a", expect=403)
     assert commands(world) == 0
@@ -299,14 +308,14 @@ def test_a_non_button_does_not_tell_the_permission(world: World) -> None:
 def test_a_file_of_the_box_is_no_field_of_a_button(world: World) -> None:
     """A form hides the box's files; the queue refuses them too (DM-202). The
     pair: a field of the form is queued."""
-    target = server(world, "velo-test")
+    target = server(world, "alpha-test")
     for field in ("passport", "ops", "server"):
         refused = queue(world, target, "update", {field: "/opt/x.yaml"}, expect=422)
         assert isinstance(refused, dict)
         message = refused["error"]["message"]
         assert message == f"{field} is no field of the button update"
     assert commands(world) == 0
-    queue(world, target, "update", {"tries": ["velo=1.2.3"]})
+    queue(world, target, "update", {"tries": ["alpha=1.2.3"]})
     assert commands(world) == 1
 
 
@@ -315,8 +324,10 @@ def test_probe_DM_202_not_a_button_is_not_queued(world: World) -> None:
     the pinned release written out, absent from the superadmin's buttons --
     every permission held -- and refused ``invalid`` before the queue, on
     ``test`` and on ``prod``. The pair: a plain button, a preset one and a
-    value of a form are offered and queued."""
-    test, prod = server(world, "velo-test"), server(world, "velo-prod", "prod")
+    value of a form are offered and queued.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    test, prod = server(world, "alpha-test"), server(world, "alpha-prod", "prod")
     for target in (test, prod):
         assert offered(world, "super", target) & set(NOT_BUTTONS) == set()
     assert {"status", "ssl:renew", "db:dump"} <= offered(world, "super", test)
@@ -329,7 +340,7 @@ def test_probe_DM_202_not_a_button_is_not_queued(world: World) -> None:
     buttons: list[tuple[str, dict[str, object]]] = [
         ("status", {}),
         ("ssl", {"action": "renew"}),
-        ("db", {"action": "dump", "stack": "velo"}),
+        ("db", {"action": "dump", "stack": "alpha"}),
     ]
     for verb, given in buttons:
         queue(world, test, verb, given)

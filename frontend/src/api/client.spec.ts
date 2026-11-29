@@ -75,7 +75,7 @@ describe('the API client', () => {
 
   it.each([
     ['not json', '<html>bad gateway</html>'],
-    ['velo form', '{"error":"forbidden","message":"x","detail":"y"}'],
+    ['alpha form', '{"error":"forbidden","message":"x","detail":"y"}'],
     ['no class', '{"error":{"message":"x"}}'],
   ])('calls an answer off the form invalid_response (%s)', async (_, body) => {
     const { fetchFn } = answering(() => new Response(body, { status: 502 }))

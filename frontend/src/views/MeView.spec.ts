@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
 import MeView from './MeView.vue'
 import { API_CLIENT, createApiClient, type ApiClient } from '../api/client'
+import { RUNTIME_CONFIG } from '../config-key'
 import { createPanelI18n } from '../i18n'
 import { createPanelRouter } from '../router'
 import { useMeStore } from '../stores/me'
@@ -14,7 +15,7 @@ const ME = {
   is_superadmin: false,
   projects: [
     {
-      project: { id: 'p1', slug: 'velo', name: 'Velo', kind: 'product' },
+      project: { id: 'p1', slug: 'alpha', name: 'Alpha', kind: 'product' },
       is_admin: true,
       permissions: ['deploy_test', 'people'],
     },
@@ -37,7 +38,15 @@ async function page(client: ApiClient) {
   const wrapper = mount(MeView, {
     global: {
       plugins: [pinia, router, createPanelI18n('en')],
-      provide: { [API_CLIENT as symbol]: client },
+      // changed by DM-229: the instance's languages, for the choice of one
+      provide: {
+        [API_CLIENT as symbol]: client,
+        [RUNTIME_CONFIG as symbol]: {
+          apiOrigin: 'https://api.example.com',
+          languages: ['en', 'ru'],
+          defaultLanguage: 'en',
+        },
+      },
     },
   })
   return { wrapper, router, store }
@@ -48,7 +57,7 @@ describe('the page of the person', () => {
     const { wrapper } = await page(api(() => new Response(JSON.stringify(ME))).client)
     expect(wrapper.get('[data-test="name"]').text()).toBe('Anna')
     expect(wrapper.get('[data-test="telegram-id"]').text()).toContain('7000000011')
-    expect(wrapper.get('[data-test="projects"]').text()).toContain('Velo')
+    expect(wrapper.get('[data-test="projects"]').text()).toContain('Alpha')
     // changed by DM-221: the rights in the dictionary's words, not codes
     expect(wrapper.get('[data-test="projects"]').text()).toContain(
       BUILT_IN.en?.w.perm.deploy_test.title.toLowerCase(),
@@ -102,5 +111,30 @@ describe('the page of the person', () => {
     expect(wrapper.get('[data-test="error-class"]').text()).toBe('unavailable')
     expect(store.me).not.toBeNull()
     expect(router.currentRoute.value.name).not.toBe('login')
+  })
+
+  it('keeps the language the person chooses and shows the page in it (DM-229)', async () => {
+    const asked: { method: string; body: unknown }[] = []
+    const client = createApiClient({
+      origin: 'https://api.example.com',
+      fetchFn: vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+        const method = init?.method ?? 'GET'
+        asked.push({ method, body: init?.body ? JSON.parse(String(init.body)) : undefined })
+        const language = method === 'PATCH' ? 'ru' : null
+        return new Response(JSON.stringify({ ...ME, language }))
+      }) as unknown as typeof fetch,
+    })
+    const { wrapper } = await page(client)
+    const buttons = wrapper.get('[data-test="language"]').findAll('button')
+    // every language of the instance, named in itself
+    expect(buttons.map((b) => b.text())).toEqual(['English', 'Русский'])
+    await wrapper.get('[data-test="language-ru"]').trigger('click')
+    await flushPromises()
+    expect(asked.filter((a) => a.method === 'PATCH').map((a) => a.body)).toEqual([
+      { language: 'ru' },
+    ])
+    expect(document.documentElement.lang).toBe('ru')
+    expect(wrapper.get('[data-test="language"] h2').text()).toBe(BUILT_IN.ru?.me.language)
+    expect(wrapper.get('[data-test="language-ru"]').classes()).toContain('main')
   })
 })

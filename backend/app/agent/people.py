@@ -14,7 +14,9 @@ command in a server's queue, the server's commands.
   does not tell which permission a button would need); the person holds the
   action's permission (``app.access.actions``: by the verb and the server's
   role); a destructive command (``app.agent.verbs``) comes confirmed and its
-  ``confirm`` is the server's name, typed exactly (R-18); on ``prod`` every
+  ``confirm`` is the server's name (the machine's ``--confirm``; changed by
+  DM-229: the person ticks "I understand" and the Panel puts the name -- R-18
+  cancelled by the owner); on ``prod`` every
   action but reading comes confirmed. Then it is ``queued``, with an audit
   row. Changed by DM-155: the rules of verbs moved to ``app.agent.verbs``.
   Changed by DM-218: ``self-update`` -- refused for a box whose machine has
@@ -48,6 +50,7 @@ from app.access.rules import (
     ServerScope,
     ServerWrite,
 )
+from app.agent.kept import Copy, Releases, copies, releases
 from app.agent.models import (
     Command,
     CommandState,
@@ -145,6 +148,8 @@ class CommandOut(BaseModel):
     confirmed_at: datetime | None
     taken_at: datetime | None
     refusal: str | None
+    # DM-229: the run the box made of it, once it began
+    run_id: str | None
 
 
 @router.post("/projects/{project_id}/registration-tokens", status_code=201)
@@ -235,8 +240,8 @@ async def enqueue(found: ServerScope, body: CommandIn, needed_of: Needed) -> Com
         raise PanelError(ErrorClass.FORBIDDEN, f"The permission {needed} is needed")
     # Changed by DM-155: the destructive actions are the table of
     # app.agent.verbs (db restore and the resets of seed too), confirmed by
-    # the server's name typed exactly; on prod every action but reading is
-    # confirmed ("are you sure?", R-18).
+    # the server's name (changed by DM-229: put by the Panel after the
+    # person's tick); on prod every action but reading is confirmed.
     is_destructive = destructive(body.verb, body.args)
     if is_destructive:
         if not body.confirmed:
@@ -304,6 +309,40 @@ async def list_commands(
         .order_by(Command.requested_at)
     )
     return [CommandOut.model_validate(row) for row in rows]
+
+
+@router.get("/servers/{server_id}/commands/{command_id}")
+async def one_command(
+    command_id: uuid.UUID,
+    found: AboutServer,
+    core: Annotated[Core, Depends(get_core)],
+) -> CommandOut:
+    """One command of the server (DM-229): what the screen after a button
+    waits on -- the server takes it, refuses it, or makes a run of it. A
+    command of another server is ``not_found``, as one that does not exist."""
+    async with core.sessions() as session, session.begin():
+        await expire_taken(session, found.server.id)
+    row = await found.scope.session.scalar(
+        select(Command).where(
+            Command.id == command_id, Command.server_id == found.server.id
+        )
+    )
+    if row is None:
+        raise PanelError(ErrorClass.NOT_FOUND, "Not found")
+    return CommandOut.model_validate(row)
+
+
+@router.get("/servers/{server_id}/copies")
+async def list_copies(found: AboutServer) -> list[Copy]:
+    """The copies of the server's databases its verdicts name (DM-229)."""
+    return await copies(found.scope.session, found.server)
+
+
+@router.get("/servers/{server_id}/releases")
+async def list_releases(found: AboutServer) -> Releases:
+    """The server's release now and before, and the tags deployed in its
+    project (DM-229)."""
+    return await releases(found.scope.session, found.server)
 
 
 RUNS_SHOWN = 50

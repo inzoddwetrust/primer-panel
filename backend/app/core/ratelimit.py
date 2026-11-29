@@ -1,7 +1,7 @@
 """Rate limits: a fixed window per source, counted in Redis.
 
-Translated from velo ``core/ratelimit.py`` (BE-44, BE-66), with the
-``Retry-After`` of aivis ``core/rate_limit.py``.
+Translated from an earlier product's ``core/ratelimit.py`` (BE-44, BE-66),
+with the ``Retry-After`` of another's ``core/rate_limit.py``.
 
 THE COUNTER. ``INCR``, ``EXPIRE NX`` and ``TTL`` travel in one ``MULTI/EXEC``:
 a key is never left counted without a TTL (a source limited for ever), and
@@ -14,7 +14,7 @@ THE SOURCE is ``client_ip`` (``app.core.client_ip``), counted by
 routable public address -- loopback, private, link-local, documentation, none
 at all -- is passed and never counted: it is our own infrastructure showing
 through, and one shared bucket for everybody behind it would take the service
-down; a limit that stops helping is chosen over that (velo, lesson 2).
+down; a limit that stops helping is chosen over that (an earlier product's lesson 2).
 
 REDIS DOWN: the limit fails CLOSED -- ``unavailable`` (503), the refusal
 logged with the class of what failed. A caller that wants it open does not use

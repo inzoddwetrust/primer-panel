@@ -171,8 +171,10 @@ def test_a_command_is_given_with_the_end_of_its_time(world: World) -> None:
 
 def test_probe_DM_196_foreign_command_is_run_foreign(world: World) -> None:
     """A run naming a command of another server is refused run-foreign, and
-    nothing is written; a command the Panel does not have links nothing."""
-    mine, other = registered(world, "velo-test-1"), registered(world, "velo-test-2")
+    nothing is written; a command the Panel does not have links nothing.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    mine, other = registered(world, "alpha-test-1"), registered(world, "alpha-test-2")
     theirs = taken(world, other)
     line = header_line(command=theirs)
     answer = mine.send(
@@ -201,7 +203,9 @@ def test_probe_DM_196_foreign_command_is_run_foreign(world: World) -> None:
 
 def test_probe_DM_196_panel_reads_the_previous_release(world: World) -> None:
     """A box of v0.1.9 -- a verdict and a journal with no ``command`` -- is
-    read by the Panel of v0.1.10: kept, its signature holds, nothing linked."""
+    read by the Panel of v0.1.10: kept, its signature holds, nothing linked.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     box = registered(world)
     command = taken(world, box)
     header = header_line()  # v0.1.9's header: no command
@@ -258,7 +262,7 @@ def test_contract_4_s_forms_the_panel_gives(world: World) -> None:
     path = f"/api/v1/projects/{world.projects['a']}/registration-tokens"
     made = world.call("super", "POST", path, expect=201)
     assert isinstance(made, dict)
-    answer = box.register(str(made["token"]), "velo-test-1", "git@github.com:o/a.git")
+    answer = box.register(str(made["token"]), "alpha-test-1", "git@github.com:o/a.git")
     form = RegisterResponse.model_validate(answer.json())
     assert (form.heartbeat_s, form.full_state_s, form.poll_s) == (30, 300, 60)
     for bad in (

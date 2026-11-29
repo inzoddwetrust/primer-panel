@@ -25,7 +25,7 @@
 only when its verb is a verb of the registry and its arguments, ``confirm``
 aside, pass that verb's model: the machine writes some headers in a form of
 their own (``db reset``, ``ssl renew``, ``seed --list``), and the Panel does
-not translate them. A destructive one asks the name again (R-18). Changed by
+not translate them. A destructive one asks the tick again (DM-229). Changed by
 DM-202: and only when the verb with them is a button
 (``app.agent.verbs.not_a_button``) -- a header of ``register``, or of a run
 given a file of the box (``--passport``), offers no repeat the queue refuses.
@@ -82,6 +82,59 @@ class VerdictRef(BaseModel):
     verified: bool
 
 
+class StepFact(BaseModel):
+    """A step of a verdict as the machine wrote it (contract 2): its fact
+    (``verify``) is what the summary of the run is said from (DM-229)."""
+
+    phase: str
+    stack: str
+    name: str
+    status: str
+    reason: dict[str, object] | None
+    verify: dict[str, object] | None
+
+
+class Findings(BaseModel):
+    """What the verdict found (DM-229): its steps with their facts, and the
+    parts of its report a summary reads -- ``doctor_diff`` (what ``doctor``
+    found a step would do; None -- not a ``doctor``) and ``incomplete``."""
+
+    steps: list[StepFact]
+    doctor_diff: list[dict[str, object]] | None
+    incomplete: list[dict[str, object]]
+
+
+def _findings(body: dict[str, object] | None) -> Findings | None:
+    if body is None:
+        return None
+    raw_steps = body.get("steps")
+    report = body.get("report")
+    report = report if isinstance(report, dict) else {}
+    steps = [
+        StepFact(
+            phase=str(step.get("phase")),
+            stack=str(step.get("stack")),
+            name=str(step.get("name")),
+            status=str(step.get("status")),
+            reason=step.get("reason") if isinstance(step.get("reason"), dict) else None,
+            verify=step.get("verify") if isinstance(step.get("verify"), dict) else None,
+        )
+        for step in (raw_steps if isinstance(raw_steps, list) else [])
+        if isinstance(step, dict)
+    ]
+    diff = report.get("doctor_diff")
+    incomplete = report.get("incomplete")
+    return Findings(
+        steps=steps,
+        doctor_diff=None
+        if not isinstance(diff, list)
+        else [item for item in diff if isinstance(item, dict)],
+        incomplete=[]
+        if not isinstance(incomplete, list)
+        else [item for item in incomplete if isinstance(item, dict)],
+    )
+
+
 class Repeat(BaseModel):
     verb: str
     args: dict[str, object]
@@ -106,6 +159,8 @@ class RunPage(BaseModel):
     # DM-221: who started it; what a machine update changed
     started_by: StartedBy
     machine_update: MachineUpdate | None
+    # DM-229: the verdict's steps with their facts; None -- no verdict yet
+    findings: Findings | None = None
 
 
 async def _state_of(session: AsyncSession, server_id: uuid.UUID, run: Run) -> RunStatus:
@@ -213,6 +268,7 @@ async def run_page(run_id: str, found: AboutServer) -> RunPage:
         key_wait=await key_wait(session, run_id),
         started_by=(await started_by(session, [run]))[run.run_id],
         machine_update=await _machine_update(session, run, header, body),
+        findings=_findings(body),
     )
 
 

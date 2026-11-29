@@ -23,8 +23,8 @@ page holds none (R-18, R-19).
   ``destroy``, ``reinstall``, ``db restore``/``reset``, the resets of ``seed``;
   a project verb's mark is its ``primer.yaml``'s, which the Panel has not
   (``Destructive.declared``): given ``confirm``, it is taken as destructive.
-  Confirmed by the server's name, typed exactly (R-18; the machine's
-  ``--confirm``).
+  Confirmed by the server's name (the machine's ``--confirm``); changed by
+  DM-229: the Panel puts it after the person's tick, R-18 is cancelled.
 - **On ``prod``** every action but reading is confirmed ("are you sure?").
 - **``self-update``** (DM-218, PRIMER-PANEL-TZ-2 12): its ``tag`` is one of
   ``MACHINE_RELEASES``, the releases of the machine the Panel knows; a tag

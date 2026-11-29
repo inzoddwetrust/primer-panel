@@ -21,6 +21,7 @@ import {
 } from '../access'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConfirmBox from '../components/ConfirmBox.vue'
+import LiveButton from '../components/LiveButton.vue'
 import { byCanvas } from '../words'
 import type { FleetServer } from '../fleet'
 import { useMeStore } from '../stores/me'
@@ -56,7 +57,7 @@ const strangers = computed(() =>
 interface Pending {
   message: string
   expected: string | null
-  run: () => Promise<void>
+  run: () => Promise<boolean>
 }
 const pending = ref<Pending | null>(null)
 const editing = ref<Member | null>(null)
@@ -71,22 +72,24 @@ const TTL_DAYS = [1, 7, 30]
 
 const base = computed(() => apiPath`/api/v1/projects/${props.projectId}`)
 
-async function act(run: () => Promise<unknown>): Promise<void> {
+// A request of the page: false -- it failed, and the error is shown.
+async function act(run: () => Promise<unknown>): Promise<boolean> {
   error.value = null
   try {
     await run()
+    return true
   } catch (failure: unknown) {
     error.value = failure
+    return false
   }
 }
 
 // An action, then the page read again -- only when it went: a refusal stays
 // on the screen (a reload would clear it).
-async function actThenLoad(run: () => Promise<unknown>): Promise<void> {
-  await act(run)
-  if (!error.value) {
-    await load()
-  }
+async function actThenLoad(run: () => Promise<unknown>): Promise<boolean> {
+  if (!(await act(run))) return false
+  await load()
+  return error.value === null
 }
 
 async function load(): Promise<void> {
@@ -120,9 +123,11 @@ function ask(message: string, expected: string | null, run: () => Promise<unknow
   pending.value = {
     message,
     expected,
+    // the box stays while its request goes (its "yes" spins), then closes
     run: async () => {
+      const ok = await actThenLoad(run)
       pending.value = null
-      await actThenLoad(run)
+      return ok
     },
   }
 }
@@ -133,7 +138,7 @@ function edit(member: Member): void {
   chosen.value = member.permissions.filter((permission) => shown.includes(permission))
 }
 
-function save(member: Member): void {
+function save(member: Member): Promise<boolean | null> {
   const shown = member.is_admin ? all.value : visible.value
   const sent = setToSend(all.value, chosen.value, member.permissions, shown)
   const put = async () => {
@@ -146,9 +151,9 @@ function save(member: Member): void {
   if (member.is_admin && taken.length > 0) {
     const count = staffTouched(members.value, taken)
     ask(t('project.take_confirm', { count }), null, put)
-    return
+    return Promise.resolve(null) // only asked
   }
-  void actThenLoad(put)
+  return actThenLoad(put)
 }
 
 function revoke(member: Member): void {
@@ -168,8 +173,8 @@ function archive(): void {
   }
 }
 
-async function appointAdmin(): Promise<void> {
-  await actThenLoad(() =>
+async function appointAdmin(): Promise<boolean> {
+  return actThenLoad(() =>
     api.post(apiPath`${base.value}/admins`, {
       user_id: appoint.userId,
       permissions: appoint.permissions,
@@ -177,8 +182,8 @@ async function appointAdmin(): Promise<void> {
   )
 }
 
-async function createInvite(): Promise<void> {
-  await act(async () => {
+async function createInvite(): Promise<boolean> {
+  const ok = await act(async () => {
     const made = await api.post<{ token: string }>(apiPath`${base.value}/invites`, {
       permissions: invite.permissions,
       is_admin: superadmin.value && invite.isAdmin,
@@ -187,6 +192,7 @@ async function createInvite(): Promise<void> {
     link.value = inviteLink(window.location.origin, made.token)
   })
   invites.value = givesPeople.value ? await api.get<Invite[]>(apiPath`${base.value}/invites`) : []
+  return ok
 }
 
 function revokeInvite(item: Invite): void {
@@ -239,7 +245,7 @@ function repoShort(repo: string): string {
         v-if="pending"
         :message="pending.message"
         :expected="pending.expected"
-        @confirm="pending.run()"
+        :act="pending.run"
         @cancel="pending = null"
       />
       <div v-if="project" class="head">
@@ -356,9 +362,9 @@ function repoShort(repo: string): string {
                   </label>
                 </div>
                 <div class="line">
-                  <button type="submit" class="btn main" data-test="save">
+                  <LiveButton look="main" :act="() => save(member)" test-id="save">
                     {{ t('common.save') }}
-                  </button>
+                  </LiveButton>
                   <button type="button" class="btn" @click="editing = null">
                     {{ t('common.cancel') }}
                   </button>
@@ -396,14 +402,14 @@ function repoShort(repo: string): string {
             </label>
           </div>
           <div class="line">
-            <button
-              type="submit"
-              class="btn main"
+            <LiveButton
+              look="main"
+              :act="appointAdmin"
               :disabled="!appoint.userId"
-              data-test="appoint-submit"
+              test-id="appoint-submit"
             >
               {{ t('project.appoint') }}
-            </button>
+            </LiveButton>
           </div>
         </form>
       </section>
@@ -441,9 +447,9 @@ function repoShort(repo: string): string {
                 {{ t(`invites.days_${days}`) }}
               </option>
             </select>
-            <button type="submit" class="btn main" data-test="invite-create">
+            <LiveButton look="main" :act="createInvite" test-id="invite-create">
               {{ t('invites.create') }}
-            </button>
+            </LiveButton>
           </div>
           <div v-if="link" class="link" data-test="invite-link">
             <code id="invite-link" data-test="invite-link-text">{{ link }}</code>

@@ -1,5 +1,5 @@
-// The client of the Panel's API (DM-151): translated from velo's
-// frontend/src/api/client.ts onto the blank's form.
+// The client of the Panel's API (DM-151): translated from an earlier
+// product's frontend/src/api/client.ts onto the blank's form.
 //
 // No module-level state: createApiClient makes one client per application
 // (src/main.ts) and the views reach it through provide/inject (useApi).

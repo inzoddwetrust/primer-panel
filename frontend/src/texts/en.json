@@ -1,6 +1,6 @@
 {
   "title": "Primer",
-  "config_error": "Configuration is not available:",
+  "config_error": "Configuration is not available.",
   "login": {
     "heading": "Sign in to the Panel",
     "button": "Sign in with Telegram",
@@ -37,7 +37,9 @@
     "admin": "admin",
     "logout": "Sign out",
     "loading": "Loading…",
-    "projects_link": "All projects"
+    "projects_link": "All projects",
+    "language": "Interface language",
+    "language_hint": "The choice is kept in your profile and follows you to other devices."
   },
   "error": {
     "network": "The Panel's API is not reachable.",
@@ -57,7 +59,8 @@
     "no": "No",
     "not_found": "Not found.",
     "loading": "Loading…",
-    "close": "Close"
+    "close": "Close",
+    "raw": "{v}"
   },
   "projects": {
     "heading": "Projects",
@@ -78,7 +81,8 @@
     "slug_hint": "Latin letters, digits and a dash — for addresses and links.",
     "kind_product_long": "product — what users see",
     "kind_service_long": "service — what products use",
-    "repo_hint": "Where the server takes the code from."
+    "repo_hint": "Where the server takes the code from.",
+    "repo_example": "git{'@'}github.com:owner/repo.git"
   },
   "project": {
     "members": "People",
@@ -171,16 +175,9 @@
     "stands": "What is installed",
     "actions": "Actions",
     "no_actions": "Nothing here for you to run.",
-    "queue": "Run",
-    "queued": "Queued:",
-    "type_name": "This erases data. To go on, type the server's name:",
-    "sure": "This is a production server. Are you sure?",
-    "ask_destructive": "the project's command is destructive — confirm by the server's name",
     "runs": "History",
     "no_runs": "Nothing has been done here yet.",
     "running": "running",
-    "required": "Fill the required fields.",
-    "bad_json": "A field is not valid JSON.",
     "of_project": "project {project}",
     "latest": "the latest",
     "newer": "{release} is out",
@@ -199,7 +196,9 @@
       "by": "updated by {who}",
       "details": "details",
       "stood": "The machine was already on {to}"
-    }
+    },
+    "renews_itself": "renews itself",
+    "behind_branch": "the server is behind its branch"
   },
   "run": {
     "status": {
@@ -504,8 +503,7 @@
       "product": "Product",
       "server": "Server",
       "data": "Data",
-      "danger": "Dangerous",
-      "more": "More"
+      "danger": "Dangerous"
     },
     "step": {
       "age_key": "Checked the passport's encryption key",
@@ -761,5 +759,292 @@
     "copy": "Copy",
     "done": "Copied",
     "failed": "Did not copy — select it and copy by hand"
-  }
+  },
+  "language": {
+    "name": "English"
+  },
+  "act": {
+    "busy": "Queueing…",
+    "done": "Queued",
+    "tag_test": "test only",
+    "label": {
+      "install": "Install {product}",
+      "update": "Update to the latest code",
+      "deploy": "Deploy {product} {tag}",
+      "deploy_bare": "Deploy {product}",
+      "rollback": "Roll back to {release}",
+      "rollback_bare": "Roll back",
+      "seed": "Fill with samples",
+      "doctor": "Check",
+      "self_update": "Update the machine to {tag}",
+      "self_update_bare": "Update the machine",
+      "gc": "Clean the disk",
+      "ssl": "Renew the certificate",
+      "backup": "Backup",
+      "dump": "Copy a database",
+      "restore": "Restore a database from a copy",
+      "reinstall": "Reinstall",
+      "destroy": "Remove",
+      "restart": "Restart",
+      "stop": "Stop",
+      "start": "Start",
+      "restart_of": "Restart {name}",
+      "stop_of": "Stop {name}",
+      "start_of": "Start {name}"
+    },
+    "why": {
+      "install": "Puts {product} on the server by its passport.",
+      "update_branch": "Branch {branch}: the server has {commit}.",
+      "update_commit": "The server has {commit}.",
+      "update_plain": "Puts the latest code of its branch.",
+      "behind": "The last check found new code on the branch.",
+      "deploy": "{release} of {date} stands now. The version is chosen in the window.",
+      "deploy_plain": "The version is chosen in the window.",
+      "rollback": "Brings back the version that stood until {date}. If the database changed between the versions, the machine refuses: only a copy brings it back.",
+      "seed": "Fills {product} with sample data.",
+      "doctor": "Compares the server with its passport. Changes nothing.",
+      "self_update": "A newer one is out: {tag}. Does not touch {product}.",
+      "machine_latest": "The machine is the latest: {version}.",
+      "gc": "Removes old builds. Does not touch the data.",
+      "ssl_failed": "The automatic renewal failed {date}.",
+      "ssl_due": "The certificate is valid until {date} — time to renew.",
+      "backup": "A copy of every database of the server. Kept on this same server.",
+      "dump": "A copy of a database: {entries}.",
+      "restore": "Replaces a database with a copy. What was done after the copy is lost.",
+      "reinstall": "Takes {product} off and puts it anew.",
+      "destroy": "Takes {product} off the server.",
+      "lost": "Data lost: {list}.",
+      "kept": "Data kept: {list}."
+    },
+    "off": {
+      "no_data": "No data on what stands on the server.",
+      "no_versions": "The Panel knows no version yet: none was deployed to the project's servers.",
+      "no_previous": "The Panel does not know the previous version.",
+      "machine_unknown": "The machine's version is unknown.",
+      "no_copies": "No copy of a database yet.",
+      "no_entries": "No data on the server's stacks."
+    },
+    "note": {
+      "no_rollback": "A test server is not rolled back: it puts the code of its branch. To bring the old code back, revert the commit on the branch.",
+      "ssl_auto": "HTTPS renews itself. A renewal button appears here only when it is time or a renewal failed.",
+      "ssl_passport": "The certificate comes with the server's passport."
+    },
+    "dialog": {
+      "cancel": "Cancel",
+      "understand": "I understand what I am doing",
+      "offline": "The server is not connected now — the command will wait for it.",
+      "install": {
+        "title": "Install {product}",
+        "what": "The machine puts {product} by the server's passport: sources, build, database, start. Usually a few minutes.",
+        "confirm": "Install {product}"
+      },
+      "update": {
+        "title": "Update {product} to the latest code",
+        "branch": "The server puts the latest code of branch {branch}.",
+        "plain": "The server puts the latest code of its branch.",
+        "now": "The server has {commit} now.",
+        "behind": "The last check found new code on the branch.",
+        "what": "What happens: build, database migration if there is one, start. The data stays. Usually a few minutes.",
+        "confirm": "Update to the latest code"
+      },
+      "deploy": {
+        "title": "Deploy {product}",
+        "version": "Version",
+        "current": "stands now",
+        "what": "What happens: build, database migration if there is one, start.",
+        "confirm": "Deploy {tag}"
+      },
+      "rollback": {
+        "title": "Roll {product} back to {release}",
+        "now": "{release} stands now.",
+        "refuse": "If the database changed between the versions, the machine refuses: only a copy brings it back.",
+        "confirm": "Roll back to {release}"
+      },
+      "seed": {
+        "title": "Fill {product} with samples",
+        "profile": "Samples",
+        "option": "{profile} · {entry}",
+        "unknown": "The Panel does not know yet which samples {product} has. Find out first — the machine only reads the list, it changes nothing.",
+        "what": "The machine runs the samples command of {product}.",
+        "confirm": "Fill with samples",
+        "list": "Find out the profiles"
+      },
+      "doctor": {
+        "title": "Check the server",
+        "what": "The machine compares the server with its passport and says what is off. Changes nothing.",
+        "confirm": "Check"
+      },
+      "self_update": {
+        "title": "Update the machine",
+        "version": "Version",
+        "what": "The server puts the new machine and restarts its agent. Does not touch {product}.",
+        "confirm": "Update to {tag}"
+      },
+      "gc": {
+        "title": "Clean the disk",
+        "what": "The machine removes old builds and images no longer needed. It does not touch the data or the copies of databases.",
+        "confirm": "Clean"
+      },
+      "ssl": {
+        "title": "Renew the certificate",
+        "what": "The machine asks for a new HTTPS certificate and puts it.",
+        "confirm": "Renew the certificate"
+      },
+      "backup": {
+        "title": "Backup",
+        "what": "The machine copies the database of every stack of the server. The copy lies on this same server and goes with it.",
+        "off": "If the passport turns copies off, the machine copies nothing and says so.",
+        "confirm": "Make a backup"
+      },
+      "dump": {
+        "title": "Copy a database",
+        "whose": "Whose database",
+        "what": "The machine copies the database and puts the copy on this same server.",
+        "confirm": "Copy"
+      },
+      "restore": {
+        "title": "Restore a database from a copy",
+        "copy": "Copy",
+        "lost": "Everything people did in {entry} since the copy ({date}) is lost.",
+        "insurance": "Before the replacement the machine copies the current database — it can be brought back.",
+        "confirm": "Restore the database: {date}"
+      },
+      "kind": {
+        "manual": "by hand",
+        "backup": "backup",
+        "before_restore": "before a restore"
+      },
+      "reinstall": {
+        "title": "Reinstall {product}",
+        "what": "The machine takes {product} off and puts it anew by the passport.",
+        "confirm": "Reinstall"
+      },
+      "destroy": {
+        "title": "Remove {product}",
+        "what": "The machine takes {product} off the server.",
+        "confirm": "Remove {product}"
+      },
+      "restart": {
+        "title": "Restart {name}",
+        "container": "The container goes off and on again. The code and the data do not change.",
+        "stack": "Every container of {name} goes off and on again. The code and the data do not change.",
+        "pause": "While it restarts, its part of {product} does not answer — usually a few seconds.",
+        "confirm": "Restart {name}"
+      },
+      "stop": {
+        "title": "Stop {name}",
+        "container": "The container stops. The code and the data do not change.",
+        "stack": "Every container of {name} stops. The code and the data do not change.",
+        "prod": "This is a production server: until the container is started again, the site may be unavailable to people.",
+        "confirm": "Stop {name}"
+      },
+      "start": {
+        "title": "Start {name}",
+        "container": "The container starts. The code and the data do not change.",
+        "stack": "Every container of {name} starts. The code and the data do not change.",
+        "confirm": "Start {name}"
+      },
+      "of": "{service} · {stack}",
+      "repeat": {
+        "title": "Repeat: {verb}",
+        "what": "The machine repeats this run with the same settings.",
+        "confirm": "Repeat"
+      }
+    },
+    "size": {
+      "mb": "{n} MB",
+      "kb": "{n} KB",
+      "b": "{n} B"
+    }
+  },
+  "ctr": {
+    "state": {
+      "running": "running",
+      "exited": "stopped",
+      "restarting": "restarting",
+      "paused": "paused",
+      "created": "created, not started",
+      "dead": "dead",
+      "removing": "being removed",
+      "absent": "no container"
+    },
+    "unhealthy": "unhealthy",
+    "starting": "starting",
+    "show": "show the containers",
+    "no_data": "no data on the containers"
+  },
+  "cmd": {
+    "state": {
+      "queued": "Waiting for the server",
+      "taken": "The server took it",
+      "refused": "The server refused",
+      "expired": "The server did not take it"
+    },
+    "queued": {
+      "title": "The command is queued",
+      "text": "The server takes it within seconds. The page updates itself, the steps appear here."
+    },
+    "taken": {
+      "title": "The server took the command",
+      "text": "The run is starting — the page goes to it by itself."
+    },
+    "refused": {
+      "title": "The server refused the command",
+      "verb-unknown": "The machine on the server does not know this command — update the machine.",
+      "args-refused": "The machine did not accept the command's settings.",
+      "confirmation-missing": "The command came without a confirmation — run it again from the server's card.",
+      "expired": "The command grew old while it waited for the server."
+    },
+    "expired": {
+      "title": "The server did not take the command",
+      "text": "The server never took it — check the server's connection and run it again."
+    },
+    "history": "History",
+    "back": "To the server",
+    "waiting": "waiting for the server"
+  },
+  "outcome": {
+    "doctor_clean": {
+      "title": "No differences",
+      "text": "The server matches its passport."
+    },
+    "doctor_behind": {
+      "title": "The server is behind its branch",
+      "text": "Branch {ref} has new code of {product} the server does not have.",
+      "link": "Update to the latest code"
+    },
+    "doctor_diff": {
+      "title": "The check found differences from the passport",
+      "text": "The machine would fix: {list}."
+    },
+    "ssl_fine": {
+      "title": "The certificate is fine",
+      "text": "The HTTPS certificate is valid until {date} and renews itself."
+    },
+    "backup_off": {
+      "title": "Backups are off — nothing was saved",
+      "text": "The server's passport turns copies off.",
+      "link": "Open the passport"
+    },
+    "copied": {
+      "title": "Copied: {list}",
+      "text": "Kept on this same server, in {dir}. Lost together with the server."
+    },
+    "no_bases": {
+      "title": "No databases — nothing to save",
+      "text": "No stack of the server has a database."
+    },
+    "machine_stood": {
+      "title": "The machine already stood: {tag}",
+      "text": "There was nothing to put."
+    },
+    "machine_put": {
+      "title": "The machine is updated to {tag}",
+      "text": "The server moved to the new machine."
+    },
+    "doctor_all": "Every check matched the passport.",
+    "diff_step": "differs from the passport",
+    "facts": "Facts of the steps"
+  },
+  "config_details": "Technical details"
 }

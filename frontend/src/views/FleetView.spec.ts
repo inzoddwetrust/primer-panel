@@ -18,7 +18,7 @@ function server(name: string, extra: Partial<FleetServer> = {}): FleetServer {
     id: name,
     name,
     role: 'test',
-    project: { id: 'pa', slug: 'velo', name: 'Velo', kind: 'product' },
+    project: { id: 'pa', slug: 'alpha', name: 'Alpha', kind: 'product' },
     heartbeat_at: '2026-11-24T12:00:00Z',
     machine_version: '0.1.9',
     machine_release: '0.1.9',
@@ -29,7 +29,7 @@ function server(name: string, extra: Partial<FleetServer> = {}): FleetServer {
       finished: '2026-11-24T11:00:00Z',
       verified: true,
     },
-    stacks: [{ stack: 'velo', release: 'v1.2.0', services: null }],
+    stacks: [{ stack: 'alpha', release: 'v1.2.0', services: null }],
     health: { healthy: 2, unhealthy: 0, starting: 0, none: 0 },
     ssl: { mode: 'letsencrypt', expires: '2027-02-01T00:00:00Z', renews_from: null },
     measured_at: '2026-11-24T12:00:00Z',
@@ -47,6 +47,7 @@ afterEach(() => {
 
 describe('the fleet', () => {
   it('test_probe_DM_154_no_value_without_data', async () => {
+    // Changed by DM-229, by the dispatcher's word: names of the data are neutral.
     // Every field with no data says "no data" -- never a zero or a blank it
     // did not get. The pair: a zero that came is shown as zero.
     // Changed by DM-221, by the dispatcher's word: the table of the fleet by

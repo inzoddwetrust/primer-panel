@@ -3,7 +3,7 @@
 The client is built by ``create_app`` (one connection pool per application)
 and closed in its lifespan; requests reach it through ``app.core.state``.
 Every connect and every read gives up after ``CHECK_TIMEOUT_S``: a hung
-connection does not hold a request for ever (velo BE-44). Replies are
+connection does not hold a request for ever (an earlier product's BE-44). Replies are
 decoded to ``str``.
 """
 

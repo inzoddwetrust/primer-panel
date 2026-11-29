@@ -48,8 +48,10 @@ def _green_self_update(
 def test_probe_DM_221_the_machine_update_says_from_and_to(world: World) -> None:
     """``self-update`` queued on a box at 0.1.12 keeps 0.1.12; its green run
     says "0.1.12 -> 0.1.13" on the card and on the run's page, with who asked
-    it. The pair: an update from the console has no "from" the Panel knows."""
-    sid = server(world, "velo-a", version="0.1.12", state=snapshot())
+    it. The pair: an update from the console has no "from" the Panel knows.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    sid = server(world, "alpha-a", version="0.1.12", state=snapshot())
     made = world.call(
         "super",
         "POST",
@@ -86,7 +88,7 @@ def test_probe_DM_221_the_machine_update_says_from_and_to(world: World) -> None:
         "name": "Person 7000000001",
     }
 
-    other = server(world, "velo-b", version="0.1.12", state=snapshot())
+    other = server(world, "alpha-b", version="0.1.12", state=snapshot())
     console = "2026-11-28T22:00:00Z-c3d4"
     _green_self_update(world, other, None, console)
     card = world.call("super", "GET", f"{API}/{other}")
@@ -95,7 +97,7 @@ def test_probe_DM_221_the_machine_update_says_from_and_to(world: World) -> None:
 
 
 def test_a_command_other_than_self_update_keeps_no_version(world: World) -> None:
-    sid = server(world, "velo-a", version="0.1.12", state=snapshot())
+    sid = server(world, "alpha-a", version="0.1.12", state=snapshot())
     made = world.call(
         "super", "POST", f"{API}/{sid}/commands", {"verb": "status", "args": {}}
     )
@@ -111,8 +113,10 @@ def test_a_command_other_than_self_update_keeps_no_version(world: World) -> None
 def test_probe_DM_221_who_started_a_run(world: World) -> None:
     """The history says who: the person of the command; by the machine's
     ``via`` otherwise -- by itself, from the console, through the Panel; not
-    known without a header."""
-    sid = server(world, "velo-a", state=snapshot())
+    known without a header.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    sid = server(world, "alpha-a", state=snapshot())
     cases = {
         "2026-11-28T10:00:01Z-aa01": ("timer", "timer"),
         "2026-11-28T10:00:02Z-aa02": ("local", "console"),
@@ -139,7 +143,9 @@ def test_probe_DM_221_who_started_a_run(world: World) -> None:
 
 def test_probe_DM_221_the_card_has_the_box_s_own_measure(world: World) -> None:
     """Disk, memory and the containers of each stack, as the box measured
-    them. The pair: what it did not measure is ``null``, never a zero."""
+    them. The pair: what it did not measure is ``null``, never a zero.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     measured = snapshot()
     measured["resources"] = {
         "disk": [{"path": "/", "space": {"total_bytes": 30, "free_bytes": 13}}],
@@ -147,7 +153,7 @@ def test_probe_DM_221_the_card_has_the_box_s_own_measure(world: World) -> None:
         "swap": {"unmeasured": "meminfo-unreadable"},
         "images": {"unmeasured": "docker-unreachable"},
     }
-    sid = server(world, "velo-a", state=measured)
+    sid = server(world, "alpha-a", state=measured)
     card = world.call("super", "GET", f"{API}/{sid}")
     assert isinstance(card, dict)
     assert card["resources"] == {
@@ -159,7 +165,7 @@ def test_probe_DM_221_the_card_has_the_box_s_own_measure(world: World) -> None:
         {"service": "app", "state": "running", "health": "healthy"},
         {"service": "frontend", "state": "running", "health": "healthy"},
     ]
-    bare = server(world, "velo-b", state=snapshot())
+    bare = server(world, "alpha-b", state=snapshot())
     card = world.call("super", "GET", f"{API}/{bare}")
     assert isinstance(card, dict)
     assert card["resources"] == {"disk": [], "memory": None}

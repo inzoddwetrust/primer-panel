@@ -74,10 +74,12 @@ def test_probe_DM_157_registered_box_is_in_its_project_only(world: World) -> Non
     now register by the tokens of two projects -- ``b``, in the middle of
     every order of the Panel's projects, and the service project ``s`` -- so
     no rule that sends every box to one project (the first, the last created,
-    the least id) can put both where they belong."""
+    the least id) can put both where they belong.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     boxes = {
-        "b": ("velo-dev", "git@github.com:o/b.git"),
-        "s": ("meet-dev", "git@github.com:o/s.git"),
+        "b": ("alpha-dev", "git@github.com:o/b.git"),
+        "s": ("gamma-dev", "git@github.com:o/s.git"),
     }
     tokens: dict[str, dict[str, object]] = {}
     for project, (name, repo) in boxes.items():
@@ -108,11 +110,11 @@ def test_probe_DM_157_registered_box_is_in_its_project_only(world: World) -> Non
         assert isinstance(rows, list)
         return {str(row["name"]) for row in rows}
 
-    assert names("admin_b") == {"velo-dev"}
-    assert names("admin_s") == {"meet-dev"}
+    assert names("admin_b") == {"alpha-dev"}
+    assert names("admin_s") == {"gamma-dev"}
     assert names("admin_a") == set()
     again = FakeBox(world.client).register(
-        str(tokens["b"]["token"]), "velo-dev-2", "git@github.com:o/b.git"
+        str(tokens["b"]["token"]), "alpha-dev-2", "git@github.com:o/b.git"
     )
     assert (again.status_code, again.json()) == (410, {"code": "token-used"})
     late = issue(world, "b")
@@ -122,7 +124,7 @@ def test_probe_DM_157_registered_box_is_in_its_project_only(world: World) -> Non
         f"WHERE id = '{late['id']}'",
     )
     gone = FakeBox(world.client).register(
-        str(late["token"]), "velo-dev-3", "git@github.com:o/b.git"
+        str(late["token"]), "alpha-dev-3", "git@github.com:o/b.git"
     )
     assert (gone.status_code, gone.json()) == (410, {"code": "token-expired"})
 

@@ -110,8 +110,8 @@ def test_two_edits_of_one_passport(
 def test_two_edits_of_two_passports(
     ops_world: World, ops_side: OpsSide, redis_url: str
 ) -> None:
-    ops_side.put("velo-test-2", ops_side.encrypt(PASSPORT.format(name="velo-test-2")))
-    first, second = server(ops_world), server(ops_world, name="velo-test-2")
+    ops_side.put("alpha-test-2", ops_side.encrypt(PASSPORT.format(name="alpha-test-2")))
+    first, second = server(ops_world), server(ops_world, name="alpha-test-2")
     for number in range(ROUNDS):
         base, commits = ops_side.head(), _commits(ops_side)
         answers = race(
@@ -127,4 +127,4 @@ def test_two_edits_of_two_passports(
         assert [status for status, _ in answers] == [200] * len(answers), answers
         assert _commits(ops_side) == commits + 2
         assert f"api: a{number}.example" in ops_side.as_box(SERVER)
-        assert f"api: b{number}.example" in ops_side.as_box("velo-test-2")
+        assert f"api: b{number}.example" in ops_side.as_box("alpha-test-2")

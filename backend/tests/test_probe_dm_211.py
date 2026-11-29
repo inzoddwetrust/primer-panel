@@ -83,7 +83,9 @@ def test_probe_DM_211_no_path_reaches_past_its_route(
 ) -> None:
     """Every path above a secret, under or above a fixed field, and the
     version both ways -- 422 by the route's own word, no commit, the secrets
-    as they were (the box reads them). The pair: a field beside them goes."""
+    as they were (the box reads them). The pair: a field beside them goes.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     provided = PASSPORT.format(name=SERVER).replace(
         "  ssl: letsencrypt\n",
         "  ssl: provided\n  tls:\n    cert: |\n"

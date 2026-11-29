@@ -113,6 +113,202 @@
   opacity: 0.5;
   cursor: default;
 }
+/* DM-229: one rule for every button of the Panel (board "Кнопки: состояния"):
+   lighter under the pointer, darker and pressed 1 px down, a frame from the
+   keyboard; a spinner and inactive while its request goes; a green or a red
+   flash after it. */
+.p .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    transform 0.05s;
+}
+.p .btn:hover:not(:disabled) {
+  background: var(--btn-hover);
+  border-color: var(--dim);
+}
+.p .btn.main:hover:not(:disabled) {
+  background: var(--ac);
+  border-color: var(--ac);
+}
+.p .btn:active:not(:disabled) {
+  background: var(--bg);
+  transform: translateY(1px);
+}
+.p .btn.main:active:not(:disabled) {
+  background: var(--main);
+}
+.p .btn:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+.p .btn.busy,
+.p .btn.busy:disabled {
+  opacity: 0.85;
+  cursor: progress;
+}
+.p .btn .spin {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+}
+.p .btn.flash-ok {
+  background: var(--ok-flash);
+  border-color: var(--ok);
+  color: var(--hi);
+}
+.p .btn.flash-err {
+  background: var(--err-flash);
+  border-color: var(--err);
+  color: var(--hi);
+}
+.p .btn .tick {
+  color: var(--ok);
+}
+.p .btn.dz {
+  background: var(--dz);
+  border-color: var(--dz);
+  color: var(--on-main);
+}
+.p .btn.dz:hover:not(:disabled) {
+  background: var(--err);
+  border-color: var(--err);
+}
+/* DM-229: the windows of actions (board "Окна действий") */
+.p .veil {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 16px;
+  overflow-y: auto;
+  background: var(--veil);
+}
+.p .modal {
+  width: 100%;
+  max-width: 520px;
+  background: var(--bg);
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  box-shadow: 0 12px 40px var(--shadow);
+  display: flex;
+  flex-direction: column;
+}
+.p .modal h3 {
+  margin: 0;
+  padding: 16px 20px;
+  font-size: 16px;
+  color: var(--hi);
+  border-bottom: 1px solid var(--bd);
+}
+.p .modal .mb {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.p .modal .mb p {
+  margin: 0;
+  line-height: 1.5;
+}
+.p .modal .mf {
+  padding: 14px 20px;
+  border-top: 1px solid var(--bd);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.p .modal .lab {
+  color: var(--mu);
+  font-size: 12px;
+  margin-bottom: -6px;
+}
+.p .modal .opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--bd);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.p .modal .opt.on {
+  border-color: var(--ac);
+  background: var(--ac-bg);
+}
+.p .modal .opt .d {
+  margin-left: auto;
+  color: var(--mu);
+  font-size: 12px;
+}
+.p .modal .danger-line {
+  border: 1px solid var(--err-line);
+  background: var(--err-soft);
+  border-radius: 6px;
+  padding: 10px 12px;
+  color: var(--hi);
+}
+.p .modal .chk {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--hi);
+}
+/* the actions of the server, a phrase under every button (board "Сервер") */
+.p .acts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.p .act {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.p .act .btn {
+  flex: 0 0 auto;
+  min-width: 190px;
+}
+.p .act .why {
+  color: var(--mu);
+  font-size: 13px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.p .res {
+  border-radius: 8px;
+  padding: 14px 18px;
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  border: 1px solid var(--bd);
+  background: var(--sf);
+}
+.p .res b {
+  color: var(--hi);
+  font-size: 15px;
+  display: block;
+  margin-bottom: 4px;
+}
+.p .res.ok {
+  border-color: var(--ok-line);
+  background: var(--ok-bg);
+}
+.p .res.half {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+}
+.p .res.bad {
+  border-color: var(--err-line);
+  background: var(--err-bg);
+}
 .p .cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -341,6 +537,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  /* DM-229: a row of buttons does not stretch them by height */
+  align-items: flex-start;
 }
 .p .st {
   width: 16px;
@@ -670,6 +868,35 @@
   cursor: pointer;
   font-size: 11px;
   margin-top: 4px;
+}
+/* DM-229: the matrix' "всем" lives by the rule of every button too */
+.p button.all:hover:not(:disabled) {
+  background: var(--btn-hover);
+}
+.p button.all:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.p button.all:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+.p button.all.busy {
+  cursor: progress;
+}
+.p button.all .spin {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 10px;
+  display: inline-block;
+  vertical-align: middle;
+}
+.p button.all.flash-ok {
+  background: var(--ok-flash);
+  border-color: var(--ok);
+}
+.p button.all.flash-err {
+  background: var(--err-flash);
+  border-color: var(--err);
 }
 .p .legend {
   display: grid;

@@ -35,7 +35,7 @@ class FakeStream {
 function runPage(extra: Partial<RunPage> = {}): RunPage {
   return {
     run_id: 'r1',
-    server_name: 'velo-test',
+    server_name: 'alpha-test',
     verb: 'update',
     started_at: '2026-11-24T12:00:00Z',
     ended_at: null,
@@ -91,7 +91,7 @@ function step(event: string, seq: number, extra: Record<string, unknown> = {}) {
     seq,
     at: `2026-11-24T12:00:0${seq}.000Z`,
     phase: 'main',
-    stack: 'velo',
+    stack: 'alpha',
     name: 'build',
     order: 1,
     ...extra,
@@ -111,6 +111,7 @@ describe('a run', () => {
   })
 
   it('test_probe_DM_156_ladder_live', async () => {
+    // Changed by DM-229, by the dispatcher's word: names of the data are neutral.
     // A step appears with its step_started and changes with its
     // step_finished -- as the events come, before the run ends.
     const { wrapper, streams } = await view({ [PAGE]: runPage() })
@@ -133,7 +134,7 @@ describe('a run', () => {
       seq: 2,
       at: '2026-11-24T12:00:02.000Z',
       phase: 'main',
-      stack: 'velo',
+      stack: 'alpha',
       name: 'build',
       stream: 'stderr',
       line: '  token=s3cr3t-marker <b>raw</b>  ',
@@ -141,7 +142,7 @@ describe('a run', () => {
     streams[0]?.send('line', line)
     await flushPromises()
     expect(wrapper.get('[data-test="log"]').text()).toContain(
-      'velo/build   token=s3cr3t-marker <b>raw</b>',
+      'alpha/build   token=s3cr3t-marker <b>raw</b>',
     )
     expect(wrapper.find('[data-test="log"] b').exists()).toBe(false)
   })
@@ -200,32 +201,39 @@ describe('a run', () => {
     expect(wrapper.get('[data-test="verdict"]').text()).toContain('signature does not hold')
   })
 
-  it('repeats the same command; a destructive one by the name again', async () => {
+  it('repeats the same command through its window; a destructive one by the tick', async () => {
+    // Changed by DM-229: "repeat" opens the window of an action; what it
+    // queues goes confirmed, and a destructive one waits for the tick -- the
+    // Panel puts the server's name (R-18 cancelled by the owner).
     const plain = await view({
       [PAGE]: runPage({
-        repeat: { verb: 'update', args: { tries: ['velo=1.2.3'] }, sure: false, name: false },
+        repeat: { verb: 'update', args: { tries: ['shop=1.2.3'] }, sure: false, name: false },
       }),
       'POST /api/v1/servers/s1/commands': { id: 'c1' },
     })
     await plain.wrapper.get('[data-test="repeat"]').trigger('click')
+    expect(plain.asked.some((a) => a.method === 'POST')).toBe(false)
+    expect(plain.wrapper.find('[data-test="understand"]').exists()).toBe(false)
+    await plain.wrapper.get('[data-test="dialog-confirm"]').trigger('click')
     await flushPromises()
     expect(plain.asked.find((a) => a.method === 'POST')?.body).toEqual({
       verb: 'update',
-      args: { tries: ['velo=1.2.3'] },
-      confirmed: false,
+      args: { tries: ['shop=1.2.3'] },
+      confirmed: true,
     })
     const destructive = await view({
       [PAGE]: runPage({ repeat: { verb: 'destroy', args: {}, sure: false, name: true } }),
       'POST /api/v1/servers/s1/commands': { id: 'c2' },
     })
     await destructive.wrapper.get('[data-test="repeat"]').trigger('click')
-    expect(destructive.asked.some((a) => a.method === 'POST')).toBe(false)
-    await destructive.wrapper.get('[data-test="confirm-input"]').setValue('velo-test')
-    await destructive.wrapper.get('[data-test="confirm-yes"]').trigger('click')
+    const confirm = destructive.wrapper.get('[data-test="dialog-confirm"]')
+    expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
+    await destructive.wrapper.get('[data-test="understand"] input').setValue(true)
+    await confirm.trigger('click')
     await flushPromises()
     expect(destructive.asked.find((a) => a.method === 'POST')?.body).toEqual({
       verb: 'destroy',
-      args: { confirm: 'velo-test' },
+      args: { confirm: 'alpha-test' },
       confirmed: true,
     })
   })
@@ -243,9 +251,9 @@ describe('a run', () => {
 describe('a run waiting for a key (DM-159)', () => {
   const wait = {
     run_id: 'r1',
-    repo: 'git@github.com:o/velo.git',
+    repo: 'git@github.com:o/alpha.git',
     key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl pridem x',
-    page: 'https://github.com/o/velo/settings/keys',
+    page: 'https://github.com/o/alpha/settings/keys',
     write: false,
     why: null,
     wait_s: 1800,
@@ -314,5 +322,109 @@ describe('a run waiting for a key (DM-159)', () => {
     expect(technical).not.toContain('1.2345')
     expect(wrapper.findAll('[data-test="log"] span.stderr')).toHaveLength(0)
     expect(wrapper.get('[data-test="log"]').html()).not.toContain('class="stderr"')
+  })
+})
+
+describe('a run says the truth by its facts (DM-229)', () => {
+  const finished = (extra: Partial<RunPage>) =>
+    runPage({
+      status: 'finished',
+      ended_at: '2026-11-24T12:01:00Z',
+      verdict: { result: 'incomplete', exit_code: 0, finished: 'x', verified: true },
+      ...extra,
+    })
+
+  it('says a check found the server behind its branch, its steps in the ladder', async () => {
+    const { wrapper } = await view({
+      [PAGE]: finished({
+        verb: 'doctor',
+        report_llm: 'report',
+        findings: {
+          steps: [],
+          doctor_diff: [
+            { stack: 'shop', name: 'fetch_root', code: 'fetch_root:fetch', ref: 'dev' },
+          ],
+          incomplete: [],
+        },
+      }),
+      'GET /api/v1/servers/s1': { project: { name: 'Alpha' } },
+    })
+    expect(wrapper.get('[data-test="outcome-title"]').text()).toBe(
+      BUILT_IN.en?.outcome.doctor_behind.title,
+    )
+    expect(wrapper.get('[data-test="outcome-text"]').text()).toContain('dev')
+    expect(wrapper.get('[data-test="outcome-text"]').text()).toContain('Alpha')
+    expect(wrapper.get('[data-test="outcome-link"]').attributes('href')).toBe('/servers/s1')
+    const checks = wrapper.findAll('[data-test="check"]')
+    expect(checks.map((c) => c.attributes('data-step'))).toEqual(['fetch_root'])
+    expect(wrapper.text()).not.toContain(BUILT_IN.en?.run.no_steps)
+    expect(wrapper.get('[data-test="check-code"]').text()).toContain('fetch_root:fetch')
+  })
+
+  it('says a clean check so, not "no steps yet"', async () => {
+    const { wrapper } = await view({
+      [PAGE]: finished({
+        verb: 'doctor',
+        verdict: { result: 'green', exit_code: 0, finished: 'x', verified: true },
+        findings: { steps: [], doctor_diff: [], incomplete: [] },
+      }),
+    })
+    expect(wrapper.get('[data-test="checks-clean"]').text()).toBe(BUILT_IN.en?.outcome.doctor_all)
+    expect(wrapper.get('[data-test="outcome-title"]').text()).toBe(
+      BUILT_IN.en?.outcome.doctor_clean.title,
+    )
+  })
+
+  it('shows the facts in the details and in the report it copies', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const { wrapper } = await view({
+      [PAGE]: finished({
+        verb: 'backup',
+        verdict: { result: 'green', exit_code: 0, finished: 'x', verified: true },
+        report_llm: 'the box report',
+        findings: {
+          steps: [
+            {
+              phase: 'data',
+              stack: 'shop',
+              name: 'backup_scope',
+              status: 'ok',
+              reason: null,
+              verify: { policy: 'disabled' },
+            },
+          ],
+          doctor_diff: null,
+          incomplete: [],
+        },
+      }),
+    })
+    expect(wrapper.get('[data-test="outcome-title"]').text()).toBe(
+      BUILT_IN.en?.outcome.backup_off.title,
+    )
+    expect(wrapper.get('[data-test="fact"]').text()).toContain('{"policy":"disabled"}')
+    // no line of the journal: the ladder is the verdict's steps, not "no steps yet"
+    expect(
+      wrapper.findAll('[data-test="fact-step"]').map((s) => s.attributes('data-step')),
+    ).toEqual(['backup_scope'])
+    expect(wrapper.text()).not.toContain(BUILT_IN.en?.run.no_steps)
+    await wrapper.get('[data-test="copy"]').trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith(
+      'the box report\n\n## Facts of the steps\n- data/shop/backup_scope: {"policy":"disabled"}\n',
+    )
+  })
+
+  it('says the plain outcome when the facts say nothing it knows', async () => {
+    const { wrapper } = await view({
+      [PAGE]: finished({
+        verb: 'gc',
+        findings: { steps: [], doctor_diff: null, incomplete: [] },
+      }),
+    })
+    expect(wrapper.find('[data-test="outcome"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="summary"]').text()).toContain(
+      BUILT_IN.en?.run.outcome.incomplete,
+    )
   })
 })

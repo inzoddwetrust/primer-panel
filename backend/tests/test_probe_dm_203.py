@@ -7,7 +7,7 @@ product without it is stopped by the machine's plan at ``seams_check``
 into a copy with comms as a dependency of its edition and the options
 ``telegram`` and ``login`` (the dependency itself is DM-160's), and the
 pinned machine's own functions of ``seams_check`` read it with comms' seam,
-written out here from ``aivis-one/comms@5a193eb`` (v4.2.0): no network in CI.
+written out here from ``comms@5a193eb`` (v4.2.0): no network in CI.
 The value of the seam is the machine's, and it passes comms' rule of
 ``storage_address_problem`` (``app/core/channels.py`` there), written out too.
 
@@ -20,7 +20,7 @@ literal carries what comms says of them -- its ``env`` of the three seams,
 ``accepts.profile`` and ``provides``, from the same source, ``5a193eb``.
 
 Changed by DM-218, by the dispatcher's word on its gate (R5): comms is
-v4.3.0 (``aivis-one/comms@690fb8d``, the Panel's ``primer.lock``), whose seam
+v4.3.0 (``comms@690fb8d``, the Panel's ``primer.lock``), whose seam
 ``PRODUCT_STORAGE_ADDRESS`` is under ``when: llm``, and the machine is v0.1.12,
 which needs no seam whose option is off (DM-122) -- v0.1.10 did not know
 ``when`` of a ``requires``. So the probe says three things: with the Panel's
@@ -38,7 +38,7 @@ from pridem.stacks.schema import Product, Service, load_primer_yaml
 PANEL = Path(__file__).resolve().parents[2] / "primer.yaml"
 
 # comms v4.3.0, the part of its primer.yaml its seam with a product stands on,
-# written out (aivis-one/comms@690fb8d; was v4.2.0, 5a193eb).
+# written out (comms@690fb8d; was v4.2.0, 5a193eb).
 COMMS = """schema: 1
 name: comms
 kind: service

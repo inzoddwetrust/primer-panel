@@ -175,15 +175,20 @@ jobs:
         run: |
           ruff check ci
           ruff format --check ci
-          mypy --strict --disallow-any-explicit ci/check_primer_yaml.py ci/check_image_pins.py
+          mypy --strict --disallow-any-explicit ci/check_primer_yaml.py ci/check_image_pins.py ci/check_names.py
       - name: Selftest of the checks
         run: |
           python ci/check_primer_yaml.py primer.yaml --selftest
           python ci/check_image_pins.py --selftest
+          python ci/check_names.py --selftest
       - name: primer.yaml
         run: python ci/check_primer_yaml.py primer.yaml
       - name: Images pinned by tag and digest
         run: python ci/check_image_pins.py
+      # The Panel serves any product (DM-229, the owner's rule): no name of one
+      # anywhere in the repository; the names are known by their sha256.
+      - name: No name of a product
+        run: python ci/check_names.py
       - name: The repository through pridem check
         # The directory by its absolute path: pridem check names the verdict's
         # first step by the directory's name, and "." has none.

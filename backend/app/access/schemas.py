@@ -157,3 +157,15 @@ class MeOut(Answer):
     is_superadmin: bool
     projects: list[ProjectAccessOut]
     panel_grants: list[str]
+    # DM-229: the language the person chose, None -- none chosen
+    language: str | None
+
+
+LANGUAGE = r"^[a-z]{2,3}$"
+
+
+class LanguageIn(Body):
+    """The person's own language (DM-229): a short code, or None -- back to
+    the browser's. Which languages the instance offers is the frontend's."""
+
+    language: str | None = Field(pattern=LANGUAGE)

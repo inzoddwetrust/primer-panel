@@ -61,40 +61,6 @@ export function verbWord(verb: string, part: 'do' | 'done', t: T, te: Te): strin
   return t('w.verb_other', { name: verb })
 }
 
-// The four groups of the canvas. The machine's groups (server, deploy, data,
-// host, logs, project) are told into them by verb; "danger" is the buttons a
-// box always confirms by name (`name: 'always'`) -- reinstall, destroy.
-export type Group = 'product' | 'server' | 'data' | 'danger'
-export const GROUPS: readonly Group[] = ['product', 'server', 'data', 'danger']
-
-// Each button's group, and whether it is first-hand (on the canvas) or under
-// "More" of its group.
-export const PLACE: Record<string, { group: Group; more: boolean }> = {
-  deploy: { group: 'product', more: false },
-  rollback: { group: 'product', more: false },
-  restart: { group: 'product', more: false },
-  install: { group: 'product', more: true },
-  update: { group: 'product', more: true },
-  start: { group: 'product', more: true },
-  stop: { group: 'product', more: true },
-  verb: { group: 'product', more: true },
-  doctor: { group: 'server', more: false },
-  'self-update': { group: 'server', more: false },
-  ssl: { group: 'server', more: false },
-  gc: { group: 'server', more: false },
-  status: { group: 'server', more: true },
-  backup: { group: 'data', more: false },
-  db: { group: 'data', more: false },
-  seed: { group: 'data', more: true },
-  reinstall: { group: 'danger', more: false },
-  destroy: { group: 'danger', more: false },
-}
-
-export function groupOf(verb: string, alwaysByName: boolean): { group: Group; more: boolean } {
-  if (alwaysByName) return { group: 'danger', more: false }
-  return PLACE[verb] ?? { group: 'server', more: true }
-}
-
 export function isKnownVerb(verb: string): boolean {
   return (VERBS as readonly string[]).includes(verb)
 }
@@ -202,6 +168,16 @@ export function ringOf(result: string | null | undefined): 'ok' | 'half' | 'bad'
 }
 
 // A size in bytes as the canvas writes it: "13 ГБ", "1,6 ГБ".
+// A size of bytes as the page shows it (DM-229): megabytes with one decimal,
+// kilobytes, or bytes; a megabyte is 1024 * 1024 bytes, as the box counts.
+export function sizeOf(bytes: number, t: T, locale: string): string {
+  const number = (n: number) =>
+    n.toLocaleString(locale, { maximumFractionDigits: 1, minimumFractionDigits: 0 })
+  if (bytes >= 1024 * 1024) return t('act.size.mb', { n: number(bytes / (1024 * 1024)) })
+  if (bytes >= 1024) return t('act.size.kb', { n: number(bytes / 1024) })
+  return t('act.size.b', { n: bytes })
+}
+
 export function gigabytes(bytes: number, locale: string): string {
   const value = bytes / 1024 ** 3
   const digits = value >= 10 ? 0 : 1

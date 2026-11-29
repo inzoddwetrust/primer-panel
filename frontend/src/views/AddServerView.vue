@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LiveButton from '../components/LiveButton.vue'
 import CopyButton from '../components/CopyButton.vue'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, ref } from 'vue'
@@ -65,7 +66,7 @@ async function poll(): Promise<void> {
   }
 }
 
-async function issue(): Promise<void> {
+async function issue(): Promise<boolean> {
   stop()
   error.value = null
   state.value = null
@@ -75,8 +76,10 @@ async function issue(): Promise<void> {
       apiPath`/api/v1/projects/${props.projectId}/registration-tokens`,
     )
     timer = setInterval(() => void poll(), POLL_MS)
+    return true
   } catch (failure: unknown) {
     error.value = failure
+    return false
   }
 }
 
@@ -114,9 +117,9 @@ const minutesLeft = computed(() => {
     <p class="lead">{{ t('add_server.lead') }}</p>
     <ApiErrorNote v-if="error" :error="error" />
     <div v-if="!issued" class="line">
-      <button type="button" class="btn main" data-test="issue" @click="issue">
+      <LiveButton look="main" :act="issue" test-id="issue">
         {{ t('add_server.issue') }}
-      </button>
+      </LiveButton>
     </div>
     <template v-else>
       <ol class="steps">
@@ -176,7 +179,7 @@ const minutesLeft = computed(() => {
         <span class="st bad"></span>
         <div>
           <b>{{ t('add_server.expired') }}</b>
-          <button type="button" class="btn" @click="issue">{{ t('add_server.again') }}</button>
+          <LiveButton :act="issue" test-id="again">{{ t('add_server.again') }}</LiveButton>
         </div>
       </div>
       <div v-else class="wait" data-test="waiting">

@@ -52,7 +52,9 @@ def test_probe_DM_159_key_wait_is_shown_with_key_and_page(
 ) -> None:
     """The run's page, the card's route and the stream's ``event: key`` each
     carry the repository, the whole key and its page. The pair: a run of the
-    same server with no notice has no wait."""
+    same server with no notice has no wait.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     box = registered(world)
     target = server_of(world, box)
     quiet = "2026-11-26T11:00:00Z-aa00"
@@ -66,7 +68,7 @@ def test_probe_DM_159_key_wait_is_shown_with_key_and_page(
     assert isinstance(found, dict)
     wait = found["key_wait"]
     assert (wait["repo"], wait["key"], wait["page"], wait["write"], wait["state"]) == (
-        "git@github.com:o/velo.git",
+        "git@github.com:o/alpha.git",
         KEY,
         PAGE,
         False,

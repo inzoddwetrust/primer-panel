@@ -72,7 +72,7 @@ def test_only_a_routable_public_address_is_limited(
 def test_the_window_is_set_on_the_first_hit_only(
     redis_url: str, clean_redis: SyncRedis
 ) -> None:
-    """Lesson 1 of velo: later hits never slide the window forward."""
+    """Lesson 1 of alpha: later hits never slide the window forward."""
 
     async def hits() -> list[tuple[int, int]]:
         client = make_redis(redis_url)

@@ -8,16 +8,14 @@ import { createPanelI18n } from './i18n'
 import { BUILT_IN } from './texts'
 import { ago, dayAndTime, form, length, lengthLong } from './when'
 import {
-  GROUPS,
+  sizeOf,
   PERMISSIONS,
-  PLACE,
   REASONS,
   RESULTS,
   ROLES,
   RUN_VERBS,
   STEPS,
   VERBS,
-  groupOf,
   stepKey,
   verbWord,
 } from './words'
@@ -49,14 +47,6 @@ const MACHINE_VERBS = [
   'stop',
   'restart',
 ]
-
-// The canvas' board "Сервер", written out: each group and its buttons.
-const CANVAS = {
-  product: ['deploy', 'rollback', 'restart'],
-  server: ['doctor', 'self-update', 'ssl', 'gc'],
-  data: ['backup', 'db'],
-  danger: ['reinstall', 'destroy'],
-}
 
 function value(language: 'ru' | 'en', path: string): unknown {
   let found: unknown = BUILT_IN[language]
@@ -103,20 +93,6 @@ describe('the dictionary (DM-221)', () => {
     expect(verbWord('agent install', 'done', t, te)).toBe('Установка связи с Панелью')
     expect(verbWord('migrate-legacy', 'done', t, te)).toBe('Команда проекта «migrate-legacy»')
     expect(t(stepKey('seed_list'))).toBe('Составили список тестовых данных')
-  })
-
-  it('puts the canvas buttons in the canvas groups; danger by the confirm by name', () => {
-    expect(GROUPS).toEqual(['product', 'server', 'data', 'danger'])
-    for (const [group, verbs] of Object.entries(CANVAS)) {
-      for (const verb of verbs) {
-        expect(groupOf(verb, verb === 'reinstall' || verb === 'destroy')).toEqual({
-          group,
-          more: false,
-        })
-      }
-    }
-    expect(groupOf('verb', true)).toEqual({ group: 'danger', more: false })
-    for (const verb of Object.keys(PLACE)) expect(VERBS).toContain(verb)
   })
 
   it('has a phrase for each of the 73 steps of the machine, and one for another', () => {
@@ -236,5 +212,17 @@ describe('the theme', () => {
     for (const token of ['--bg: #22272e', '--sf: #2d333b', '--ac: #539bf5', '--ok: #57ab5a']) {
       expect(theme).toContain(token)
     }
+  })
+})
+
+describe('a size of bytes (DM-229)', () => {
+  const i18n = createPanelI18n('en')
+  const t = i18n.global.t as (key: string, values?: Record<string, unknown>) => string
+  it('is in megabytes of 1024 * 1024 bytes, kilobytes, or bytes', () => {
+    expect(sizeOf(1048576, t, 'en')).toBe('1 MB')
+    expect(sizeOf(1572864, t, 'en')).toBe('1.5 MB')
+    expect(sizeOf(1000000, t, 'en')).toBe('976.6 KB')
+    expect(sizeOf(2048, t, 'en')).toBe('2 KB')
+    expect(sizeOf(500, t, 'en')).toBe('500 B')
   })
 })

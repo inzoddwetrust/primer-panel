@@ -23,6 +23,14 @@ export interface FleetServer {
         stack: string
         release: string | null
         services: { service: string; state: string; health: string }[] | null
+        // DM-229: its entries, each with its containers -- null: unmeasured
+        entries?:
+          | {
+              entry: string
+              persistent: boolean
+              services: { service: string; state: string; health: string }[] | null
+            }[]
+          | null
       }[]
     | null
   health: { healthy: number; unhealthy: number; starting: number; none: number } | null

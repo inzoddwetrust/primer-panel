@@ -1,7 +1,7 @@
 """ORM sessions of a request: the write transaction and the reader.
 
-Translated from velo (``core/database.py``, BE-83) and aivis (the reader at
-``scope="function"``) onto the blank's form: the sessionmaker is the
+Translated from earlier products (``core/database.py``, BE-83, and the reader
+at ``scope="function"``) onto the blank's form: the sessionmaker is the
 application's (``app.core.state``), never a module's.
 """
 

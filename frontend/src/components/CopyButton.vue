@@ -6,7 +6,8 @@ import { useI18n } from 'vue-i18n'
 // clipboard took the text; when it refused (no clipboard: a page not on
 // https, a browser that says no) -- "did not copy, select it and copy by
 // hand" and the text selected already: the element `target` names, or the
-// text itself shown here when nothing on the page holds it.
+// text itself shown here when nothing on the page holds it. Changed by
+// DM-229: a tick and a green flash on success, a red flash on refusal.
 const props = defineProps<{ text: string; target?: string; label?: string; testId?: string }>()
 const { t } = useI18n()
 const state = ref<'idle' | 'copied' | 'failed'>('idle')
@@ -43,7 +44,23 @@ onBeforeUnmount(() => clearTimeout(timer))
 
 <template>
   <span class="copy">
-    <button type="button" class="btn" :data-test="testId" @click="copy">
+    <button
+      type="button"
+      class="btn"
+      :class="{ 'flash-ok': state === 'copied', 'flash-err': state === 'failed' }"
+      :data-test="testId"
+      @click="copy"
+    >
+      <svg
+        v-if="state === 'copied'"
+        class="tick"
+        width="12"
+        height="12"
+        viewBox="0 0 16 16"
+        aria-hidden="true"
+      >
+        <path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" />
+      </svg>
       {{ state === 'copied' ? t('copy.done') : (label ?? t('copy.copy')) }}
     </button>
     <span v-if="state === 'failed'" class="mu failed" role="status" data-test="copy-failed">{{

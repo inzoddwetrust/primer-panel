@@ -6,6 +6,7 @@ import { apiPath } from '../api/paths'
 import { cell, columnTargets, personName, staffTouched, type Member, type Project } from '../access'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConfirmBox from '../components/ConfirmBox.vue'
+import LiveButton from '../components/LiveButton.vue'
 
 // The superadmin's screen: every admin of every project × every permission
 // of the API's list (gate DM-152, R2): the projects, then their people, all at
@@ -24,7 +25,7 @@ const api = useApi()
 const permissions = ref<string[]>([])
 const rows = ref<Row[]>([])
 const error = ref<unknown>(null)
-const pending = ref<{ message: string; run: () => Promise<void> } | null>(null)
+const pending = ref<{ message: string; run: () => Promise<boolean> } | null>(null)
 
 async function projectRows(project: Project): Promise<Row[]> {
   const members = await api.get<Member[]>(apiPath`/api/v1/projects/${project.id}/members`)
@@ -80,17 +81,21 @@ function toggle(row: Row, permission: string): void {
   }
 }
 
-async function run(step: () => Promise<void>): Promise<void> {
-  pending.value = null
+// A request; the box of a confirmation stays while it goes (its "yes" spins).
+async function run(step: () => Promise<void>): Promise<boolean> {
   error.value = null
   try {
     await step()
+    return true
   } catch (failure: unknown) {
     error.value = failure
+    return false
+  } finally {
+    pending.value = null
   }
 }
 
-async function onForAll(permission: string): Promise<void> {
+async function onForAll(permission: string): Promise<boolean> {
   error.value = null
   for (const target of columnTargets(rows.value, permission)) {
     const row = rows.value.find(
@@ -106,9 +111,10 @@ async function onForAll(permission: string): Promise<void> {
       )
     } catch (failure: unknown) {
       error.value = failure
-      return
+      return false
     }
   }
+  return true
 }
 
 onMounted(load)
@@ -132,7 +138,7 @@ function short(permission: string): string {
     <ConfirmBox
       v-if="pending"
       :message="pending.message"
-      @confirm="pending.run()"
+      :act="pending.run"
       @cancel="pending = null"
     />
     <div v-if="rows.length === 0" class="box">
@@ -151,14 +157,14 @@ function short(permission: string): string {
               :data-test="`col-${permission}`"
             >
               {{ short(permission) }}<br />
-              <button
-                type="button"
+              <LiveButton
+                plain
                 class="all"
-                :data-test="`all-${permission}`"
-                @click="onForAll(permission)"
+                :act="() => onForAll(permission)"
+                :test-id="`all-${permission}`"
               >
                 {{ t('admins.all_on') }}
-              </button>
+              </LiveButton>
             </th>
           </tr>
         </thead>

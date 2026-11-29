@@ -1,8 +1,8 @@
 """The client's address, for the limits and, later, the audit trail.
 
-Translated from velo ``core/middleware.py`` (``_extract_client_ip``, BE-40 and
-T-47); aivis ``core/client_ip.py`` takes ``X-Real-IP`` from any peer and is
-not followed.
+Translated from an earlier product's ``core/middleware.py``
+(``_extract_client_ip``, BE-40 and T-47); another's ``core/client_ip.py``
+takes ``X-Real-IP`` from any peer and is not followed.
 
 THE RULE. The address is ``X-Real-IP``, taken ONLY when the request came from
 the Panel's own reverse proxy -- the deploy machine's nginx, which sets the

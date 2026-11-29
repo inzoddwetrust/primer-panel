@@ -19,8 +19,8 @@ const LIST = {
 }
 const PROJECT = {
   id: 'pa',
-  slug: 'velo',
-  name: 'Velo',
+  slug: 'alpha',
+  name: 'Alpha',
   kind: 'product',
   repo: 'r',
   archived_at: null,
@@ -62,6 +62,7 @@ function answers(extra: Record<string, unknown> = {}) {
 
 describe('a project’s people and invites', () => {
   it('test_probe_DM_152_admin_sees_only_own_permissions', async () => {
+    // Changed by DM-229, by the dispatcher's word: names of the data are neutral.
     // The admin holds deploy_test, seeds and people; the staff member holds db
     // from the superadmin. The admin's editor has no db, and a save keeps it.
     const { wrapper, asked } = await page(
@@ -104,7 +105,7 @@ describe('a project’s people and invites', () => {
     expect((yes.element as HTMLButtonElement).disabled).toBe(true)
     await wrapper.get('[data-test="confirm-input"]').setValue('vel')
     expect((yes.element as HTMLButtonElement).disabled).toBe(true)
-    await wrapper.get('[data-test="confirm-input"]').setValue('velo')
+    await wrapper.get('[data-test="confirm-input"]').setValue('alpha')
     await yes.trigger('click')
     await flushPromises()
     expect(asked.some((a) => a.method === 'POST' && a.path.endsWith('/archive'))).toBe(true)

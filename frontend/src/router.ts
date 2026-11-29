@@ -21,6 +21,7 @@
 import { createRouter, type RouterHistory } from 'vue-router'
 import AddServerView from './views/AddServerView.vue'
 import AdminsView from './views/AdminsView.vue'
+import CommandView from './views/CommandView.vue'
 import FleetView from './views/FleetView.vue'
 import LoginView from './views/LoginView.vue'
 import MeView from './views/MeView.vue'
@@ -63,6 +64,13 @@ export function createPanelRouter(history: RouterHistory) {
         props: true,
       },
       // The screens of access (DM-152)
+      // DM-229: a command right after its button, until its run begins
+      {
+        path: `${SERVER}/commands/:commandId(${UUID})`,
+        name: 'command',
+        component: CommandView,
+        props: true,
+      },
       { path: '/projects', name: 'projects', component: ProjectsView },
       { path: PROJECT, name: 'project', component: ProjectView, props: true },
       // A new server of a project (DM-157)

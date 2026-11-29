@@ -59,6 +59,21 @@ describe('the page', () => {
     expect(document.documentElement.lang).toBe('ru')
   })
 
+  it('shows the page in the language the person chose, when the instance has it (DM-229)', async () => {
+    const chosen = (language: string) =>
+      new Response(JSON.stringify({ ...JSON.parse(ME), language }))
+    const { app } = await page('/me', chosen('en'))
+    await vi.waitFor(() => expect(app.querySelector('[data-test="me"]')).not.toBeNull())
+    expect(document.documentElement.lang).toBe('en')
+    expect(app.querySelector('[data-test="superadmin"]')?.textContent).toBe(
+      BUILT_IN.en?.me.superadmin,
+    )
+    // the pair: a language the instance does not turn on is not taken
+    const other = await page('/me', chosen('de'))
+    await vi.waitFor(() => expect(other.app.querySelector('[data-test="me"]')).not.toBeNull())
+    expect(document.documentElement.lang).toBe('ru')
+  })
+
   it('goes to the sign-in without a session', async () => {
     const refused = new Response('{"error":{"class":"unauthorized","message":"Sign in"}}', {
       status: 401,

@@ -5,8 +5,8 @@ application and ``/health`` reads through the same one. A connect attempt
 gives up no later than a health check does; the values of a statement are kept
 out of the text of its errors (they may be people's data, protocol 9.4).
 
-SESSIONS (velo ``core/database.py``, aivis for the reader). Two dependencies,
-each on the sessionmaker of the application's state:
+SESSIONS (from earlier products' ``core/database.py`` and their reader). Two
+dependencies, each on the sessionmaker of the application's state:
 
 - ``get_db_session`` -- read-write: the transaction is committed when the
   endpoint returns, BEFORE the first byte of the response is sent, and rolled

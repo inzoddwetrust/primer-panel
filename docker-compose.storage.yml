@@ -4,8 +4,8 @@
 # project (-p), the volume and the networks; the one value comes through
 # `--env-file`, ${VAR:?} (contract 3 rule 18).
 #
-#   panel-storage  the server, RustFS, the same pinned build as velo's
-#                  `velo-storage`. No port on the host, no route: only the
+#   panel-storage  the server, RustFS, the same pinned build as a product's
+#                  storage. No port on the host, no route: only the
 #                  consumers of its point `files` reach it, on the network the
 #                  machine makes for each pair (contract 3 additions 1.27) --
 #                  comms, which takes PRODUCT_STORAGE_ADDRESS. Nothing of the
@@ -13,7 +13,7 @@
 #                  bucket until it has a client.
 
 # The LOGIN of the storage's root user is a constant of the product, not a
-# value of an instance (as velo's, owner ruling 4.11 there): the service keys
+# value of an instance (as a product's, owner ruling 4.11 there): the service keys
 # a client will have belong to the root user that made them, and a root user
 # with another login does not see them. Only the root SECRET is minted.
 x-storage-root-login: &root-login panel-storage-root

@@ -1,5 +1,5 @@
 """A stand-in of comms' sign-in module, by its contract: ``deploy/INTEGRATION.md``
-of comms ``v4.2.0`` (``aivis-one/comms@5a193eb``), section 16 (changed by
+of comms ``v4.2.0`` (``comms@5a193eb``), section 16 (changed by
 DM-161).
 
 The answers are LITERALS -- the samples of section 16 as its text gives

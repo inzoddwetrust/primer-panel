@@ -63,7 +63,7 @@ def log_line(seq: int) -> dict[str, object]:
         "seq": seq,
         "at": f"2026-11-24T12:00:{seq:02d}.000Z",
         "phase": "main",
-        "stack": "velo",
+        "stack": "alpha",
         "name": "build",
         "stream": "stdout",
         "line": f"line {seq}",

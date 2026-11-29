@@ -34,9 +34,11 @@ def test_probe_dm_210_page_is_https_or_none(world: World) -> None:
     run's page, the card's route and nothing else give a ``page`` that is not
     an ``https`` address: ``javascript:``, ``data:``, ``http:`` are ``null``
     and the rest of the wait is as it was. The pair, in the same run: the
-    notice after it, with the address of GitHub, gives that address."""
+    notice after it, with the address of GitHub, gives that address.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     for seq, crooked in enumerate(
-        (JS, "data:text/html,<script>alert(1)</script>", "http://github.com/o/velo"),
+        (JS, "data:text/html,<script>alert(1)</script>", "http://github.com/o/alpha"),
         start=2,
     ):
         target = waiting_run(world, notice(seq, page=crooked))
@@ -50,7 +52,7 @@ def test_probe_dm_210_page_is_https_or_none(world: World) -> None:
     assert (
         _wait(world, target)["page"]
         == PAGE
-        == "https://github.com/o/velo/settings/keys"
+        == "https://github.com/o/alpha/settings/keys"
     )
 
 
@@ -70,7 +72,9 @@ def test_probe_dm_210_notice_off_form_is_no_wait(world: World) -> None:
     line taken by another pin of the machine: it outlives the pin. The run's
     page answers 200 with ``key_wait: null`` and the card's route 200 with
     ``null`` -- no 500 -- for each of the five keys left out, one at a time.
-    The pair: the same line whole is the wait."""
+    The pair: the same line whole is the wait.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     for missing in ("repo", "key", "write", "wait_s", "again"):
         target = waiting_run(world, notice(2, **{missing: None}))
         page = world.call(
@@ -83,7 +87,7 @@ def test_probe_dm_210_notice_off_form_is_no_wait(world: World) -> None:
         assert card is None, missing
         _forget(world)
     target = waiting_run(world, notice(2))
-    assert _wait(world, target)["repo"] == "git@github.com:o/velo.git"
+    assert _wait(world, target)["repo"] == "git@github.com:o/alpha.git"
 
 
 def test_probe_dm_210_ssl_date_that_is_no_date_leaves_the_fleet_up(

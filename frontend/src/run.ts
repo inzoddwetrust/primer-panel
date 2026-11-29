@@ -25,6 +25,23 @@ export interface RunPage {
   // DM-221: who started it; what a machine update changed
   started_by: StartedBy
   machine_update: MachineUpdate | null
+  // DM-229: the verdict's steps with their facts; null -- no verdict yet
+  findings?: Findings | null
+}
+
+// What a verdict found (DM-229): its steps with their facts, what `doctor`
+// found a step would do (null -- not a `doctor`), what was left incomplete.
+export interface Findings {
+  steps: {
+    phase: string
+    stack: string
+    name: string
+    status: string
+    reason: Record<string, unknown> | null
+    verify: Record<string, unknown> | null
+  }[]
+  doctor_diff: Record<string, unknown>[] | null
+  incomplete: Record<string, unknown>[]
 }
 
 // A run waiting for a key to a repository (DM-159), as the API reads it from
@@ -82,6 +99,8 @@ export interface Step {
   status: string
   reason: unknown
   duration_s: unknown
+  // DM-229: the step's fact, as the machine read it back (`verify`)
+  verify: unknown
 }
 
 // The ladder of steps, as far as the lines go: a step is running from its
@@ -99,11 +118,13 @@ export function ladder(lines: readonly Line[]): Step[] {
       status: 'running',
       reason: null,
       duration_s: null,
+      verify: null,
     }
     if (line.event === 'step_finished') {
       step.status = String(line['status'])
       step.reason = line['reason'] ?? null
       step.duration_s = line['duration_s'] ?? null
+      step.verify = line['verify'] ?? null
     }
     steps.set(key, step)
   }

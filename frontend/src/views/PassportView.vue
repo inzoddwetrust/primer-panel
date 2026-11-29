@@ -6,6 +6,7 @@ import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConfirmBox from '../components/ConfirmBox.vue'
+import LiveButton from '../components/LiveButton.vue'
 import type { FleetServer } from '../fleet'
 import {
   dotted,
@@ -64,20 +65,23 @@ const secret = ref<SecretEdit | null>(null)
 const base = () => apiPath`/api/v1/servers/${props.serverId}`
 const editable = computed(() => head.value !== null && mayEdit(me.me, head.value.project.id))
 
-async function act(run: () => Promise<unknown>): Promise<void> {
+// A request of the page: false -- it failed, and the error is shown.
+async function act(run: () => Promise<unknown>): Promise<boolean> {
   busy.value = true
   error.value = null
   try {
     await run()
+    return true
   } catch (failure: unknown) {
     error.value = failure
+    return false
   } finally {
     busy.value = false
   }
 }
 
-async function load(): Promise<void> {
-  await act(async () => {
+async function load(): Promise<boolean> {
+  return act(async () => {
     try {
       const [found, read] = await Promise.all([
         api.get<FleetServer>(base()),
@@ -95,9 +99,9 @@ async function load(): Promise<void> {
   })
 }
 
-async function actThenLoad(run: () => Promise<unknown>): Promise<void> {
-  await act(run)
-  if (!error.value) await load()
+async function actThenLoad(run: () => Promise<unknown>): Promise<boolean> {
+  if (!(await act(run))) return false
+  return load()
 }
 
 function startField(field: Field): void {
@@ -110,19 +114,19 @@ function startField(field: Field): void {
   }
 }
 
-function saveField(): void {
+function saveField(): Promise<boolean | null> {
   const edit = editing.value
-  if (!edit || !shown(passport.value)) return
+  if (!edit || !shown(passport.value)) return Promise.resolve(null)
   let value: unknown
   try {
     // v-model of an input of type number gives a number: the text, always
     value = valueOf(edit.kind, String(edit.text), edit.checked)
   } catch {
     error.value = new ApiError(0, 'invalid', t('passport.bad_json'), null)
-    return
+    return Promise.resolve(false)
   }
   const body = { base: passport.value.base, path: edit.path, value }
-  void actThenLoad(async () => {
+  return actThenLoad(async () => {
     saved.value = await api.put<Edited>(apiPath`${base()}/passport/field`, body)
     editing.value = null
   })
@@ -133,32 +137,32 @@ function startSecret(stack: string, key: string, tls: 'cert' | 'key' | null): vo
   secret.value = { stack, key, tls, known: stack !== '' || tls !== null, value: '' }
 }
 
-function saveSecret(): void {
+function saveSecret(): Promise<boolean | null> {
   const edit = secret.value
-  if (!edit || !shown(passport.value) || edit.value === '') return
+  if (!edit || !shown(passport.value) || edit.value === '') return Promise.resolve(null)
   const body: Record<string, unknown> = { base: passport.value.base, value: edit.value }
   if (edit.tls !== null) body['tls'] = edit.tls
   else Object.assign(body, { stack: edit.stack, key: edit.key })
   // the value leaves the page with this request: wiped after any answer
   edit.value = ''
-  void actThenLoad(async () => {
+  return actThenLoad(async () => {
     saved.value = await api.put<Edited>(apiPath`${base()}/passport/secret`, body)
     secret.value = null
   })
 }
 
-function apply(): void {
+function apply(): Promise<boolean | null> {
   if (head.value?.role === 'prod') {
     asking.value = true
-  } else {
-    void send(false)
+    return Promise.resolve(null) // only asked
   }
+  return send(false)
 }
 
-async function send(confirmed: boolean): Promise<void> {
+async function send(confirmed: boolean): Promise<boolean> {
   asking.value = false
   queued.value = false
-  await actThenLoad(async () => {
+  return actThenLoad(async () => {
     await api.post(apiPath`${base()}/passport/apply`, { confirmed })
     queued.value = true
   })
@@ -249,9 +253,9 @@ function changeable(field: Field): boolean {
       </div>
       <div class="head">
         <h1>{{ t('passport.heading', { name: head?.name ?? '' }) }}</h1>
-        <button type="button" class="btn right" :disabled="busy" data-test="reread" @click="load">
+        <LiveButton class="right" :act="load" :disabled="busy" test-id="reread">
           {{ t('passport.reread') }}
-        </button>
+        </LiveButton>
       </div>
       <p class="lead">{{ t('passport.lead') }}</p>
       <ApiErrorNote v-if="error" :error="error" />
@@ -397,9 +401,9 @@ function changeable(field: Field): boolean {
               data-test="field-text"
             />
             <div class="line">
-              <button type="submit" class="btn main" :disabled="busy" data-test="field-save">
+              <LiveButton look="main" :act="saveField" :disabled="busy" test-id="field-save">
                 {{ t('common.save') }}
-              </button>
+              </LiveButton>
               <button type="button" class="btn" data-test="field-cancel" @click="editing = null">
                 {{ t('common.cancel') }}
               </button>
@@ -495,14 +499,14 @@ function changeable(field: Field): boolean {
                 data-test="secret-value"
               />
               <div class="line">
-                <button
-                  type="submit"
-                  class="btn main"
+                <LiveButton
+                  look="main"
+                  :act="saveSecret"
                   :disabled="busy || secret.value === ''"
-                  data-test="secret-save"
+                  test-id="secret-save"
                 >
                   {{ t('common.save') }}
-                </button>
+                </LiveButton>
                 <button type="button" class="btn" data-test="secret-cancel" @click="secret = null">
                   {{ t('common.cancel') }}
                 </button>
@@ -517,21 +521,14 @@ function changeable(field: Field): boolean {
                 · {{ short(passport.apply.commit) }}</template
               >
             </span>
-            <button
-              v-if="editable"
-              type="button"
-              class="btn main"
-              :disabled="busy"
-              data-test="apply"
-              @click="apply"
-            >
+            <LiveButton v-if="editable" look="main" :act="apply" :disabled="busy" test-id="apply">
               {{ t('passport.apply') }}
-            </button>
+            </LiveButton>
           </div>
           <ConfirmBox
             v-if="asking"
             :message="t('passport.sure')"
-            @confirm="send(true)"
+            :act="() => send(true)"
             @cancel="asking = false"
           />
         </template>

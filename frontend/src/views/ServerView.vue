@@ -2,60 +2,91 @@
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
+import {
+  containerActs,
+  entryActs,
+  serverBoard,
+  shortRelease,
+  type Act,
+  type Copy,
+  type Entry,
+  type Known,
+  type Profile,
+  type Releases,
+  type Service,
+  type Stack,
+  type Text,
+} from '../actions'
 import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
+import ActionDialog from '../components/ActionDialog.vue'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
-import ConfirmBox from '../components/ConfirmBox.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
-import SchemaForm from '../components/SchemaForm.vue'
 import type { FleetServer } from '../fleet'
+import { shown, type Passport } from '../passport'
 import type { KeyWait } from '../run'
-import {
-  argsFrom,
-  emptyForm,
-  label,
-  missing,
-  needsName,
-  rollsBack,
-  type Button,
-  type FormValues,
-  type RunRow,
-} from '../server'
+import type { Button, RunRow } from '../server'
 import { useMeStore } from '../stores/me'
 import { ago, between, date, dayAndTime, length } from '../when'
-import { GROUPS, PLACE, gigabytes, groupOf, ringOf, verbWord, type Group } from '../words'
+import { gigabytes, ringOf, sizeOf, verbWord } from '../words'
 
-// A server's card (DM-155): the head (the fleet's row), what stands on it --
-// as the box measured it; what is recorded has no source -- its runs, and
-// the verbs of the machine the person may queue, as buttons. Each button is
-// data of the API: its form, its presets and how it is confirmed -- the
-// server's name typed exactly for the destructive, "are you sure?" on prod
-// (R-18). Read again every REFRESH_MS while the page is open. Changed by
-// DM-221: the canvas' board "Сервер" -- first the news of a machine update
-// ("Машина обновлена: X → Y", the owner's first word), the facts, what is
-// installed, the actions in the canvas' four groups, the history; every
-// internal name through the dictionary (src/words.ts).
+// A server's card (DM-155). Changed by DM-221: the canvas' board "Сервер".
+// Changed by DM-229: the boards "Сервер — тестовый / боевой: новые действия"
+// -- the actions are tasks, not the machine's verbs: by the server's role,
+// what stands on it and the person's rights (src/actions.ts); under each
+// button a phrase of what it does; each opens a window (ActionDialog) and,
+// queued, leads to the command's screen ("waits for the server"). Start,
+// stop, restart -- at each stack's entry and container, by its state. No
+// "More", no form. Read again every REFRESH_MS while the page is open.
+
 const props = defineProps<{ serverId: string }>()
 const REFRESH_MS = 30_000
+// how many of the last runs are read for a fact the card needs (the last
+// check, the last list of samples)
+const LOOK_BACK = 5
 
 const { t, te, locale } = useI18n()
 const { me } = storeToRefs(useMeStore())
 const api = useApi()
+const router = useRouter()
+
+interface CommandRow {
+  id: string
+  verb: string
+  state: string
+  requested_by: string
+  requested_at: string
+  run_id: string | null
+}
+interface Findings {
+  steps: { name: string; status: string; verify: Record<string, unknown> | null }[]
+  doctor_diff: Record<string, unknown>[] | null
+}
+
 const head = ref<FleetServer | null>(null)
 const runs = ref<RunRow[]>([])
+const pending = ref<CommandRow[]>([])
 const keyWait = ref<KeyWait | null>(null)
 const buttons = ref<Button[]>([])
+const releases = ref<Releases | null>(null)
+const copies = ref<Copy[] | null>(null)
+const branch = ref<string | null>(null)
+const behind = ref<string | null>(null)
+// the check that found it: its line of the history says so
+const behindRun = ref<string | null>(null)
+const profiles = ref<Profile[] | null>(null)
 const missingServer = ref(false)
 const error = ref<unknown>(null)
-const chosen = ref<Button | null>(null)
-const values = ref<FormValues>(emptyForm())
-const asked = ref(false)
-const pending = ref<{ expected: string | null; args: Record<string, unknown> } | null>(null)
-const queued = ref<string | null>(null)
-const busy = ref(false)
+const open = ref<Act | null>(null)
 let timer: ReturnType<typeof setInterval> | undefined
 
 const base = () => apiPath`/api/v1/servers/${props.serverId}`
+
+function quiet(failure: unknown): void {
+  // a server not seen is the head's to say
+  if (!(failure instanceof ApiError && failure.status === 404)) error.value = failure
+}
 
 async function load(): Promise<void> {
   try {
@@ -72,15 +103,27 @@ async function load(): Promise<void> {
     }
     error.value = failure
   }
+  await loadPending()
 }
 
-// The wait for a key of the server's running run (DM-159); a server not seen
-// is the head's to say, as for the buttons.
+// The commands no run is made of yet: the first lines of the history.
+async function loadPending(): Promise<void> {
+  try {
+    const commands = await api.get<CommandRow[]>(apiPath`${base()}/commands`)
+    pending.value = commands
+      .filter((c) => c.run_id === null && (c.state === 'queued' || c.state === 'taken'))
+      .reverse()
+  } catch (failure: unknown) {
+    quiet(failure)
+  }
+}
+
+// The wait for a key of the server's running run (DM-159).
 async function loadKey(): Promise<void> {
   try {
     keyWait.value = await api.get<KeyWait | null>(apiPath`${base()}/key-wait`)
   } catch (failure: unknown) {
-    if (!(failure instanceof ApiError && failure.status === 404)) error.value = failure
+    quiet(failure)
   }
 }
 
@@ -88,68 +131,94 @@ async function loadButtons(): Promise<void> {
   try {
     buttons.value = await api.get<Button[]>(apiPath`${base()}/verbs`)
   } catch (failure: unknown) {
-    if (!(failure instanceof ApiError && failure.status === 404)) error.value = failure
+    quiet(failure)
   }
 }
 
-function choose(button: Button): void {
-  chosen.value = button
-  values.value = emptyForm()
-  asked.value = false
-  queued.value = null
-  error.value = null
-}
-
-async function send(args: Record<string, unknown>, confirmed: boolean): Promise<void> {
-  if (!chosen.value) return
-  busy.value = true
-  pending.value = null
+async function loadKept(): Promise<void> {
   try {
-    await api.post(apiPath`${base()}/commands`, { verb: chosen.value.verb, args, confirmed })
-    queued.value = word(chosen.value)
-    error.value = null
+    const [found, kept] = await Promise.all([
+      api.get<Releases>(apiPath`${base()}/releases`),
+      api.get<Copy[]>(apiPath`${base()}/copies`),
+    ])
+    releases.value = found
+    copies.value = kept
   } catch (failure: unknown) {
-    error.value = failure
-  } finally {
-    busy.value = false
+    quiet(failure)
   }
 }
 
-function submit(): void {
-  if (!chosen.value || !head.value) return
-  let args: Record<string, unknown>
+// The branch of a test server: the passport's `product.ref`. Read once -- the
+// passport is read under the lock of primer-ops; not readable -- the branch
+// the last check named stands in.
+async function loadBranch(): Promise<void> {
   try {
-    args = argsFrom(chosen.value, values.value)
+    const passport = await api.get<Passport>(apiPath`${base()}/passport`)
+    if (!shown(passport)) return
+    const ref = passport.fields.find((f) => f.path.join('.') === 'product.ref')?.value
+    if (typeof ref === 'string') branch.value = ref
   } catch {
-    error.value = new ApiError(0, 'invalid', t('server.bad_json'), null)
-    return
-  }
-  if (missing(chosen.value, args).length > 0) {
-    error.value = new ApiError(0, 'invalid', t('server.required'), null)
-    return
-  }
-  if (needsName(chosen.value, args, asked.value)) {
-    pending.value = { expected: head.value.name, args }
-  } else if (chosen.value.sure || rollsBack(chosen.value, args, head.value.machine_version)) {
-    pending.value = { expected: null, args }
-  } else {
-    void send(args, false)
+    // the card stands without it
   }
 }
 
-function confirm(): void {
-  if (!pending.value || !head.value) return
-  const args = { ...pending.value.args }
-  if (pending.value.expected !== null) {
-    args['confirm'] = pending.value.expected
-  }
-  void send(args, true)
+async function findings(runId: string): Promise<Findings | null> {
+  const page = await api.get<{ findings: Findings | null }>(apiPath`${base()}/runs/${runId}`)
+  return page.findings
 }
 
-onMounted(() => {
-  void load()
+// What the last runs found that the card shows: the ref the last check found
+// new code on, and the profiles of samples the last `seed --list` read.
+async function loadFound(): Promise<void> {
+  try {
+    const doctor = runs.value.find((r) => r.verb === 'doctor' && r.verdict !== null)
+    if (doctor) {
+      const found = await findings(doctor.run_id)
+      const item = found?.doctor_diff?.find((d) => d['code'] === 'fetch_root:fetch')
+      behind.value = typeof item?.['ref'] === 'string' ? item['ref'] : null
+      behindRun.value = behind.value === null ? null : doctor.run_id
+    }
+    const seeds = runs.value
+      .filter((r) => r.verb === 'seed' && r.verdict?.result === 'green')
+      .slice(0, LOOK_BACK)
+    for (const run of seeds) {
+      const found = await findings(run.run_id)
+      const listed = found?.steps.find((s) => s.name === 'seed_list' && s.status === 'ok')
+      if (listed?.verify) {
+        profiles.value = profilesOf(listed.verify, head.value?.role ?? '')
+        break
+      }
+    }
+  } catch (failure: unknown) {
+    quiet(failure)
+  }
+}
+
+// The profiles a command can run: `when: command`, of this role (none named
+// -- every role).
+function profilesOf(fact: Record<string, unknown>, role: string): Profile[] {
+  const entries = fact['entries']
+  if (typeof entries !== 'object' || entries === null) return []
+  const found: Profile[] = []
+  for (const [entry, list] of Object.entries(entries as Record<string, unknown>)) {
+    if (!Array.isArray(list)) continue
+    for (const item of list as Record<string, unknown>[]) {
+      const roles = item['roles']
+      if (item['when'] !== 'command' || typeof item['profile'] !== 'string') continue
+      if (Array.isArray(roles) && !roles.includes(role)) continue
+      found.push({ entry, profile: item['profile'] })
+    }
+  }
+  return found
+}
+
+onMounted(async () => {
   void loadButtons()
   void loadKey()
+  void loadKept()
+  await load()
+  if (head.value && head.value.role !== 'prod') void loadBranch()
+  void loadFound()
   timer = setInterval(() => {
     void load()
     void loadKey()
@@ -157,28 +226,45 @@ onMounted(() => {
 })
 onBeforeUnmount(() => clearInterval(timer))
 
-// The word of a button: the verb's; an unknown verb -- its own label.
-function word(button: Button): string {
-  const key = `w.verb.${button.verb}.do`
-  return te(key) ? t(key) : verbWord(label(button), 'do', t, te)
+// When the last renewal by the timer failed: its end, or null.
+const renewFailed = computed((): string | null => {
+  const last = runs.value.find((r) => r.verb === 'ssl renew' && r.started_by.kind === 'timer')
+  return last?.verdict?.result === 'red' ? (last.ended_at ?? last.started_at) : null
+})
+
+const known = computed((): Known | null => {
+  if (!head.value) return null
+  return {
+    server: head.value,
+    buttons: buttons.value,
+    releases: releases.value,
+    copies: copies.value,
+    branch: branch.value ?? behind.value,
+    behind: behind.value,
+    profiles: profiles.value,
+    renewFailed: renewFailed.value,
+    when: (moment: string) => dayAndTime(moment, t, locale.value, new Date(), true),
+    size: (bytes: number) => sizeOf(bytes, t, locale.value),
+    now: new Date(),
+  }
+})
+
+const board = computed(() => (known.value ? serverBoard(known.value) : { groups: [] }))
+
+function say(text: Text): string {
+  return t(text.key, text.params ?? {})
 }
 
-// The canvas' order of the first-hand buttons of a group.
-const ORDER = Object.keys(PLACE)
-
-// The buttons in the canvas' groups, first-hand and under "More".
-const grouped = computed(() =>
-  GROUPS.map((group: Group) => {
-    const mine = buttons.value.filter((b) => groupOf(b.verb, b.name === 'always').group === group)
-    return {
-      group,
-      first: mine
-        .filter((b) => !groupOf(b.verb, b.name === 'always').more)
-        .sort((a, b) => ORDER.indexOf(a.verb) - ORDER.indexOf(b.verb)),
-      more: mine.filter((b) => groupOf(b.verb, b.name === 'always').more),
-    }
-  }).filter((g) => g.first.length + g.more.length > 0),
-)
+// Queued from a window: the command's screen, at once.
+async function queue(verb: string, args: Record<string, unknown>): Promise<void> {
+  const made = await api.post<CommandRow>(apiPath`${base()}/commands`, {
+    verb,
+    args,
+    confirmed: true,
+  })
+  open.value = null
+  await router.push({ name: 'command', params: { serverId: props.serverId, commandId: made.id } })
+}
 
 type Look = 'ok' | 'warn' | 'err'
 const state = computed((): { look: Look; key: string } => {
@@ -189,6 +275,7 @@ const state = computed((): { look: Look; key: string } => {
   if (found.heartbeat_at === null) return { look: 'warn', key: 'w.state.unknown' }
   return { look: 'ok', key: 'w.state.ok' }
 })
+const offline = computed(() => head.value?.reasons.includes('no-heartbeat') ?? false)
 
 // Who started a run, as the canvas writes it: "вы", a name, "автоматически".
 function who(run: RunRow): string {
@@ -210,7 +297,7 @@ const news = computed(() => {
 const disk = computed(() => head.value?.resources?.disk[0] ?? null)
 const memory = computed(() => head.value?.resources?.memory ?? null)
 
-function stackLine(part: NonNullable<FleetServer['stacks']>[number]): string {
+function stackLine(part: Stack): string {
   if (part.services === null) return t('fleet.no_data')
   const ill = part.services.filter((s) => s.health === 'unhealthy').length
   const count = t('server.containers', { n: part.services.length })
@@ -219,20 +306,34 @@ function stackLine(part: NonNullable<FleetServer['stacks']>[number]): string {
     : `${count} · ${t('server.ill', { n: ill })}`
 }
 
-// A release as the canvas shows it: a commit by its 7 first signs, a tag as
-// it is (DM-221 fix 2).
-function shortRelease(release: string | null): string | null {
-  if (release === null) return null
-  return /^[0-9a-f]{40}$/.test(release) ? release.slice(0, 7) : release
-}
-
-function stackRing(part: NonNullable<FleetServer['stacks']>[number]): string {
+function stackRing(part: Stack): string {
   if (part.services === null) return 'half'
   return part.services.some((s) => s.health === 'unhealthy') ? 'bad' : 'ok'
 }
 
-// A run's line: the verb's word; a machine update -- "до 0.1.13" when the
-// card knows its version.
+function serviceRing(service: Service): string {
+  if (service.health === 'unhealthy' || service.state === 'dead') return 'bad'
+  return service.state === 'running' ? 'ok' : 'half'
+}
+
+function serviceState(service: Service): string {
+  const word = te(`ctr.state.${service.state}`) ? t(`ctr.state.${service.state}`) : service.state
+  if (service.health === 'unhealthy') return `${word} · ${t('ctr.unhealthy')}`
+  if (service.health === 'starting') return `${word} · ${t('ctr.starting')}`
+  return word
+}
+
+// The stack whose containers are open at once: the product's root.
+function isRoot(part: Stack, index: number): boolean {
+  const root = releases.value?.root ?? null
+  return root === null ? index === 0 : part.stack === root
+}
+
+function entriesOf(part: Stack): Entry[] {
+  return part.entries ?? []
+}
+
+// A run's line: the verb's word; a machine update -- "до 0.1.13".
 function runTitle(run: RunRow): string {
   if (!run.verb) return t('fleet.no_data')
   const done = verbWord(run.verb, 'done', t, te)
@@ -245,6 +346,17 @@ function runTitle(run: RunRow): string {
 function runRing(run: RunRow): string {
   if (run.running) return 'run'
   return ringOf(run.verdict?.result ?? null)
+}
+
+function byMe(command: CommandRow): boolean {
+  return command.requested_by === me.value?.user.id
+}
+
+// The certificate's line: "до 17 февраля · продлится сам".
+function sslLine(found: FleetServer): string {
+  if (!found.ssl) return t('fleet.no_data')
+  const until = t('server.until', { date: date(found.ssl.expires, locale.value) })
+  return found.ssl.renews_from === null ? until : `${until} · ${t('server.renews_itself')}`
 }
 </script>
 
@@ -326,11 +438,7 @@ function runRing(run: RunRow): string {
           <div class="fact">
             <dt>{{ t('server.ssl') }}</dt>
             <dd>
-              {{
-                head.ssl
-                  ? t('server.until', { date: date(head.ssl.expires, locale) })
-                  : t('fleet.no_data')
-              }}
+              {{ sslLine(head) }}
             </dd>
           </div>
           <div class="fact" data-test="disk">
@@ -372,89 +480,149 @@ function runRing(run: RunRow): string {
             {{ t('server.nothing_stands') }}
           </p>
           <div v-else data-test="stands">
-            <div v-for="part in head.stacks" :key="part.stack" class="row">
-              <span class="st" :class="stackRing(part)"></span>
-              <span class="n">{{ part.stack }}</span>
-              <span class="mono mu">{{ shortRelease(part.release) ?? t('fleet.no_data') }}</span>
-              <span class="r">{{ stackLine(part) }}</span>
-            </div>
+            <template v-for="(part, index) in head.stacks" :key="part.stack">
+              <div class="row stack-row" :data-test="`stack-${part.stack}`">
+                <span class="st" :class="stackRing(part)"></span>
+                <span class="n">{{ part.stack }}</span>
+                <span class="mono mu">{{ shortRelease(part.release) ?? t('fleet.no_data') }}</span>
+                <span class="m">{{ stackLine(part) }}</span>
+                <span v-if="known && entriesOf(part).length === 1" class="r btns">
+                  <button
+                    v-for="act in entryActs(known, entriesOf(part)[0] as Entry)"
+                    :key="act.id"
+                    type="button"
+                    class="btn"
+                    :data-test="`button-${act.id}`"
+                    @click="open = act"
+                  >
+                    {{ say(act.label) }}
+                  </button>
+                </span>
+              </div>
+              <details v-if="part.entries" class="ctrs" :open="isRoot(part, index)">
+                <summary>{{ t('ctr.show') }}</summary>
+                <template v-for="entry in entriesOf(part)" :key="entry.entry">
+                  <div
+                    v-if="entriesOf(part).length > 1"
+                    class="ctr entry-row"
+                    :data-test="`entry-${entry.entry}`"
+                  >
+                    <span class="n">{{ entry.entry }}</span>
+                    <span v-if="known" class="r btns">
+                      <button
+                        v-for="act in entryActs(known, entry)"
+                        :key="act.id"
+                        type="button"
+                        class="btn"
+                        :data-test="`button-${act.id}`"
+                        @click="open = act"
+                      >
+                        {{ say(act.label) }}
+                      </button>
+                    </span>
+                  </div>
+                  <p v-if="entry.services === null" class="ctr mu">{{ t('ctr.no_data') }}</p>
+                  <div
+                    v-for="service in entry.services ?? []"
+                    :key="[entry.entry, service.service].join(' ')"
+                    class="ctr"
+                    :data-test="`container-${entry.entry}-${service.service}`"
+                  >
+                    <span class="cdot" :class="serviceRing(service)"></span>
+                    <span class="n mono">{{ service.service }}</span>
+                    <span class="m">{{ serviceState(service) }}</span>
+                    <span v-if="known" class="r btns">
+                      <button
+                        v-for="act in containerActs(known, entry, service)"
+                        :key="act.id"
+                        type="button"
+                        class="btn"
+                        :data-test="`button-${act.id}`"
+                        @click="open = act"
+                      >
+                        {{ say(act.label) }}
+                      </button>
+                    </span>
+                  </div>
+                </template>
+              </details>
+            </template>
           </div>
         </section>
 
         <section class="box">
           <h2>{{ t('server.actions') }}</h2>
-          <p v-if="buttons.length === 0" class="empty" data-test="no-buttons">
+          <p v-if="board.groups.length === 0" class="empty" data-test="no-buttons">
             {{ t('server.no_actions') }}
           </p>
           <div data-test="buttons">
-            <div v-for="g in grouped" :key="g.group" class="grp" :data-test="`group-${g.group}`">
+            <div
+              v-for="g in board.groups"
+              :key="g.group"
+              class="grp"
+              :data-test="`group-${g.group}`"
+            >
               <p>{{ t(`w.group.${g.group}`) }}</p>
-              <div class="btns">
-                <button
-                  v-for="button in g.first"
-                  :key="label(button)"
-                  type="button"
-                  class="btn"
-                  :class="{ main: button.verb === 'deploy', danger: g.group === 'danger' }"
-                  :data-test="`button-${label(button)}`"
-                  @click="choose(button)"
-                >
-                  {{ word(button) }}
-                </button>
-                <details v-if="g.more.length" class="more">
-                  <summary>{{ t('w.group.more') }}</summary>
-                  <div class="btns">
-                    <button
-                      v-for="button in g.more"
-                      :key="label(button)"
-                      type="button"
-                      class="btn"
-                      :data-test="`button-${label(button)}`"
-                      @click="choose(button)"
-                    >
-                      {{ word(button) }}
-                    </button>
-                  </div>
-                </details>
+              <div class="acts">
+                <div v-for="act in g.acts" :key="act.id" class="act">
+                  <button
+                    type="button"
+                    class="btn"
+                    :class="{ main: act.main, danger: g.group === 'danger' }"
+                    :disabled="act.off !== null"
+                    :data-test="`button-${act.id}`"
+                    @click="open = act"
+                  >
+                    {{ say(act.label) }}
+                  </button>
+                  <span class="why" :data-test="`why-${act.id}`"
+                    >{{ act.off ? say(act.off) : act.why ? say(act.why) : ''
+                    }}<span v-if="act.tag" class="tag">{{ say(act.tag) }}</span></span
+                  >
+                </div>
+                <p v-for="note in g.notes" :key="note.key" class="why" data-test="note">
+                  {{ say(note) }}
+                </p>
               </div>
             </div>
           </div>
-          <form v-if="chosen" class="grp" data-test="command" @submit.prevent="submit">
-            <p>{{ word(chosen) }}</p>
-            <SchemaForm v-model:values="values" :button="chosen" />
-            <label v-if="chosen.name === 'ask'" data-test="ask">
-              <input v-model="asked" type="checkbox" /> {{ t('server.ask_destructive') }}
-            </label>
-            <div class="btns">
-              <button type="submit" class="btn main" :disabled="busy" data-test="queue">
-                {{ t('server.queue') }}
-              </button>
-              <button type="button" class="btn" @click="chosen = null">
-                {{ t('common.cancel') }}
-              </button>
-            </div>
-          </form>
-          <ConfirmBox
-            v-if="pending"
-            :message="pending.expected !== null ? t('server.type_name') : t('server.sure')"
-            :expected="pending.expected"
-            @confirm="confirm"
-            @cancel="pending = null"
-          />
-          <p v-if="queued" class="grp" data-test="queued">{{ t('server.queued') }} {{ queued }}</p>
         </section>
       </div>
 
       <section v-if="head" class="box">
         <h2>{{ t('server.runs') }}</h2>
-        <p v-if="runs.length === 0" class="empty" data-test="no-runs">{{ t('server.no_runs') }}</p>
+        <p v-if="runs.length + pending.length === 0" class="empty" data-test="no-runs">
+          {{ t('server.no_runs') }}
+        </p>
         <div data-test="runs">
+          <div
+            v-for="command in pending"
+            :key="command.id"
+            class="row"
+            :data-test="`pending-${command.id}`"
+          >
+            <span class="spin" aria-hidden="true"></span>
+            <RouterLink
+              class="n"
+              :to="{ name: 'command', params: { serverId, commandId: command.id } }"
+            >
+              {{ verbWord(command.verb, 'done', t, te) }}
+            </RouterLink>
+            <span class="m">{{ t('cmd.waiting') }}</span>
+            <span class="r"
+              >{{ ago(command.requested_at, t)
+              }}<template v-if="byMe(command)"> · {{ t('w.by.you') }}</template></span
+            >
+          </div>
           <div v-for="run in runs" :key="run.run_id" class="row" :data-test="`run-${run.run_id}`">
             <span class="st" :class="runRing(run)"></span>
             <RouterLink class="n" :to="{ name: 'run', params: { serverId, runId: run.run_id } }">
               {{ runTitle(run) }}
             </RouterLink>
             <span v-if="run.running" class="m" data-test="running">{{ t('server.running') }}</span>
+            <span v-else-if="run.run_id === behindRun" class="m" data-test="behind">{{
+              t('server.behind_branch')
+            }}</span>
             <span v-else-if="run.verdict && run.verdict.result !== 'green'" class="m">{{
               t(`w.result.${run.verdict.result}`)
             }}</span>
@@ -471,22 +639,88 @@ function runRing(run: RunRow): string {
           </div>
         </div>
       </section>
+      <ActionDialog
+        v-if="open"
+        :key="open.id"
+        :act="open"
+        :offline="offline"
+        :queue="queue"
+        @close="open = null"
+      />
     </template>
   </main>
 </template>
 
 <style scoped>
-.more {
+/* the canvas' boards "Сервер — тестовый / боевой": a stack's buttons at its
+   right in a column; its containers compact under it -- a dot, a mono name,
+   the state, the buttons at the right */
+.stack-row {
+  align-items: flex-start;
+}
+.stack-row .m {
+  margin-left: auto;
+}
+.stack-row .r {
+  margin-left: 12px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.ctrs {
   border: none;
-  padding: 0;
+  background: none;
+  margin: 0;
+  padding: 0 16px 12px 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
-.more summary {
-  color: var(--ac);
-  font-weight: 400;
+.ctrs summary {
+  color: var(--mu);
+  font-size: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+.ctrs[open] summary {
+  display: none;
+}
+.ctr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: 13px;
-  padding: 5px 4px;
+  flex-wrap: wrap;
 }
-.more[open] .btns {
-  margin-top: 8px;
+.ctr .n {
+  font-size: 12px;
+  color: var(--hi);
+}
+.ctr .m {
+  color: var(--mu);
+}
+.ctr .r {
+  margin-left: auto;
+}
+.cdot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 8px;
+  background: var(--mu);
+}
+.cdot.ok {
+  background: var(--ok);
+}
+.cdot.bad {
+  background: var(--err);
+}
+.entry-row .n {
+  font-weight: 600;
+}
+.ctr .btn,
+.stack-row .btn {
+  font-size: 12px;
+  padding: 3px 10px;
 }
 </style>

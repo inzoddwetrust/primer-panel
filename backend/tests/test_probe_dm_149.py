@@ -92,6 +92,8 @@ def _no_object_cases(w: World) -> dict[tuple[str, str], tuple[str, str, object, 
     grant = {"user_id": staff_b, "grant": "support"}
     return {
         ("GET", "/me"): ("GET", "/me", None, 200),
+        # Added by DM-229: the person's own language, no object.
+        ("PATCH", "/me"): ("PATCH", "/me", {"language": "en"}, 200),
         # Added by DM-152: the closed list of permissions, no object.
         ("GET", "/permissions"): ("GET", "/permissions", None, 200),
         ("GET", "/projects"): ("GET", "/projects", None, 200),
@@ -221,7 +223,9 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
     of a registration token. Changed by DM-158, by the dispatcher's word on
     its gate: and the four routes of a server's passport. Changed by DM-159,
     by the dispatcher's word on its gate: and the wait for a key of a
-    server's running run (a route of the runs' router)."""
+    server's running run (a route of the runs' router). Changed by DM-229, by
+    the dispatcher's word on its gate: and a command of a server, its copies of
+    a database and its releases (routes of the servers' router)."""
     # The machine's verbs are actions, each with its permission or READ.
     assert {action.value for action in MACHINE_VERBS} == set(VERBS)
     assert set(ACTION_PERMISSION) == set(Action)
@@ -247,7 +251,7 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
         *passport_router.routes,
     ]
     counted = _rules_of(every)
-    assert len(counted) == len(_routes()) + 3 + 6 + 7 + 2 + 3 + 4
+    assert len(counted) == len(_routes()) + 3 + 6 + 10 + 2 + 3 + 4
     assert set(counted.values()) == {1}, counted
     for route in every:
         assert isinstance(route, APIRoute)

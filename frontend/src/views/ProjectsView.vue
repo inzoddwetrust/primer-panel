@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LiveButton from '../components/LiveButton.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
@@ -35,14 +36,16 @@ async function load(): Promise<void> {
   }
 }
 
-async function create(): Promise<void> {
+async function create(): Promise<boolean> {
   error.value = null
   try {
     await api.post('/api/v1/projects', { ...form })
     Object.assign(form, { slug: '', name: '', kind: 'product', repo: '' })
     await load()
+    return true
   } catch (failure: unknown) {
     error.value = failure
+    return false
   }
 }
 
@@ -141,14 +144,14 @@ onMounted(load)
             v-model="form.repo"
             type="text"
             data-test="repo"
-            placeholder="git@github.com:owner/repo.git"
+            :placeholder="t('projects.repo_example')"
           />
           <small>{{ t('projects.repo_hint') }}</small>
         </div>
         <div class="actions grp">
-          <button type="submit" class="btn main" :disabled="!filled" data-test="create">
+          <LiveButton look="main" :act="create" :disabled="!filled" test-id="create">
             {{ t('projects.create') }}
-          </button>
+          </LiveButton>
         </div>
       </form>
     </section>

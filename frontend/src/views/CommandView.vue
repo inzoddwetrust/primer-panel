@@ -1,0 +1,144 @@
+<script setup lang="ts">
+// The screen right after a button (DM-229, board "Прогон говорит правду"):
+// the command waits for the server -- "Ждёт сервер" -- and the page follows
+// it by itself: the server takes it, then makes a run of it, and the page
+// goes to the run's screen, where the steps come. A refusal or a command the
+// server never took is said in words; the code stays in the details.
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
+import { ApiError, useApi } from '../api/client'
+import { apiPath } from '../api/paths'
+import ApiErrorNote from '../components/ApiErrorNote.vue'
+import { verbWord } from '../words'
+
+const props = defineProps<{ serverId: string; commandId: string }>()
+const POLL_MS = 2000
+
+interface CommandOut {
+  id: string
+  verb: string
+  state: string
+  refusal: string | null
+  run_id: string | null
+}
+
+const { t, te } = useI18n()
+const api = useApi()
+const router = useRouter()
+const command = ref<CommandOut | null>(null)
+const name = ref<string | null>(null)
+const missing = ref(false)
+const error = ref<unknown>(null)
+let timer: ReturnType<typeof setTimeout> | undefined
+let stopped = false
+
+const base = () => apiPath`/api/v1/servers/${props.serverId}`
+
+async function poll(): Promise<void> {
+  try {
+    const found = await api.get<CommandOut>(apiPath`${base()}/commands/${props.commandId}`)
+    command.value = found
+    error.value = null
+    if (found.run_id !== null) {
+      await router.replace({
+        name: 'run',
+        params: { serverId: props.serverId, runId: found.run_id },
+      })
+      return
+    }
+    if (found.state !== 'queued' && found.state !== 'taken') return
+  } catch (failure: unknown) {
+    if (failure instanceof ApiError && failure.status === 404) {
+      missing.value = true
+      return
+    }
+    error.value = failure
+  }
+  if (!stopped) timer = setTimeout(() => void poll(), POLL_MS)
+}
+
+async function loadName(): Promise<void> {
+  try {
+    name.value = (await api.get<{ name: string }>(base())).name
+  } catch {
+    // the crumb stands without it
+  }
+}
+
+onMounted(() => {
+  void loadName()
+  void poll()
+})
+onBeforeUnmount(() => {
+  stopped = true
+  clearTimeout(timer)
+})
+
+const look = computed(() => {
+  const state = command.value?.state
+  if (state === 'refused' || state === 'expired') return 'bad'
+  return 'wait'
+})
+
+const refusal = computed(() => {
+  const code = command.value?.refusal
+  if (!code) return null
+  return te(`cmd.refused.${code}`) ? t(`cmd.refused.${code}`) : null
+})
+</script>
+
+<template>
+  <main class="wrap command">
+    <p v-if="missing" class="note" data-test="not-found">{{ t('common.not_found') }}</p>
+    <template v-else>
+      <div class="crumb">
+        <RouterLink :to="{ name: 'fleet' }">{{ t('menu.fleet') }}</RouterLink>
+        /
+        <RouterLink :to="{ name: 'server', params: { serverId } }">{{ name ?? '' }}</RouterLink>
+        / {{ t('cmd.history') }}
+      </div>
+      <ApiErrorNote v-if="error" :error="error" />
+      <template v-if="command">
+        <div class="head">
+          <h1 data-test="command-verb">{{ verbWord(command.verb, 'done', t, te) }}</h1>
+          <span class="pill" :class="look === 'bad' ? 'err' : 'warn'" data-test="command-state"
+            ><i></i
+            >{{ te(`cmd.state.${command.state}`) ? t(`cmd.state.${command.state}`) : '' }}</span
+          >
+        </div>
+        <div class="res" :class="look" data-test="command-says">
+          <span v-if="look === 'wait'" class="spin" aria-hidden="true"></span>
+          <div>
+            <template v-if="command.state === 'queued'">
+              <b>{{ t('cmd.queued.title') }}</b>
+              <span>{{ t('cmd.queued.text') }}</span>
+            </template>
+            <template v-else-if="command.state === 'taken'">
+              <b>{{ t('cmd.taken.title') }}</b>
+              <span>{{ t('cmd.taken.text') }}</span>
+            </template>
+            <template v-else-if="command.state === 'refused'">
+              <b>{{ t('cmd.refused.title') }}</b>
+              <span v-if="refusal">{{ refusal }}</span>
+            </template>
+            <template v-else-if="command.state === 'expired'">
+              <b>{{ t('cmd.expired.title') }}</b>
+              <span>{{ t('cmd.expired.text') }}</span>
+            </template>
+          </div>
+        </div>
+        <details v-if="command.refusal" class="tech">
+          <summary>{{ t('config_details') }}</summary>
+          <pre class="mono" data-test="command-code">{{ command.refusal }}</pre>
+        </details>
+        <RouterLink :to="{ name: 'server', params: { serverId } }" data-test="back">{{
+          t('cmd.back')
+        }}</RouterLink>
+      </template>
+      <div v-else-if="!error" class="res wait" aria-busy="true">
+        <span class="spin" aria-hidden="true"></span>
+      </div>
+    </template>
+  </main>
+</template>

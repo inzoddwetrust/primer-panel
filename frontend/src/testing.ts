@@ -8,6 +8,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
 import type { Component } from 'vue'
 import { API_CLIENT, createApiClient } from './api/client'
+import { RUNTIME_CONFIG } from './config-key'
 import { createPanelI18n } from './i18n'
 import { createPanelRouter } from './router'
 import { useMeStore, type Me } from './stores/me'
@@ -60,7 +61,15 @@ export async function page(
     props,
     global: {
       plugins: [pinia, router, createPanelI18n('en')],
-      provide: { [API_CLIENT as symbol]: api.client },
+      // changed by DM-229: the instance's languages, for "my profile"
+      provide: {
+        [API_CLIENT as symbol]: api.client,
+        [RUNTIME_CONFIG as symbol]: {
+          apiOrigin: 'https://api.example.com',
+          languages: ['en', 'ru'],
+          defaultLanguage: 'en',
+        },
+      },
     },
   })
   await flushPromises()

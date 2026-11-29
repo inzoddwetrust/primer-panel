@@ -7,7 +7,7 @@ import App from './App.vue'
 import { API_CLIENT, createApiClient } from './api/client'
 import { loadConfig } from './config'
 import { RUNTIME_CONFIG } from './config-key'
-import { createPanelI18n } from './i18n'
+import { createPanelI18n, useLanguage } from './i18n'
 import { createPanelRouter, guard } from './router'
 import { STREAM } from './run'
 import { useMeStore } from './stores/me'
@@ -39,12 +39,15 @@ export async function start(): Promise<void> {
         void router.replace({ name: 'login' })
       },
     })
-    router.beforeEach(
-      guard(
-        () => me.load(api),
-        () => me.me?.is_superadmin === true,
-      ),
-    )
+    // The person's own language, once they are known (DM-229): when the
+    // instance turns it on.
+    const load = async () => {
+      const result = await me.load(api)
+      const chosen = me.me?.language ?? null
+      if (chosen !== null && config.languages.includes(chosen)) useLanguage(i18n, chosen)
+      return result
+    }
+    router.beforeEach(guard(load, () => me.me?.is_superadmin === true))
     // A run's stream, with the session's cookie (DM-156)
     const stream = (url: string) => new EventSource(url, { withCredentials: true })
     app.provide(API_CLIENT, api).provide(RUNTIME_CONFIG, config).provide(STREAM, stream).use(router)

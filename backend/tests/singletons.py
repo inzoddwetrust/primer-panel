@@ -4,8 +4,8 @@
     python -m tests.singletons --selftest   every planted form must be found
 
 The owner's decision of 24.11: the Panel is on the blank's form -- an
-application factory, no global singletons. The code it takes from velo and
-aivis keeps its engine, sessions, Redis client and settings at module level;
+application factory, no global singletons. The code it takes from earlier
+products keeps its engine, sessions, Redis client and settings at module level;
 this fence refuses that, in every form of the class, not one spelling:
 
 - ``global`` / ``nonlocal`` -- a function rebinding a name of an outer scope,

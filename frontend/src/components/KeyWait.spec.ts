@@ -11,12 +11,12 @@ import { httpsPage, waitsUntil, type KeyWait as Wait } from '../run'
 // A wait for a key as the API gives it, written out (DM-159).
 const KEY =
   'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl pridem x'
-const PAGE = 'https://github.com/o/velo/settings/keys'
+const PAGE = 'https://github.com/o/alpha/settings/keys'
 
 function wait(extra: Partial<Wait> = {}): Wait {
   return {
     run_id: 'r1',
-    repo: 'git@github.com:o/velo.git',
+    repo: 'git@github.com:o/alpha.git',
     key: KEY,
     page: PAGE,
     write: false,
@@ -102,9 +102,9 @@ describe('a wait for a key', () => {
 describe('the card of a server', () => {
   const head = {
     id: 's1',
-    name: 'velo-test',
+    name: 'alpha-test',
     role: 'test',
-    project: { id: 'pa', slug: 'velo', name: 'Velo', kind: 'product' },
+    project: { id: 'pa', slug: 'alpha', name: 'Alpha', kind: 'product' },
     heartbeat_at: null,
     machine_version: null,
     machine_release: '0.1.10',
@@ -120,7 +120,7 @@ describe('the card of a server', () => {
     is_superadmin: false,
     projects: [
       {
-        project: { id: 'pa', slug: 'velo', name: 'Velo', kind: 'product' },
+        project: { id: 'pa', slug: 'alpha', name: 'Alpha', kind: 'product' },
         is_admin: false,
         permissions: [],
       },
@@ -159,12 +159,12 @@ describe('probe DM-210: the page of a key is a link only when it is https', () =
     ' javascript:alert(1)',
     'data:text/html,<script>alert(1)</script>',
     'vbscript:msgbox(1)',
-    'http://github.com/o/velo/settings/keys',
-    'https://user:secret@github.com/o/velo',
-    'https://user@github.com/o/velo',
-    '//github.com/o/velo',
-    '/o/velo/settings/keys',
-    'github.com/o/velo',
+    'http://github.com/o/alpha/settings/keys',
+    'https://user:secret@github.com/o/alpha',
+    'https://user@github.com/o/alpha',
+    '//github.com/o/alpha',
+    '/o/alpha/settings/keys',
+    'github.com/o/alpha',
     'https://',
     '',
   ]

@@ -173,7 +173,7 @@ def test_reading_names_the_secrets_and_shows_none(
     ]
     assert found["tls"] == []
     assert found["problems"] == []
-    assert {"path": ["domains", "frontend"], "value": "test.velo.example"} in (
+    assert {"path": ["domains", "frontend"], "value": "test.alpha.example"} in (
         found["fields"]  # type: ignore[operator]
     )
     assert found["rules"] == [
@@ -194,7 +194,7 @@ def test_any_member_reads_a_stranger_does_not(
 
 
 def test_a_passport_not_in_ops_is_absent(ops_world: World, ops_side: OpsSide) -> None:
-    sid = server(ops_world, name="velo-test-2")
+    sid = server(ops_world, name="alpha-test-2")
     found = read(ops_world, sid)
     assert found == {"state": "absent", "panel_key": ops_side.panel_public}
     base = ops_side.head()
@@ -287,10 +287,10 @@ def test_an_edit_is_one_commit_the_box_reads(
 ) -> None:
     sid = server(ops_world)
     base = ops_side.head()
-    made = put_field(ops_world, sid, base, ["domains", "frontend"], "new.velo.example")
+    made = put_field(ops_world, sid, base, ["domains", "frontend"], "new.alpha.example")
     assert made == {"commit": ops_side.head(), "version": 8}
     plain = ops_side.as_box(SERVER)
-    assert "frontend: new.velo.example" in plain
+    assert "frontend: new.alpha.example" in plain
     assert "version: 8" in plain
     user = ops_world.people["super"].id
     assert message_of(ops_side) == (
@@ -324,9 +324,9 @@ def test_a_secret_is_replaced_and_given_back_nowhere(
     assert value.encode() not in ops_side.raw(SERVER)  # sops holds it encrypted
     # a key of a stack the passport had none of is added
     put_secret(
-        ops_world, sid, ops_side.head(), "new-key-of-velo-0003", stack="velo", key="K"
+        ops_world, sid, ops_side.head(), "new-key-of-alpha-0003", stack="alpha", key="K"
     )
-    assert "K: new-key-of-velo-0003" in ops_side.as_box(SERVER)
+    assert "K: new-key-of-alpha-0003" in ops_side.as_box(SERVER)
 
 
 def test_a_secret_goes_to_sops_by_stdin(
@@ -412,7 +412,7 @@ def test_an_edit_the_machine_refuses_commits_nothing(
 @pytest.mark.parametrize(
     ("path", "value", "why"),
     [
-        (["server", "name"], "velo-test-9", "server.name is the server's name"),
+        (["server", "name"], "alpha-test-9", "server.name is the server's name"),
         (["server", "role"], "prod", "server.role is the owner's to change"),
         (["server"], {"name": SERVER}, "server.name is the server's name"),
     ],
@@ -458,11 +458,11 @@ def test_a_base_older_by_another_file_only_goes(
 ) -> None:
     sid = server(ops_world)
     old = ops_side.head()
-    other = PASSPORT.format(name="velo-test-2")
-    ops_side.put("velo-test-2", ops_side.encrypt(other))
+    other = PASSPORT.format(name="alpha-test-2")
+    ops_side.put("alpha-test-2", ops_side.encrypt(other))
     made = put_field(ops_world, sid, old, ["domains", "api"], "a.example")
     assert made["commit"] == ops_side.head()
-    assert "version: 7" in ops_side.as_box("velo-test-2")
+    assert "version: 7" in ops_side.as_box("alpha-test-2")
 
 
 def _pushing_first(
@@ -485,12 +485,12 @@ def test_a_push_past_the_panel_is_tried_again(
 ) -> None:
     """Someone pushes another file between the Panel's fetch and its push:
     the push is refused, the Panel commits again on the new head."""
-    monkeypatch.setattr(OpsRepo, "push", _pushing_first(ops_side, "velo-test-2"))
+    monkeypatch.setattr(OpsRepo, "push", _pushing_first(ops_side, "alpha-test-2"))
     sid = server(ops_world)
     made = put_field(ops_world, sid, ops_side.head(), ["domains", "api"], "a.example")
     assert made["commit"] == ops_side.head()
     assert "api: a.example" in ops_side.as_box(SERVER)
-    assert "version: 7" in ops_side.as_box("velo-test-2")
+    assert "version: 7" in ops_side.as_box("alpha-test-2")
 
 
 def test_a_push_past_the_panel_of_the_same_file_is_refused(
@@ -500,7 +500,7 @@ def test_a_push_past_the_panel_of_the_same_file_is_refused(
     sid = server(ops_world)
     before = ops_side.head()
     put_field(ops_world, sid, before, ["domains", "api"], "a.example", expect=409)
-    assert "api: api-test.velo.example" in ops_side.as_box(SERVER)
+    assert "api: api-test.alpha.example" in ops_side.as_box(SERVER)
 
 
 # --- a passport from a file ----------------------------------------------------------
@@ -593,7 +593,7 @@ def test_the_state_of_apply(ops_world: World, ops_side: OpsSide) -> None:
     verdict_row(ops_world, sid, "2026-11-26T12:00:00Z-aa04", fact)
     assert read(ops_world, sid)["apply"] == {"commit": new, "state": "applied"}
     # a later edit of another file keeps it applied: the server's file is the same
-    ops_side.put("velo-test-2", ops_side.encrypt(PASSPORT.format(name="velo-test-2")))
+    ops_side.put("alpha-test-2", ops_side.encrypt(PASSPORT.format(name="alpha-test-2")))
     assert read(ops_world, sid)["apply"] == {"commit": new, "state": "applied"}
 
 
@@ -659,8 +659,8 @@ def test_a_damaged_passport_is_a_state(
     if reason == "sops-damaged":
         base = ops_side.put(SERVER, b"not: a sops file\n")
     else:
-        ops_side.put("velo-test-2", ops_side.encrypt(PASSPORT.format(name=SERVER)))
-        base = ops_side.put_link(SERVER, "velo-test-2.yaml")
+        ops_side.put("alpha-test-2", ops_side.encrypt(PASSPORT.format(name=SERVER)))
+        base = ops_side.put_link(SERVER, "alpha-test-2.yaml")
     sid = server(ops_world)
     found = read(ops_world, sid)
     assert found == {
@@ -686,7 +686,7 @@ def test_apply_refuses_what_the_box_would_fail_on(
     """No passport, or one the machine refuses: "apply" is refused before the
     queue. The pair: a passport the Panel's key does not open is applied --
     the box's key may open it."""
-    absent = server(ops_world, name="velo-test-2")
+    absent = server(ops_world, name="alpha-test-2")
     refused = apply(ops_world, absent, expect=409)
     assert "no passport" in refused["error"]["message"]  # type: ignore[index]
     sid = server(ops_world)

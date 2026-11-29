@@ -223,7 +223,9 @@ def test_probe_DM_212_run_id_of_another_form_is_422(world: World) -> None:
     422 on both routes by the form of the path -- before the lines are kept
     under a key too long for its column (a batch of log lines alone has no
     header to tell the run) -- nothing kept. The pair: the machine's form is
-    accepted."""
+    accepted.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     box: FakeBox = registered(world)
     for run_id in OTHER_RUNS:
         lines = box.send("POST", f"/runs/{run_id}/events", batch([log_line(1)]))

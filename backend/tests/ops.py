@@ -15,7 +15,7 @@ from pathlib import Path
 
 from app.ops.repo import OpsPlaces
 
-SERVER = "velo-test-1"
+SERVER = "alpha-test-1"
 
 # A passport of contract 1, written out; the secrets are stand-ins of the
 # tests, none in the form of a real key.
@@ -29,8 +29,8 @@ product:
   repo: git@github.com:o/a.git
   ref: main
 domains:
-  frontend: test.velo.example
-  api: api-test.velo.example
+  frontend: test.alpha.example
+  api: api-test.alpha.example
 access:
   mode: deploy-keys
 asked:

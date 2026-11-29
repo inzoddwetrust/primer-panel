@@ -20,16 +20,16 @@ from tests.test_runs import heard, line, page, run, server
 RUN = "2026-11-26T12:00:00Z-ab12"
 KEY = (
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9"
-    "GKJl pridem github.com-o-velo"
+    "GKJl pridem github.com-o-alpha"
 )
-PAGE = "https://github.com/o/velo/settings/keys"
+PAGE = "https://github.com/o/alpha/settings/keys"
 
 
 def notice(seq: int, **given: object) -> dict[str, object]:
     """A line ``notice`` ``key_needed`` of contract 2, written out."""
     body: dict[str, object] = {
         "kind": "key_needed",
-        "repo": "git@github.com:o/velo.git",
+        "repo": "git@github.com:o/alpha.git",
         "key": KEY,
         "page": PAGE,
         "write": False,
@@ -56,7 +56,7 @@ def finished_step(seq: int, status: str = "ok") -> dict[str, object]:
         "name": "deploy_key",
         "order": 1,
         "status": status,
-        "verify": {"repo": "git@github.com:o/velo.git"} if status == "ok" else {},
+        "verify": {"repo": "git@github.com:o/alpha.git"} if status == "ok" else {},
     }
     if status != "ok":
         body["reason"] = {"code": "deploy_key:no-access", "repo": "x", "wait_s": 1800}
@@ -74,7 +74,7 @@ def run_finished(seq: int) -> dict[str, object]:
 
 
 def waiting_run(world: World, *lines: dict[str, object]) -> uuid.UUID:
-    target = server(world, "velo-a")
+    target = server(world, "alpha-a")
     heard(world, target)
     run(world, target, RUN)
     line(world, RUN, {**header_line(RUN), "at": "2026-11-26T12:00:01.000Z"})
@@ -97,7 +97,7 @@ def test_a_notice_opens_the_wait(world: World) -> None:
     target = waiting_run(world, log_line(2), notice(3), log_line(4))
     assert wait_of(world, target) == {
         "run_id": RUN,
-        "repo": "git@github.com:o/velo.git",
+        "repo": "git@github.com:o/alpha.git",
         "key": KEY,
         "page": PAGE,
         "write": False,
@@ -170,7 +170,7 @@ def test_the_card_reads_the_running_run(world: World) -> None:
     assert isinstance(found, dict) and found["key"] == KEY
     execute(world.url, f"UPDATE runs SET ended_at = 'x' WHERE run_id = '{RUN}'")
     assert world.call("admin_a", "GET", f"/api/v1/servers/{target}/key-wait") is None
-    other = server(world, "velo-b")
+    other = server(world, "alpha-b")
     assert world.call("admin_a", "GET", f"/api/v1/servers/{other}/key-wait") is None
 
 
@@ -227,7 +227,7 @@ def other_step(seq: int, status: str) -> dict[str, object]:
     """A step after the key's, of another stack and name."""
     body = {
         **finished_step(seq, status),
-        "stack": "velo",
+        "stack": "alpha",
         "name": "build" if status == "ok" else "tests",
         "order": 7,
     }

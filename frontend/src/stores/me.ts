@@ -20,6 +20,8 @@ export interface Me {
   is_superadmin: boolean
   projects: ProjectAccess[]
   panel_grants: string[]
+  // DM-229: the language the person chose; null -- none, the browser's
+  language?: string | null
 }
 
 export type LoadResult = 'signed_in' | 'unauthorized' | 'failed'

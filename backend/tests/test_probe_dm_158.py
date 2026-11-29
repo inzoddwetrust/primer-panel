@@ -34,20 +34,22 @@ def test_probe_DM_158_edit_is_an_ops_commit_the_box_decrypts(
 ) -> None:
     """An edit of a field is one new commit of primer-ops; the box, with its
     own key, reads the new value, the version one up, and the machine's loader
-    passes what it reads. The pair: before the edit the box reads the old."""
+    passes what it reads. The pair: before the edit the box reads the old.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     sid = server(ops_world)
     base = ops_side.head()
-    assert "frontend: test.velo.example" in ops_side.as_box(SERVER)
-    made = put_field(ops_world, sid, base, ["domains", "frontend"], "new.velo.example")
+    assert "frontend: test.alpha.example" in ops_side.as_box(SERVER)
+    made = put_field(ops_world, sid, base, ["domains", "frontend"], "new.alpha.example")
     assert made["commit"] == ops_side.head() != base
     plain = ops_side.as_box(SERVER)
-    assert "frontend: new.velo.example" in plain
+    assert "frontend: new.alpha.example" in plain
     copy = tmp_path / "passport.yaml"
     copy.write_text(plain)
     passport = load_passport(copy)
     assert passport.version == 8
-    assert passport.domains["frontend"] == "new.velo.example"
-    assert "frontend: test.velo.example" in ops_side.as_box(SERVER, base)
+    assert passport.domains["frontend"] == "new.alpha.example"
+    assert "frontend: test.alpha.example" in ops_side.as_box(SERVER, base)
 
 
 def _api_routes(routes: list[BaseRoute]) -> list[APIRoute]:
@@ -81,7 +83,9 @@ def test_probe_DM_158_no_answer_gives_a_secret(
     application, its path filled, as the superadmin and as a member with
     ``passport``, answers without either value -- body and headers -- and
     neither is in the answers of the edits, a log line, the audit or the
-    message of the commit. The pair: the box decrypts both."""
+    message of the commit. The pair: the box decrypts both.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     caplog.set_level(logging.DEBUG)
     provided = PASSPORT.format(name=SERVER).replace(
         "  ssl: letsencrypt\n",
@@ -162,11 +166,13 @@ def test_probe_DM_158_apply_is_an_update_on_the_edit_commit(
     """ "Apply" queues ``update``; the box takes it and its green verdict names
     the command and reads primer-ops at the edit's commit -- the passport is
     applied. The pair: a green ``update`` that read the commit before the edit
-    leaves it pending."""
+    leaves it pending.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     box = registered(ops_world, name=SERVER)
     sid = server_of(ops_world, box)
     before = ops_side.head()
-    put_field(ops_world, sid, before, ["domains", "api"], "new-api.velo.example")
+    put_field(ops_world, sid, before, ["domains", "api"], "new-api.alpha.example")
     edit = ops_side.head()
 
     def send(run_id: str, ops_commit: str, command: str | None) -> None:

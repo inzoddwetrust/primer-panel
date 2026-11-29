@@ -53,11 +53,11 @@ def snapshot(
         "journals_without_verdict": [],
         "stacks": [
             {
-                "stack": "velo",
+                "stack": "alpha",
                 "release": "v1.2.0",
                 "entries": [
                     {
-                        "entry": "velo",
+                        "entry": "alpha",
                         "persistent": False,
                         "services": [
                             {"service": "app", "state": "running", "health": health},
@@ -156,7 +156,9 @@ GREEN = [("2026-11-24T11:00:00Z", "green", True)]
 def test_probe_DM_154_red_first_for_every_kind(world: World) -> None:
     """A server for every kind of red and one green: the order of the fleet --
     more reasons first, then the most senior one, then the name. The names run
-    against the seniority, so the order cannot come from them."""
+    against the seniority, so the order cannot come from them.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
     behind, due = "0.1.9", snapshot(renews_in=timedelta(days=-1))
     server(world, "a-ssl", state=due, verdicts=GREEN)
     server(world, "b-behind", version=behind, state=snapshot(), verdicts=GREEN)
@@ -193,16 +195,18 @@ def test_probe_DM_154_red_first_for_every_kind(world: World) -> None:
 
 def test_probe_DM_154_foreign_server_not_in_fleet(world: World) -> None:
     """A server of a project the person is not a member of is not in their
-    fleet; their own -- product and service alike -- are."""
-    server(world, "velo-a", "a", state=snapshot())
-    server(world, "velo-b", "b", state=snapshot())
-    server(world, "meet-s", "s", state=snapshot())
+    fleet; their own -- product and service alike -- are.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    server(world, "alpha-a", "a", state=snapshot())
+    server(world, "alpha-b", "b", state=snapshot())
+    server(world, "gamma-s", "s", state=snapshot())
     server(world, "gone", "a", detached=True)
-    assert {row["name"] for row in fleet(world, "admin_a")} == {"velo-a"}
-    assert {row["name"] for row in fleet(world, "admin_s")} == {"meet-s"}
-    assert {row["name"] for row in fleet(world, "admin_b")} == {"velo-b"}
+    assert {row["name"] for row in fleet(world, "admin_a")} == {"alpha-a"}
+    assert {row["name"] for row in fleet(world, "admin_s")} == {"gamma-s"}
+    assert {row["name"] for row in fleet(world, "admin_b")} == {"alpha-b"}
     assert fleet(world, "outsider") == []
-    assert {row["name"] for row in fleet(world)} == {"velo-a", "velo-b", "meet-s"}
+    assert {row["name"] for row in fleet(world)} == {"alpha-a", "alpha-b", "gamma-s"}
 
 
 def test_no_data_is_null_never_zero(world: World) -> None:
@@ -228,14 +232,17 @@ def test_the_facts_of_a_full_form(world: World) -> None:
     server(world, "full", state=snapshot(health="starting"), verdicts=GREEN)
     [row] = fleet(world)
     # changed by DM-221: a stack carries its containers (the card's "5 containers")
+    # changed by DM-229: and its entries, each with its own containers
+    services = [
+        {"service": "app", "state": "running", "health": "starting"},
+        {"service": "frontend", "state": "running", "health": "healthy"},
+    ]
     assert row["stacks"] == [
         {
-            "stack": "velo",
+            "stack": "alpha",
             "release": "v1.2.0",
-            "services": [
-                {"service": "app", "state": "running", "health": "starting"},
-                {"service": "frontend", "state": "running", "health": "healthy"},
-            ],
+            "services": services,
+            "entries": [{"entry": "alpha", "persistent": False, "services": services}],
         }
     ]
     assert row["health"] == {"healthy": 1, "unhealthy": 0, "starting": 1, "none": 0}
@@ -309,7 +316,7 @@ def test_a_full_heartbeat_reaches_the_fleet(world: World) -> None:
     the fleet shows it -- the form the Panel keeps is the form it reads."""
     from tests.test_agent import registered
 
-    box = registered(world, "velo-e2e")
+    box = registered(world, "alpha-e2e")
     beat = {
         "measured_at": "2026-11-24T12:00:00Z",
         "machine_version": "0.1.13",

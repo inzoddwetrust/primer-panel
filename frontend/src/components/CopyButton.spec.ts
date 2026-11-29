@@ -37,6 +37,9 @@ describe('copy', () => {
     await flushPromises()
     expect(write).toHaveBeenCalledWith('ssh-ed25519 AAAA key')
     expect(wrapper.get('[data-test="c"]').text()).toBe(en.copy.done)
+    // changed by DM-229: a tick and a green flash, not the words alone
+    expect(wrapper.get('[data-test="c"]').classes()).toContain('flash-ok')
+    expect(wrapper.find('[data-test="c"] .tick').exists()).toBe(true)
     expect(wrapper.find('[data-test="copy-failed"]').exists()).toBe(false)
     await vi.advanceTimersByTimeAsync(2_000)
     expect(wrapper.get('[data-test="c"]').text()).toBe(en.copy.copy)
@@ -51,6 +54,7 @@ describe('copy', () => {
     await flushPromises()
     expect(wrapper.get('[data-test="copy-failed"]').text()).toBe(en.copy.failed)
     expect(wrapper.get('[data-test="c"]').text()).not.toBe(en.copy.done)
+    expect(wrapper.get('[data-test="c"]').classes()).toContain('flash-err') // DM-229
     expect(window.getSelection()?.toString()).toBe('ssh-ed25519 AAAA key')
   })
 

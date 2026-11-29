@@ -52,6 +52,7 @@ afterEach(() => {
 
 describe('a new server', () => {
   it('test_probe_DM_157_command_has_release_and_token', async () => {
+    // Changed by DM-229, by the dispatcher's word: names of the data are neutral.
     // The command carries the token in the environment, never as an argument;
     // the screen carries the machine's release and its install.sh.
     const { wrapper } = await view({
@@ -80,13 +81,13 @@ describe('a new server', () => {
     state = {
       used_at: '2026-11-24T12:00:00Z',
       expires_at: ISSUED.expires_at,
-      server: { id: 's9', name: 'velo-dev' },
+      server: { id: 's9', name: 'alpha-dev' },
     }
     await vi.advanceTimersByTimeAsync(5_000)
-    expect(wrapper.get('[data-test="registered"]').text()).toContain('velo-dev')
+    expect(wrapper.get('[data-test="registered"]').text()).toContain('alpha-dev')
     // DM-221 fix 2: a space after the colon, a check -- not an empty ring
     expect(wrapper.get('[data-test="registered"]').text()).toContain(
-      `${BUILT_IN.en?.add_server.used} velo-dev`,
+      `${BUILT_IN.en?.add_server.used} alpha-dev`,
     )
     expect(wrapper.find('[data-test="registered"] .ic').exists()).toBe(true)
     await vi.advanceTimersByTimeAsync(30_000)

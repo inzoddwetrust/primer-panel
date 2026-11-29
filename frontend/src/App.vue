@@ -24,7 +24,12 @@ const bare = computed(() => route?.name === 'login')
       <MainMenu v-if="!error && !bare" />
     </header>
     <div v-if="error" class="wrap">
-      <p role="alert" class="note" data-test="config-error">{{ t('config_error') }} {{ error }}</p>
+      <p role="alert" class="note" data-test="config-error">{{ t('config_error') }}</p>
+      <!-- changed by DM-229: the reason is the code's words -- in the details -->
+      <details>
+        <summary>{{ t('config_details') }}</summary>
+        <pre data-test="config-reason">{{ error }}</pre>
+      </details>
     </div>
     <RouterView v-else />
   </div>

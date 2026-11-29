@@ -19,9 +19,9 @@ describe('App', () => {
       props: { error: '/config.json answered 404' },
       global: { plugins: [createPanelI18n('ru')] },
     })
-    expect(wrapper.get('[data-test="config-error"]').text()).toBe(
-      `${BUILT_IN.ru?.config_error} /config.json answered 404`,
-    )
+    // changed by DM-229: the phrase is the texts', the reason in the details
+    expect(wrapper.get('[data-test="config-error"]').text()).toBe(`${BUILT_IN.ru?.config_error}`)
+    expect(wrapper.get('[data-test="config-reason"]').text()).toBe('/config.json answered 404')
     expect(wrapper.get('[data-test="title"]').text()).toBe(BUILT_IN.ru?.title)
   })
 

@@ -19,7 +19,7 @@ function ready(state: 'ready' | 'invalid' = 'ready') {
     base: BASE,
     version: 7,
     fields: [
-      { path: ['domains', 'frontend'], value: 'test.velo.example' },
+      { path: ['domains', 'frontend'], value: 'test.alpha.example' },
       { path: ['policies', 'gc', 'keep_releases'], value: 2 },
       { path: ['policies', 'backup', 'enabled'], value: false },
       { path: ['languages'], value: ['ru', 'en'] },
@@ -39,9 +39,9 @@ function ready(state: 'ready' | 'invalid' = 'ready') {
 function head(role: string) {
   return {
     id: 's1',
-    name: 'velo-test',
+    name: 'alpha-test',
     role,
-    project: { id: 'pa', slug: 'velo', name: 'Velo', kind: 'product' },
+    project: { id: 'pa', slug: 'alpha', name: 'Alpha', kind: 'product' },
     heartbeat_at: null,
     machine_version: null,
     machine_release: '0.1.10',
@@ -60,7 +60,7 @@ function me(permissions: string[], superadmin = false): Me {
     is_superadmin: superadmin,
     projects: [
       {
-        project: { id: 'pa', slug: 'velo', name: 'Velo', kind: 'product' },
+        project: { id: 'pa', slug: 'alpha', name: 'Alpha', kind: 'product' },
         is_admin: false,
         permissions,
       },
@@ -88,7 +88,7 @@ describe('the page of a passport', () => {
     const { wrapper } = await open({ [PASSPORT]: ready() })
     expect(wrapper.get('[data-test="version"]').text()).toContain('7')
     expect(wrapper.get('[data-test="field-domains.frontend"]').text()).toContain(
-      'test.velo.example',
+      'test.alpha.example',
     )
     expect(
       wrapper.get('[data-test="field-policies.gc.keep_releases"] [data-test="rule"]').text(),
@@ -184,7 +184,7 @@ describe('the page of a passport', () => {
       [FIELD]: refusal(409, 'conflict', 'the passport has changed since 1111: read it again'),
     })
     await wrapper.findAll('[data-test="edit"]')[0]!.trigger('click')
-    await wrapper.get('[data-test="field-text"]').setValue('new.velo.example')
+    await wrapper.get('[data-test="field-text"]').setValue('new.alpha.example')
     await wrapper.get('[data-test="field-form"]').trigger('submit')
     await flushPromises()
     expect(wrapper.get('[data-test="api-error"]').text()).toContain('has changed')
@@ -242,15 +242,15 @@ describe('a secret on the page', () => {
     await wrapper.get('[data-test="secret-form"]').trigger('submit')
     await flushPromises()
     await wrapper.get('[data-test="new-secret"]').trigger('click')
-    await wrapper.get('[data-test="stack"]').setValue('velo')
-    await wrapper.get('[data-test="key"]').setValue('MEET_JWT_SECRET')
+    await wrapper.get('[data-test="stack"]').setValue('alpha')
+    await wrapper.get('[data-test="key"]').setValue('GAMMA_JWT_SECRET')
     await wrapper.get('[data-test="secret-value"]').setValue('another-secret-of-the-spec')
     await wrapper.get('[data-test="secret-form"]').trigger('submit')
     await flushPromises()
     const puts = asked.filter((call) => call.method === 'PUT').map((call) => call.body)
     expect(puts).toEqual([
       { base: BASE, tls: 'cert', value: '-----BEGIN CERTIFICATE-----' },
-      { base: BASE, stack: 'velo', key: 'MEET_JWT_SECRET', value: 'another-secret-of-the-spec' },
+      { base: BASE, stack: 'alpha', key: 'GAMMA_JWT_SECRET', value: 'another-secret-of-the-spec' },
     ])
   })
 })
@@ -311,7 +311,7 @@ describe('the card of a server and the passport', () => {
     const withRole = {
       ...ready(),
       fields: [
-        { path: ['server', 'name'], value: 'velo-test' },
+        { path: ['server', 'name'], value: 'alpha-test' },
         { path: ['server', 'role'], value: 'test' },
         { path: ['product', 'ref'], value: 'main' },
         ...ready().fields,

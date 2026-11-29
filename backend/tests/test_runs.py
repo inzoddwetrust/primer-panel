@@ -164,7 +164,7 @@ def test_probe_DM_156_abandoned_unlike_finished(world: World) -> None:
 
 
 def test_the_report_is_the_box_s_byte_for_byte(world: World) -> None:
-    target = server(world, "velo-a")
+    target = server(world, "alpha-a")
     heard(world, target)
     run(world, target, RUN, ended=True)
     report = "  # Report\\n\\nsecret-looking: s3cr3t-marker  \\n"
@@ -181,24 +181,24 @@ def test_the_report_is_the_box_s_byte_for_byte(world: World) -> None:
 
 
 def test_repeat_where_the_header_is_the_verb_s(world: World) -> None:
-    target = server(world, "velo-a")
+    target = server(world, "alpha-a")
     heard(world, target)
     cases: list[tuple[str, dict[str, object], object]] = [
         (
             "update",
-            {"tries": ["velo=1.2.3"]},
+            {"tries": ["alpha=1.2.3"]},
             {
                 "verb": "update",
-                "args": {"tries": ["velo=1.2.3"]},
+                "args": {"tries": ["alpha=1.2.3"]},
                 "sure": False,
                 "name": False,
             },
         ),
-        ("db reset", {"stack": "velo", "confirm": "velo-a"}, None),
+        ("db reset", {"stack": "alpha", "confirm": "alpha-a"}, None),
         ("seed", {"list": True}, None),
         (
             "destroy",
-            {"confirm": "velo-a"},
+            {"confirm": "alpha-a"},
             {"verb": "destroy", "args": {}, "sure": False, "name": True},
         ),
     ]
@@ -211,7 +211,7 @@ def test_repeat_where_the_header_is_the_verb_s(world: World) -> None:
     # no permission for the verb -- no repeat
     assert page(world, "staff_a", target, "2026-11-24T12:00:03Z-ab13")["repeat"] is None
     # prod asks "are you sure?"
-    prod = server(world, "velo-prod", "prod")
+    prod = server(world, "alpha-prod", "prod")
     heard(world, prod)
     run(world, prod, "2026-11-24T13:00:00Z-cd01")
     line(
@@ -227,12 +227,12 @@ def test_no_repeat_of_what_is_not_a_button(world: World) -> None:
     """A header of a verb that is no button, or given a file of the box,
     offers no repeat the queue would refuse (DM-202). The pair: the same verb
     with a field of its form offers it."""
-    target = server(world, "velo-a")
+    target = server(world, "alpha-a")
     heard(world, target)
     cases: list[tuple[str, dict[str, object], bool]] = [
         ("register", {}, False),
         ("update", {"passport": "/opt/pridem/passport.yaml"}, False),
-        ("update", {"tries": ["velo=1.2.3"]}, True),
+        ("update", {"tries": ["alpha=1.2.3"]}, True),
     ]
     for number, (verb, args, offered) in enumerate(cases):
         run_id = f"2026-11-24T14:00:0{number}Z-ef1{number}"
@@ -243,7 +243,7 @@ def test_no_repeat_of_what_is_not_a_button(world: World) -> None:
 
 
 def test_a_foreign_run_is_not_found(world: World) -> None:
-    mine, other = server(world, "velo-a"), server(world, "velo-a2")
+    mine, other = server(world, "alpha-a"), server(world, "alpha-a2")
     run(world, other, RUN)
     world.call("admin_b", "GET", f"{API}/{other}/runs/{RUN}", expect=404)
     world.call(
@@ -258,7 +258,7 @@ def test_a_foreign_run_is_not_found(world: World) -> None:
 
 
 def test_a_finished_run_s_stream_is_whole_and_closes(world: World) -> None:
-    target = server(world, "velo-a")
+    target = server(world, "alpha-a")
     heard(world, target)
     run(world, target, RUN, ended=True)
     for body in (header_line(), log_line(2), finished_line(3)):
@@ -305,8 +305,10 @@ async def _rest(stream: AsyncIterator[str]) -> list[str]:
 def test_probe_DM_156_sse_by_parts(world: World, migrated_db: str) -> None:
     """The stream gives each line as it comes, not at the end: a line written
     is a part; the next line, the next part; a gap waits for its line; the
-    line run_finished ends it."""
-    target = server(world, "velo-a")
+    line run_finished ends it.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    target = server(world, "alpha-a")
     heard(world, target)
     run(world, target, RUN)
     line(world, RUN, header_line())
@@ -369,8 +371,10 @@ def test_probe_DM_156_sse_by_parts_over_tcp(
 ) -> None:
     """End to end: the image's server, a real session, the stream read over
     TCP -- a line written while the run goes on arrives before the run ends;
-    no transaction stays open while the stream does."""
-    target = server(world, "velo-a")
+    no transaction stays open while the stream does.
+
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    target = server(world, "alpha-a")
     heard(world, target)
     run(world, target, RUN)
     line(world, RUN, header_line())
