@@ -233,4 +233,34 @@ describe('a project’s people and invites', () => {
     expect(box).toContain(BUILT_IN.en?.w.perm.deploy_prod.title)
     expect(box).not.toContain('deploy_prod')
   })
+
+  it("sends the link's time in hours: 1, 7, 30 days -- 24, 168, 720 (DM-221 B fix)", async () => {
+    // The choice is in days, the API takes hours (ttl_hours); a choice sent as
+    // days would make "7 days" a link of 7 hours. Written out, each choice.
+    for (const [days, hours] of [
+      [1, 24],
+      [7, 168],
+      [30, 720],
+    ] as const) {
+      const { wrapper, asked } = await page(
+        ProjectView,
+        { projectId: 'pa' },
+        me(true, []),
+        answers({ 'POST /api/v1/projects/pa/invites': { token: 'tok-1', invite: {} } }),
+      )
+      const options = wrapper.findAll('[data-test="invite-ttl"] option')
+      expect(options.map((o) => o.text())).toEqual([
+        BUILT_IN.en?.invites.days_1,
+        BUILT_IN.en?.invites.days_7,
+        BUILT_IN.en?.invites.days_30,
+      ])
+      // the person picks the words "N days" -- not a value
+      const choice = options.find((o) => o.text() === BUILT_IN.en?.invites[`days_${days}`])
+      await choice!.setValue()
+      await wrapper.get('[data-test="invite-form"]').trigger('submit')
+      await flushPromises()
+      const post = asked.find((a) => a.method === 'POST' && a.path.endsWith('/invites'))
+      expect((post?.body as { ttl_hours: number }).ttl_hours).toBe(hours)
+    }
+  })
 })
