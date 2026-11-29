@@ -387,4 +387,46 @@ describe('a server’s card', () => {
     expect(queued).toContain(BUILT_IN.en?.w.verb.status.do)
     expect(queued).not.toMatch(/ status$/)
   })
+
+  it('says on the card that the machine was already on its version (DM-221 B fix 3)', async () => {
+    // A self-update to the version the box had: the card's news says so --
+    // never "updated: 0.1.13 → 0.1.13". The pair: a real update keeps its arrow.
+    const id = '2026-11-28T23:18:57Z-a1b2'
+    const run = {
+      run_id: id,
+      verb: 'self-update',
+      started_at: '2026-11-28T23:18:57Z',
+      ended_at: '2026-11-28T23:19:55Z',
+      outcome: null,
+      verdict: { result: 'green', verified: true },
+      running: false,
+      started_by: { kind: 'person', user_id: 'me', name: 'Me' },
+    }
+    const card = (from: string) => ({
+      ...head('test'),
+      machine_version: '0.1.13',
+      verdict: {
+        run_id: id,
+        verb: 'self-update',
+        result: 'green',
+        finished: '2026-11-28T23:19:55Z',
+        verified: true,
+      },
+      machine_update: { from, to: '0.1.13', run_id: id },
+    })
+    const answered = (from: string) => ({
+      'GET /api/v1/servers/s1': card(from),
+      'GET /api/v1/servers/s1/runs': [run],
+      'GET /api/v1/servers/s1/verbs': [],
+      'GET /api/v1/servers/s1/key-wait': null,
+    })
+    const same = await page(ServerView, { serverId: 's1' }, ME, answered('0.1.13'))
+    const news = same.wrapper.get('[data-test="machine-news"] b').text()
+    expect(news).toBe('The machine was already on 0.1.13')
+    expect(news).not.toContain('→')
+    const real = await page(ServerView, { serverId: 's1' }, ME, answered('0.1.12'))
+    expect(real.wrapper.get('[data-test="machine-news"] b').text()).toBe(
+      'The machine is updated: 0.1.12 → 0.1.13',
+    )
+  })
 })
