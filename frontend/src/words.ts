@@ -32,6 +32,35 @@ export const VERBS = [
   'logs',
 ] as const
 
+// The verbs a run is named by besides VERBS (contract 2 header and verdict
+// `verb`): an action of a verb -- "ssl renew", "db reset" -- and the agent's
+// installation (DM-221 fix 2). Their key has an underscore for the space.
+export const RUN_VERBS = [
+  'ssl renew',
+  'ssl status',
+  'db dump',
+  'db restore',
+  'db reset',
+  'db migrate',
+  'db connect',
+  'agent install',
+] as const
+
+type T = (key: string, values?: Record<string, unknown>) => string
+type Te = (key: string) => boolean
+
+// A verb as a word (`do` -- a button, `done` -- a line of the history):
+// a verb of the dictionary, "ssl renew" by its own key, another word of a
+// known verb by that verb, anything else -- a project's command by its name.
+// Never the key itself on the screen.
+export function verbWord(verb: string, part: 'do' | 'done', t: T, te: Te): string {
+  const own = `w.verb.${verb.split(' ').join('_')}.${part}`
+  if (te(own)) return t(own)
+  const first = `w.verb.${verb.split(' ')[0]}.${part}`
+  if (verb.includes(' ') && te(first)) return t(first)
+  return t('w.verb_other', { name: verb })
+}
+
 // The four groups of the canvas. The machine's groups (server, deploy, data,
 // host, logs, project) are told into them by verb; "danger" is the buttons a
 // box always confirms by name (`name: 'always'`) -- reinstall, destroy.
@@ -143,6 +172,10 @@ export const STEPS = [
   'up',
   'wait_host_quiet',
   'write_key',
+  // DM-221 fix 2: named by a plan, not by a class of step
+  'seed_list',
+  'seed_dry_run',
+  'ladder',
 ] as const
 
 export function stepKey(name: string): string {

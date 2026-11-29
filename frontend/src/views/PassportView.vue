@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CopyButton from '../components/CopyButton.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, useApi } from '../api/client'
@@ -163,10 +164,6 @@ async function send(confirmed: boolean): Promise<void> {
   })
 }
 
-async function copyKey(key: string): Promise<void> {
-  await navigator.clipboard.writeText(key)
-}
-
 onMounted(() => void load())
 
 // The canvas' board "Паспорт" (DM-221 B, the gate's В7): the fields in its
@@ -283,15 +280,13 @@ function changeable(field: Field): boolean {
           <div>
             <b>{{ t('passport.not_recipient') }}</b>
             <div class="link">
-              <code data-test="panel-key">{{ passport.panel_key }}</code>
-              <button
-                type="button"
-                class="btn"
-                data-test="copy-key"
-                @click="copyKey(passport.panel_key)"
-              >
-                {{ t('passport.copy_key') }}
-              </button>
+              <code id="panel-key" data-test="panel-key">{{ passport.panel_key }}</code>
+              <CopyButton
+                :text="passport.panel_key"
+                target="panel-key"
+                :label="t('passport.copy_key')"
+                test-id="copy-key"
+              />
             </div>
           </div>
         </div>

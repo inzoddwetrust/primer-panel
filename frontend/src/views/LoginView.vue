@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CopyButton from '../components/CopyButton.vue'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -19,10 +20,6 @@ const invite = computed(() => {
 })
 const href = computed(() => startUrl(config.apiOrigin, invite.value))
 const refusal = computed(() => parseRefusal(route.hash))
-
-async function copyId(): Promise<void> {
-  if (refusal.value?.telegramId) await navigator.clipboard.writeText(refusal.value.telegramId)
-}
 </script>
 
 <template>
@@ -46,9 +43,15 @@ async function copyId(): Promise<void> {
         <p v-else data-test="refusal-text">{{ t('refusal.unknown') }} {{ refusal.given }}</p>
         <div v-if="refusal.telegramId" class="id">
           <span data-test="telegram-id"
-            >{{ t('refusal.your_id') }} <code>{{ refusal.telegramId }}</code></span
+            >{{ t('refusal.your_id') }} <code id="telegram-id">{{ refusal.telegramId }}</code></span
           >
-          <button type="button" @click="copyId">{{ t('login.copy') }}</button>
+          <CopyButton
+            class="push"
+            :text="refusal.telegramId"
+            target="telegram-id"
+            :label="t('login.copy')"
+            test-id="copy-id"
+          />
         </div>
         <p class="hint">{{ t('login.in_telegram') }}</p>
         <a class="other" :href="href">{{ t('login.other') }}</a>
@@ -146,8 +149,10 @@ async function copyId(): Promise<void> {
   font: 14px var(--mono);
   color: var(--hi);
 }
-.id button {
+.push {
   margin-left: auto;
+}
+.id :deep(button) {
   font: inherit;
   font-size: 12px;
   padding: 4px 10px;

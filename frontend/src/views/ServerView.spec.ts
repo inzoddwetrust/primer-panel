@@ -343,4 +343,48 @@ describe('a server’s card', () => {
     })
     expect(later.wrapper.find('[data-test="machine-news"]').exists()).toBe(false)
   })
+
+  it('says a run of two words and a queued one by words, a commit by 7 signs (DM-221 fix 2)', async () => {
+    const run = (id: string, verb: string) => ({
+      run_id: id,
+      verb,
+      started_at: '2026-11-28T10:00:00Z',
+      ended_at: '2026-11-28T10:00:05Z',
+      outcome: null,
+      verdict: { result: 'green', verified: true },
+      running: false,
+      started_by: { kind: 'timer' },
+    })
+    const hash = '97634c4e1f2a3b4c5d6e7f8091a2b3c4d5e6f708'
+    const { wrapper } = await page(ServerView, { serverId: 's1' }, ME, {
+      ...answers('test', false),
+      'GET /api/v1/servers/s1': {
+        ...head('test'),
+        stacks: [{ stack: 'velo', release: hash, services: [] }],
+      },
+      'GET /api/v1/servers/s1/runs': [
+        run('2026-11-28T10:00:00Z-aa01', 'ssl renew'),
+        run('2026-11-28T10:00:00Z-aa02', 'agent install'),
+        run('2026-11-28T10:00:00Z-aa03', 'migrate-legacy'),
+      ],
+    })
+    const runs = wrapper.get('[data-test="runs"]').text()
+    expect(runs).not.toContain('w.verb')
+    expect(runs).toContain(BUILT_IN.en?.w.verb.ssl_renew.done)
+    expect(runs).toContain(BUILT_IN.en?.w.verb.agent_install.done)
+    expect(runs).toContain('«migrate-legacy»')
+    const stands = wrapper.get('[data-test="stands"]').text()
+    expect(stands).toContain('97634c4')
+    expect(stands).not.toContain(hash)
+  })
+
+  it("says what it queued in words, not by the machine's name (DM-221 fix 2)", async () => {
+    const { wrapper } = await page(ServerView, { serverId: 's1' }, ME, answers('test', false))
+    await wrapper.get('[data-test="button-status"]').trigger('click')
+    await wrapper.get('[data-test="command"]').trigger('submit')
+    await flushPromises()
+    const queued = wrapper.get('[data-test="queued"]').text()
+    expect(queued).toContain(BUILT_IN.en?.w.verb.status.do)
+    expect(queued).not.toMatch(/ status$/)
+  })
 })

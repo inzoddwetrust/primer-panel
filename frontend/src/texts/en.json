@@ -163,7 +163,8 @@
       "behind_on": "on {n} — below {release}",
       "ssl": "Nearest certificate",
       "renews_itself": "renews itself",
-      "renew_by_hand": "renewed by hand"
+      "renew_by_hand": "renewed by hand",
+      "known_of": "known on {known} of {total} · {release}"
     }
   },
   "server": {
@@ -196,7 +197,8 @@
       "updated_from": "The machine is updated: {from} → {to}",
       "updated_to": "The machine is updated to {to}",
       "by": "updated by {who}",
-      "details": "details"
+      "details": "details",
+      "stood": "The machine was already on {to}"
     }
   },
   "run": {
@@ -464,6 +466,38 @@
       "logs": {
         "do": "Logs",
         "done": "Logs"
+      },
+      "ssl_renew": {
+        "do": "Renew the certificate",
+        "done": "Certificate renewal"
+      },
+      "ssl_status": {
+        "do": "Check the certificate",
+        "done": "Certificate check"
+      },
+      "db_dump": {
+        "do": "Database snapshot",
+        "done": "Database snapshot"
+      },
+      "db_restore": {
+        "do": "Restore the database",
+        "done": "Database restore"
+      },
+      "db_reset": {
+        "do": "Erase the database",
+        "done": "Database erase"
+      },
+      "db_migrate": {
+        "do": "Update the database's structure",
+        "done": "Database structure update"
+      },
+      "db_connect": {
+        "do": "Connect to the database",
+        "done": "Database connection"
+      },
+      "agent_install": {
+        "do": "Install the link to the Panel",
+        "done": "Link to the Panel installed"
       }
     },
     "group": {
@@ -543,7 +577,10 @@
       "types": "Built the API's description",
       "up": "Started the new version",
       "wait_host_quiet": "Waited for the server to be free",
-      "write_key": "Checked the write key"
+      "write_key": "Checked the write key",
+      "seed_list": "Listed the test data",
+      "seed_dry_run": "Checked the test data without writing",
+      "ladder": "Prepared the steps"
     },
     "step_unknown": "A step of the machine",
     "role": {
@@ -702,7 +739,8 @@
         "hint": "delete, reinstall, erase the database",
         "short": "Dangerous"
       }
-    }
+    },
+    "verb_other": "Project command «{name}»"
   },
   "people": {
     "heading": "People and rights",
@@ -718,5 +756,10 @@
     "no": "no",
     "invited": "An invitation by link",
     "until": "the link works until {date}"
+  },
+  "copy": {
+    "copy": "Copy",
+    "done": "Copied",
+    "failed": "Did not copy — select it and copy by hand"
   }
 }

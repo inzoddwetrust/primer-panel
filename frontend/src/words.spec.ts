@@ -14,10 +14,12 @@ import {
   REASONS,
   RESULTS,
   ROLES,
+  RUN_VERBS,
   STEPS,
   VERBS,
   groupOf,
   stepKey,
+  verbWord,
 } from './words'
 
 // The verbs of the machine v0.1.13 (pridem.verbs.VERBS), written out.
@@ -76,6 +78,33 @@ describe('the dictionary (DM-221)', () => {
     }
   })
 
+  it('says every verb a run is named by in words, never a key (DM-221 fix 2)', () => {
+    const t = (key: string, values?: Record<string, unknown>) =>
+      createPanelI18n('ru').global.t(key, values ?? {})
+    const te = (key: string) => createPanelI18n('ru').global.te(key)
+    expect(RUN_VERBS).toEqual([
+      'ssl renew',
+      'ssl status',
+      'db dump',
+      'db restore',
+      'db reset',
+      'db migrate',
+      'db connect',
+      'agent install',
+    ])
+    for (const verb of [...VERBS, ...RUN_VERBS]) {
+      for (const part of ['do', 'done'] as const) {
+        const word = verbWord(verb, part, t, te)
+        expect(word, verb).not.toContain('w.verb')
+        expect(word, verb).not.toContain('«')
+      }
+    }
+    expect(verbWord('ssl renew', 'done', t, te)).toBe('Обновление сертификата')
+    expect(verbWord('agent install', 'done', t, te)).toBe('Установка связи с Панелью')
+    expect(verbWord('migrate-legacy', 'done', t, te)).toBe('Команда проекта «migrate-legacy»')
+    expect(t(stepKey('seed_list'))).toBe('Составили список тестовых данных')
+  })
+
   it('puts the canvas buttons in the canvas groups; danger by the confirm by name', () => {
     expect(GROUPS).toEqual(['product', 'server', 'data', 'danger'])
     for (const [group, verbs] of Object.entries(CANVAS)) {
@@ -90,8 +119,10 @@ describe('the dictionary (DM-221)', () => {
     for (const verb of Object.keys(PLACE)) expect(VERBS).toContain(verb)
   })
 
-  it('has a phrase for each of the 70 steps of the machine, and one for another', () => {
-    expect(STEPS).toHaveLength(70)
+  it('has a phrase for each of the 73 steps of the machine, and one for another', () => {
+    // changed by DM-221 fix 2: seed_list, seed_dry_run and ladder -- steps a
+    // plan names, not a class of step
+    expect(STEPS).toHaveLength(73)
     for (const language of ['ru', 'en'] as const) {
       for (const step of STEPS) expect(value(language, `w.step.${step}`), step).toBeTruthy()
     }

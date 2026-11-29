@@ -84,6 +84,11 @@ describe('a new server', () => {
     }
     await vi.advanceTimersByTimeAsync(5_000)
     expect(wrapper.get('[data-test="registered"]').text()).toContain('velo-dev')
+    // DM-221 fix 2: a space after the colon, a check -- not an empty ring
+    expect(wrapper.get('[data-test="registered"]').text()).toContain(
+      `${BUILT_IN.en?.add_server.used} velo-dev`,
+    )
+    expect(wrapper.find('[data-test="registered"] .ic').exists()).toBe(true)
     await vi.advanceTimersByTimeAsync(30_000)
     expect(polls()).toBe(2)
   })

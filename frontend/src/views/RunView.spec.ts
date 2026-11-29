@@ -270,4 +270,49 @@ describe('a run waiting for a key (DM-159)', () => {
     await flushPromises()
     expect(wrapper.get('[data-test="key-page"]').attributes('href')).toBe(wait.page)
   })
+
+  it('a machine update to the version it had: "was already" (DM-221 fix 2)', async () => {
+    const { wrapper } = await view({
+      [PAGE]: runPage({
+        verb: 'self-update',
+        status: 'finished',
+        verdict: {
+          result: 'green',
+          exit_code: 0,
+          finished: '2026-11-24T12:01:00Z',
+          verified: true,
+        },
+        machine_update: { from: '0.1.13', to: '0.1.13', run_id: 'r1' },
+      }),
+    })
+    expect(wrapper.get('[data-test="summary"]').text()).toContain(
+      'The machine was already on 0.1.13',
+    )
+    expect(wrapper.get('[data-test="summary"]').text()).not.toContain('→')
+  })
+
+  it('a length to the hundredth; a line of stderr is not red (DM-221 fix 2)', async () => {
+    const { wrapper, streams } = await view({ [PAGE]: runPage() })
+    streams[0]?.send('line', step('step_started', 2))
+    streams[0]?.send(
+      'line',
+      step('step_finished', 3, { status: 'ok', duration_s: 1.2345678901234567 }),
+    )
+    streams[0]?.send('line', {
+      event: 'log',
+      seq: 4,
+      at: '2026-11-24T12:00:02.000Z',
+      phase: 'main',
+      stack: 'ssl',
+      name: 'ssl_renew',
+      stream: 'stderr',
+      line: 'Saving debug log to /var/log/letsencrypt/letsencrypt.log',
+    })
+    await flushPromises()
+    const technical = wrapper.get('[data-test="technical"] [data-test="step-build"]').text()
+    expect(technical).toContain('1.23 s')
+    expect(technical).not.toContain('1.2345')
+    expect(wrapper.findAll('[data-test="log"] span.stderr')).toHaveLength(0)
+    expect(wrapper.get('[data-test="log"]').html()).not.toContain('class="stderr"')
+  })
 })

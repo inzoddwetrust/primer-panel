@@ -23,7 +23,7 @@ import {
 } from '../server'
 import { useMeStore } from '../stores/me'
 import { ago, between, date, dayAndTime, length } from '../when'
-import { GROUPS, PLACE, gigabytes, groupOf, ringOf, type Group } from '../words'
+import { GROUPS, PLACE, gigabytes, groupOf, ringOf, verbWord, type Group } from '../words'
 
 // A server's card (DM-155): the head (the fleet's row), what stands on it --
 // as the box measured it; what is recorded has no source -- its runs, and
@@ -106,7 +106,7 @@ async function send(args: Record<string, unknown>, confirmed: boolean): Promise<
   pending.value = null
   try {
     await api.post(apiPath`${base()}/commands`, { verb: chosen.value.verb, args, confirmed })
-    queued.value = label(chosen.value)
+    queued.value = word(chosen.value)
     error.value = null
   } catch (failure: unknown) {
     error.value = failure
@@ -160,7 +160,7 @@ onBeforeUnmount(() => clearInterval(timer))
 // The word of a button: the verb's; an unknown verb -- its own label.
 function word(button: Button): string {
   const key = `w.verb.${button.verb}.do`
-  return te(key) ? t(key) : label(button)
+  return te(key) ? t(key) : verbWord(label(button), 'do', t, te)
 }
 
 // The canvas' order of the first-hand buttons of a group.
@@ -219,6 +219,13 @@ function stackLine(part: NonNullable<FleetServer['stacks']>[number]): string {
     : `${count} · ${t('server.ill', { n: ill })}`
 }
 
+// A release as the canvas shows it: a commit by its 7 first signs, a tag as
+// it is (DM-221 fix 2).
+function shortRelease(release: string | null): string | null {
+  if (release === null) return null
+  return /^[0-9a-f]{40}$/.test(release) ? release.slice(0, 7) : release
+}
+
 function stackRing(part: NonNullable<FleetServer['stacks']>[number]): string {
   if (part.services === null) return 'half'
   return part.services.some((s) => s.health === 'unhealthy') ? 'bad' : 'ok'
@@ -228,7 +235,7 @@ function stackRing(part: NonNullable<FleetServer['stacks']>[number]): string {
 // card knows its version.
 function runTitle(run: RunRow): string {
   if (!run.verb) return t('fleet.no_data')
-  const done = te(`w.verb.${run.verb}.done`) ? t(`w.verb.${run.verb}.done`) : run.verb
+  const done = verbWord(run.verb, 'done', t, te)
   const update = head.value?.machine_update
   return update?.to && update.run_id === run.run_id
     ? t('run.done_to', { done, to: update.to })
@@ -272,7 +279,10 @@ function runRing(run: RunRow): string {
         <div v-if="news" class="news" data-test="machine-news">
           <span class="st ok"></span>
           <div>
-            <b v-if="news.update.from"
+            <b v-if="news.update.from && news.update.from === news.update.to">{{
+              t('server.news.stood', { to: news.update.to })
+            }}</b>
+            <b v-else-if="news.update.from"
               >{{ t('server.news.updated_from', { from: news.update.from, to: news.update.to }) }}
             </b>
             <b v-else>{{ t('server.news.updated_to', { to: news.update.to }) }}</b>
@@ -365,7 +375,7 @@ function runRing(run: RunRow): string {
             <div v-for="part in head.stacks" :key="part.stack" class="row">
               <span class="st" :class="stackRing(part)"></span>
               <span class="n">{{ part.stack }}</span>
-              <span class="mono mu">{{ part.release ?? t('fleet.no_data') }}</span>
+              <span class="mono mu">{{ shortRelease(part.release) ?? t('fleet.no_data') }}</span>
               <span class="r">{{ stackLine(part) }}</span>
             </div>
           </div>

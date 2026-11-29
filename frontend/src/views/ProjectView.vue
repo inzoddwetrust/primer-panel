@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CopyButton from '../components/CopyButton.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
@@ -192,12 +193,6 @@ function revokeInvite(item: Invite): void {
   ask(t('invites.revoke_confirm'), null, () =>
     api.post(apiPath`${base.value}/invites/${item.id}/revoke`),
   )
-}
-
-async function copy(): Promise<void> {
-  if (link.value) {
-    await navigator.clipboard.writeText(link.value)
-  }
 }
 
 onMounted(() => {
@@ -451,10 +446,13 @@ function repoShort(repo: string): string {
             </button>
           </div>
           <div v-if="link" class="link" data-test="invite-link">
-            <code data-test="invite-link-text">{{ link }}</code>
-            <button type="button" class="btn" data-test="invite-copy" @click="copy">
-              {{ t('invites.copy') }}
-            </button>
+            <code id="invite-link" data-test="invite-link-text">{{ link }}</code>
+            <CopyButton
+              :text="link"
+              target="invite-link"
+              :label="t('invites.copy')"
+              test-id="invite-copy"
+            />
             <button type="button" class="btn" data-test="invite-close" @click="link = null">
               {{ t('common.close') }}
             </button>

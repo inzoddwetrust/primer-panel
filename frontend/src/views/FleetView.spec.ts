@@ -127,4 +127,13 @@ describe('the fleet', () => {
     })
     expect(failed.wrapper.get('[data-test="error-class"]').text()).toBe('unavailable')
   })
+
+  it('says "everywhere" only of what it knows (DM-221 fix 2)', async () => {
+    const known = server('known')
+    const unknown = server('unknown', { machine_version: null })
+    const { wrapper } = await page(FleetView, {}, ME, { 'GET /api/v1/servers': [known, unknown] })
+    const card = wrapper.get('[data-test="sum-machine"]').text()
+    expect(card).not.toContain('everywhere')
+    expect(card).toContain('known on 1 of 2')
+  })
 })

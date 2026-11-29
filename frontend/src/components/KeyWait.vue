@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CopyButton from './CopyButton.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { httpsPage, waitsUntil, type KeyWait } from '../run'
@@ -28,10 +29,6 @@ const minutesLeft = computed(() => {
   if (!until.value) return null
   return Math.max(0, Math.round((new Date(until.value).getTime() - Date.now()) / 60000))
 })
-
-async function copy(): Promise<void> {
-  await navigator.clipboard.writeText(props.wait.key)
-}
 </script>
 
 <template>
@@ -45,10 +42,13 @@ async function copy(): Promise<void> {
       >
       <span v-if="wait.write && wait.why" class="mu" data-test="key-why">{{ wait.why }}</span>
       <div class="link">
-        <code data-test="key-key">{{ wait.key }}</code>
-        <button type="button" class="btn" data-test="key-copy" @click="copy">
-          {{ t('key.copy') }}
-        </button>
+        <code :id="`key-${wait.run_id}`" data-test="key-key">{{ wait.key }}</code>
+        <CopyButton
+          :text="wait.key"
+          :target="`key-${wait.run_id}`"
+          :label="t('key.copy')"
+          test-id="key-copy"
+        />
       </div>
       <div class="line">
         <a

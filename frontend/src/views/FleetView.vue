@@ -7,6 +7,7 @@ import ApiErrorNote from '../components/ApiErrorNote.vue'
 import type { FleetServer } from '../fleet'
 import { useMeStore } from '../stores/me'
 import { ago, date, dayAndTime } from '../when'
+import { verbWord } from '../words'
 
 // The fleet (DM-154): the servers a person sees, in the API's order -- red
 // first; the page knows no rule of red and sorts nothing. Every field is
@@ -16,7 +17,7 @@ import { ago, date, dayAndTime } from '../when'
 // dictionary (src/words.ts) for every internal name.
 const REFRESH_MS = 30_000
 
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 const { me } = storeToRefs(useMeStore())
 const api = useApi()
 const servers = ref<FleetServer[] | null>(null)
@@ -53,6 +54,9 @@ const summary = computed(() => {
   const all = servers.value ?? []
   const offline = all.filter((s) => s.reasons.includes('no-heartbeat')).length
   const attention = all.filter((s) => s.reasons.length > 0)
+  // "everywhere" only of what is known: a server with no data is not counted
+  // as up to date (DM-221 fix 2)
+  const known = all.filter((s) => s.machine_version !== null).length
   const behind = all.filter(
     (s) => s.machine_version !== null && s.machine_version !== s.machine_release,
   ).length
@@ -68,6 +72,7 @@ const summary = computed(() => {
     attention: attention.length,
     reasons,
     behind,
+    known,
     release: all[0]?.machine_release ?? '',
     ssl: ssl ?? null,
   }
@@ -87,7 +92,7 @@ const connect = computed(() => {
 function lastAction(server: FleetServer): string {
   const verdict = server.verdict
   if (verdict === null) return t('fleet.no_data')
-  return t(`w.verb.${verdict.verb}.done`)
+  return verbWord(verdict.verb, 'done', t, te)
 }
 </script>
 
@@ -130,12 +135,25 @@ function lastAction(server: FleetServer): string {
         </div>
         <div class="card" data-test="sum-machine">
           <span>{{ t('fleet.sum.machine') }}</span>
-          <b>{{ summary.behind === 0 ? t('fleet.sum.current') : t('fleet.sum.behind') }}</b>
-          <em>{{
-            summary.behind === 0
-              ? t('fleet.sum.everywhere', { release: summary.release })
-              : t('fleet.sum.behind_on', { n: summary.behind, release: summary.release })
-          }}</em>
+          <template v-if="summary.known === 0">
+            <b>{{ t('fleet.no_data') }}</b>
+            <em></em>
+          </template>
+          <template v-else>
+            <b>{{ summary.behind === 0 ? t('fleet.sum.current') : t('fleet.sum.behind') }}</b>
+            <em v-if="summary.known < summary.total">{{
+              t('fleet.sum.known_of', {
+                known: summary.known,
+                total: summary.total,
+                release: summary.release,
+              })
+            }}</em>
+            <em v-else>{{
+              summary.behind === 0
+                ? t('fleet.sum.everywhere', { release: summary.release })
+                : t('fleet.sum.behind_on', { n: summary.behind, release: summary.release })
+            }}</em>
+          </template>
         </div>
         <div class="card" data-test="sum-ssl">
           <span>{{ t('fleet.sum.ssl') }}</span>

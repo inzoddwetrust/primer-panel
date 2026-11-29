@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CopyButton from '../components/CopyButton.vue'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -10,7 +11,7 @@ import KeyWaitNote from '../components/KeyWait.vue'
 import { useRuntimeConfig } from '../config-key'
 import { useMeStore } from '../stores/me'
 import { between, dayAndTime, lengthLong } from '../when'
-import { stepKey } from '../words'
+import { stepKey, verbWord } from '../words'
 import {
   ladder,
   logLines,
@@ -26,7 +27,9 @@ import {
 // the state, the report and what "repeat" queues are the API's. Changed by
 // DM-221: the canvas' board "Прогон" -- the outcome, who, when, how long; a
 // phrase of the dictionary for every step (no fact in it, DM-221 В6); the
-// machine's codes, the verdict and the log under "Technical details".
+// machine's codes, the verdict and the log under "Technical details". A
+// line of the log is never red by its stream: the machine marks no line an
+// error, and a tool writes its usual words to stderr (DM-221 fix 2).
 const props = defineProps<{ serverId: string; runId: string }>()
 const { t, te, locale } = useI18n()
 const { me } = storeToRefs(useMeStore())
@@ -88,12 +91,6 @@ function listen(): void {
   })
 }
 
-async function copy(): Promise<void> {
-  if (run.value?.report_llm != null) {
-    await navigator.clipboard.writeText(run.value.report_llm)
-  }
-}
-
 async function send(confirmed: boolean, name: string | null): Promise<void> {
   const repeat = run.value?.repeat
   if (!repeat) return
@@ -133,7 +130,7 @@ onBeforeUnmount(() => stream?.close())
 const title = computed(() => {
   const verb = run.value?.verb
   if (!verb) return t('fleet.no_data')
-  const done = te(`w.verb.${verb}.done`) ? t(`w.verb.${verb}.done`) : verb
+  const done = verbWord(verb, 'done', t, te)
   const to = run.value?.machine_update?.to
   return to ? t('run.done_to', { done, to }) : done
 })
@@ -162,6 +159,8 @@ const pill = computed(() => {
 const summary = computed(() => {
   const update = run.value?.machine_update
   if (update?.to && run.value?.verdict?.result === 'green') {
+    // the same version before and after: nothing changed (DM-221 fix 2)
+    if (update.from === update.to) return t('server.news.stood', { to: update.to })
     return update.from
       ? t('server.news.updated_from', { from: update.from, to: update.to })
       : t('server.news.updated_to', { to: update.to })
@@ -182,6 +181,11 @@ function stepRing(status: string): string {
   if (status === 'failed') return 'bad'
   if (status === 'running') return 'run'
   return 'half'
+}
+
+// A length in the technical details: to the hundredth (DM-221 fix 2).
+function hundredths(value: unknown): string {
+  return typeof value === 'number' ? String(Math.round(value * 100) / 100) : String(value)
 }
 
 function seconds(value: unknown): string {
@@ -247,15 +251,12 @@ function seconds(value: unknown): string {
         <span v-else-if="run" class="mu" data-test="no-repeat">{{
           t('run.repeat_from_card')
         }}</span>
-        <button
+        <CopyButton
           v-if="run?.report_llm != null"
-          type="button"
-          class="btn"
-          data-test="copy"
-          @click="copy"
-        >
-          {{ t('run.copy') }}
-        </button>
+          :text="run.report_llm"
+          :label="t('run.copy')"
+          test-id="copy"
+        />
       </div>
       <ConfirmBox
         v-if="pending"
@@ -266,19 +267,13 @@ function seconds(value: unknown): string {
       />
       <p v-if="queued" class="mu" data-test="queued">
         {{ t('server.queued') }}
-        {{
-          run?.repeat
-            ? te(`w.verb.${run.repeat.verb}.do`)
-              ? t(`w.verb.${run.repeat.verb}.do`)
-              : run.repeat.verb
-            : ''
-        }}
+        {{ run?.repeat ? verbWord(run.repeat.verb, 'do', t, te) : '' }}
       </p>
 
       <details data-test="technical">
         <summary>{{ t('w.error.details') }}</summary>
         <pre><span data-test="verdict">{{ run?.verb ?? '' }} · run {{ runId }}<template v-if="run?.verdict"> · {{ run.verdict.result }} · exit {{ run.verdict.exit_code }}<template v-if="!run.verdict.verified"> · {{ t('fleet.unverified') }}</template></template></span>
-<span v-for="step in steps" :key="step.key" :data-test="`step-${step.name}`">{{ step.phase }}/{{ step.stack }}/{{ step.name }}  <span data-test="step-status">{{ step.status }}</span><template v-if="step.duration_s !== null">  {{ step.duration_s }} s</template><template v-if="step.reason">  {{ JSON.stringify(step.reason) }}</template>
+<span v-for="step in steps" :key="step.key" :data-test="`step-${step.name}`">{{ step.phase }}/{{ step.stack }}/{{ step.name }}  <span data-test="step-status">{{ step.status }}</span><template v-if="step.duration_s !== null">  {{ hundredths(step.duration_s) }} s</template><template v-if="step.reason">  {{ JSON.stringify(step.reason) }}</template>
 </span></pre>
       </details>
 
@@ -288,7 +283,7 @@ function seconds(value: unknown): string {
         <pre
           v-else
           data-test="log"
-        ><span v-for="entry in log" :key="String(entry.seq)" :class="String(entry['stream'])">{{ String(entry['at']) }} {{ String(entry['stack']) }}/{{ String(entry['name']) }} {{ String(entry['line']) }}
+        ><span v-for="entry in log" :key="String(entry.seq)">{{ String(entry['at']) }} {{ String(entry['stack']) }}/{{ String(entry['name']) }} {{ String(entry['line']) }}
 </span></pre>
         <button v-if="more" type="button" class="btn" data-test="show-all" @click="all = true">
           {{ t('run.show_all') }}
@@ -298,27 +293,4 @@ function seconds(value: unknown): string {
   </main>
 </template>
 
-<style scoped>
-.stderr {
-  color: var(--err);
-}
-.ic {
-  position: relative;
-}
-.ic::after {
-  content: '';
-  position: absolute;
-  left: 6px;
-  top: 3px;
-  width: 5px;
-  height: 9px;
-  border: solid var(--ok);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
-}
-.ic.bad::after,
-.ic.half::after,
-.ic.run::after {
-  display: none;
-}
-</style>
+<style scoped></style>

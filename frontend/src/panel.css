@@ -323,6 +323,7 @@
   margin-left: auto;
   color: var(--mu);
   font-size: 13px;
+  white-space: nowrap;
 }
 .p .grp {
   padding: 12px 16px;
@@ -406,6 +407,26 @@
   background: var(--ok-bg);
   margin-top: 1px;
   box-sizing: border-box;
+}
+/* the check of a ring that went well (a step, a server connected) */
+.p .ic {
+  position: relative;
+}
+.p .ic::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 3px;
+  width: 5px;
+  height: 9px;
+  border: solid var(--ok);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.p .ic.bad::after,
+.p .ic.half::after,
+.p .ic.run::after {
+  display: none;
 }
 .p .ic.bad {
   border-color: var(--err);

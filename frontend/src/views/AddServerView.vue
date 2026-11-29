@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CopyButton from '../components/CopyButton.vue'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -94,10 +95,6 @@ const minutesLeft = computed(() => {
   const left = new Date(issued.value.expires_at).getTime() - Date.now()
   return Math.max(0, Math.round(left / 60000))
 })
-
-async function copyCommand(): Promise<void> {
-  await navigator.clipboard.writeText(command.value.trim())
-}
 </script>
 
 <template>
@@ -153,20 +150,24 @@ async function copyCommand(): Promise<void> {
         </li>
       </ol>
       <div class="cmd">
-        <pre data-test="command">{{ command }}</pre>
+        <pre id="connect-command" data-test="command">{{ command }}</pre>
         <div class="bar">
-          <button type="button" class="btn main" data-test="copy-command" @click="copyCommand">
-            {{ t('add_server.copy') }}
-          </button>
+          <CopyButton
+            :text="command.trim()"
+            target="connect-command"
+            :label="t('add_server.copy')"
+            test-id="copy-command"
+          />
           <span data-test="once">{{ t('add_server.left', { n: minutesLeft }) }}</span>
         </div>
       </div>
       <p class="cap" data-test="warning">{{ t('add_server.warning') }}</p>
       <div v-if="state?.server" class="wait" data-test="registered">
-        <span class="st ok"></span>
+        <span class="ic" aria-hidden="true"></span>
         <div>
-          <b>{{ t('add_server.used') }}</b>
-          <RouterLink :to="{ name: 'server', params: { serverId: state.server.id } }">
+          <b>{{ t('add_server.used') }}</b
+          >{{ ' '
+          }}<RouterLink :to="{ name: 'server', params: { serverId: state.server.id } }">
             {{ state.server.name }}
           </RouterLink>
         </div>
