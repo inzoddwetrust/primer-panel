@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, useApi } from '../api/client'
@@ -7,6 +8,9 @@ import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConfirmBox from '../components/ConfirmBox.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
 import { useRuntimeConfig } from '../config-key'
+import { useMeStore } from '../stores/me'
+import { between, dayAndTime, lengthLong } from '../when'
+import { stepKey } from '../words'
 import {
   ladder,
   logLines,
@@ -19,9 +23,13 @@ import {
 
 // A run (DM-156): its ladder of steps live, its log, its verdict, "repeat"
 // and "copy for an LLM". The lines come by the stream as the box sends them;
-// the state, the report and what "repeat" queues are the API's.
+// the state, the report and what "repeat" queues are the API's. Changed by
+// DM-221: the canvas' board "Прогон" -- the outcome, who, when, how long; a
+// phrase of the dictionary for every step (no fact in it, DM-221 В6); the
+// machine's codes, the verdict and the log under "Technical details".
 const props = defineProps<{ serverId: string; runId: string }>()
-const { t } = useI18n()
+const { t, te, locale } = useI18n()
+const { me } = storeToRefs(useMeStore())
 const api = useApi()
 const open = useStream()
 const config = useRuntimeConfig()
@@ -121,26 +129,131 @@ onMounted(async () => {
   if (!missing.value) listen()
 })
 onBeforeUnmount(() => stream?.close())
+
+const title = computed(() => {
+  const verb = run.value?.verb
+  if (!verb) return t('fleet.no_data')
+  const done = te(`w.verb.${verb}.done`) ? t(`w.verb.${verb}.done`) : verb
+  const to = run.value?.machine_update?.to
+  return to ? t('run.done_to', { done, to }) : done
+})
+
+type Look = 'ok' | 'warn' | 'err' | 'run'
+const outcome = computed((): { look: Look; key: string } => {
+  const result = run.value?.verdict?.result
+  if (result === 'green') return { look: 'ok', key: 'run.outcome.green' }
+  if (result === 'red') return { look: 'err', key: 'run.outcome.red' }
+  if (result === 'incomplete') return { look: 'warn', key: 'run.outcome.incomplete' }
+  if (status.value === 'abandoned') return { look: 'err', key: 'run.outcome.abandoned' }
+  if (status.value === 'silent') return { look: 'warn', key: 'run.outcome.silent' }
+  return { look: 'run', key: 'run.outcome.running' }
+})
+
+// The word of the head's pill: the outcome once the run is over, the state
+// while it runs or when it broke off.
+const pill = computed(() => {
+  const result = run.value?.verdict?.result
+  if (status.value === 'finished' && result && te(`run.pill.${result}`)) {
+    return t(`run.pill.${result}`)
+  }
+  return status.value ? t(`run.status.${status.value}`) : t('common.loading')
+})
+
+const summary = computed(() => {
+  const update = run.value?.machine_update
+  if (update?.to && run.value?.verdict?.result === 'green') {
+    return update.from
+      ? t('server.news.updated_from', { from: update.from, to: update.to })
+      : t('server.news.updated_to', { to: update.to })
+  }
+  return t(outcome.value.key)
+})
+
+const who = computed(() => {
+  const by = run.value?.started_by
+  if (!by) return ''
+  if (by.kind === 'person')
+    return by.user_id === me.value?.user.id ? t('w.by.you') : (by.name ?? '')
+  return t(`w.by.${by.kind}`)
+})
+
+function stepRing(status: string): string {
+  if (status === 'ok') return ''
+  if (status === 'failed') return 'bad'
+  if (status === 'running') return 'run'
+  return 'half'
+}
+
+function seconds(value: unknown): string {
+  return typeof value === 'number' ? lengthLong(value, t, true) : ''
+}
 </script>
 
 <template>
-  <main class="run">
-    <p v-if="missing" data-test="not-found">{{ t('common.not_found') }}</p>
+  <main class="wrap run">
+    <p v-if="missing" class="note" data-test="not-found">{{ t('common.not_found') }}</p>
     <template v-else>
+      <div class="crumb">
+        <RouterLink :to="{ name: 'fleet' }">{{ t('menu.fleet') }}</RouterLink> /
+        <RouterLink :to="{ name: 'server', params: { serverId } }">{{
+          run?.server_name ?? ''
+        }}</RouterLink>
+        / {{ t('server.runs') }}
+      </div>
       <ApiErrorNote v-if="error" :error="error" />
-      <h1>{{ run?.verb ?? t('fleet.no_data') }} · {{ runId }}</h1>
-      <p data-test="status">{{ status ? t(`run.status.${status}`) : t('common.loading') }}</p>
+      <div class="head">
+        <h1>{{ title }}</h1>
+        <span class="pill" :class="outcome.look === 'run' ? '' : outcome.look" data-test="status"
+          ><i></i>{{ pill }}</span
+        >
+      </div>
+      <div v-if="run" class="sum" data-test="summary">
+        <div>
+          <span>{{ t('run.sum.outcome') }}</span
+          ><b>{{ summary }}</b>
+        </div>
+        <div v-if="who">
+          <span>{{ t('run.sum.who') }}</span
+          ><b>{{ who }}</b>
+        </div>
+        <div>
+          <span>{{ t('run.sum.start') }}</span
+          ><b>{{ dayAndTime(run.started_at, t, locale, new Date(), true) }}</b>
+        </div>
+        <div v-if="between(run.started_at, run.ended_at) !== null">
+          <span>{{ t('run.sum.took') }}</span
+          ><b>{{ lengthLong(between(run.started_at, run.ended_at), t) }}</b>
+        </div>
+      </div>
       <KeyWaitNote v-if="keyWait" :wait="keyWait" />
-      <p v-if="run?.verdict" data-test="verdict">
-        {{ run.verdict.result }} ({{ run.verdict.exit_code }}, {{ run.verdict.finished }})
-        <span v-if="!run.verdict.verified">— {{ t('fleet.unverified') }}</span>
-      </p>
-      <div class="actions">
-        <button v-if="run?.repeat" type="button" data-test="repeat" @click="again">
+      <section class="box" :aria-label="t('run.steps')">
+        <h2>{{ t('run.happened') }}</h2>
+        <p v-if="steps.length === 0" class="empty">{{ t('run.no_steps') }}</p>
+        <div v-for="step in steps" :key="step.key" class="step" :data-step="step.name">
+          <span class="ic" :class="stepRing(step.status)" aria-hidden="true"></span>
+          <div class="t">
+            <span class="n">{{ t(stepKey(step.name)) }}</span>
+            <span v-if="step.status === 'failed'" class="m">{{ t('run.step_failed') }}</span>
+            <span v-else-if="step.status === 'skipped'" class="m">{{ t('run.step_skipped') }}</span>
+          </div>
+          <span class="r">{{ seconds(step.duration_s) }}</span>
+        </div>
+      </section>
+
+      <div class="btns">
+        <button v-if="run?.repeat" type="button" class="btn" data-test="repeat" @click="again">
           {{ t('run.repeat') }}
         </button>
-        <span v-else-if="run" data-test="no-repeat">{{ t('run.repeat_from_card') }}</span>
-        <button v-if="run?.report_llm != null" type="button" data-test="copy" @click="copy">
+        <span v-else-if="run" class="mu" data-test="no-repeat">{{
+          t('run.repeat_from_card')
+        }}</span>
+        <button
+          v-if="run?.report_llm != null"
+          type="button"
+          class="btn"
+          data-test="copy"
+          @click="copy"
+        >
           {{ t('run.copy') }}
         </button>
       </div>
@@ -151,38 +264,61 @@ onBeforeUnmount(() => stream?.close())
         @confirm="send(true, pending?.expected ?? null)"
         @cancel="pending = null"
       />
-      <p v-if="queued" data-test="queued">{{ t('server.queued') }} {{ run?.repeat?.verb }}</p>
+      <p v-if="queued" class="mu" data-test="queued">
+        {{ t('server.queued') }}
+        {{
+          run?.repeat
+            ? te(`w.verb.${run.repeat.verb}.do`)
+              ? t(`w.verb.${run.repeat.verb}.do`)
+              : run.repeat.verb
+            : ''
+        }}
+      </p>
 
-      <h2>{{ t('run.steps') }}</h2>
-      <ol data-test="ladder">
-        <li v-for="step in steps" :key="step.key" :data-test="`step-${step.name}`">
-          {{ step.phase }} / {{ step.stack }} / {{ step.name }} —
-          <span data-test="step-status">{{ step.status }}</span>
-          <span v-if="step.duration_s !== null"> ({{ step.duration_s }} s)</span>
-          <code v-if="step.reason">{{ JSON.stringify(step.reason) }}</code>
-        </li>
-      </ol>
-
-      <h2>{{ t('run.log') }}</h2>
-      <p v-if="log.length === 0" data-test="no-log">{{ t('run.no_log') }}</p>
-      <pre
-        v-else
-        data-test="log"
-      ><span v-for="entry in log" :key="String(entry.seq)" :class="String(entry['stream'])">{{ String(entry['at']) }} {{ String(entry['stack']) }}/{{ String(entry['name']) }} {{ String(entry['line']) }}
+      <details data-test="technical">
+        <summary>{{ t('w.error.details') }}</summary>
+        <pre><span data-test="verdict">{{ run?.verb ?? '' }} · run {{ runId }}<template v-if="run?.verdict"> · {{ run.verdict.result }} · exit {{ run.verdict.exit_code }}<template v-if="!run.verdict.verified"> · {{ t('fleet.unverified') }}</template></template></span>
+<span v-for="step in steps" :key="step.key" :data-test="`step-${step.name}`">{{ step.phase }}/{{ step.stack }}/{{ step.name }}  <span data-test="step-status">{{ step.status }}</span><template v-if="step.duration_s !== null">  {{ step.duration_s }} s</template><template v-if="step.reason">  {{ JSON.stringify(step.reason) }}</template>
 </span></pre>
-      <button v-if="more" type="button" data-test="show-all" @click="all = true">
-        {{ t('run.show_all') }}
-      </button>
+      </details>
+
+      <details :open="log.length > 0 && outcome.look === 'err'">
+        <summary>{{ t('run.log') }}</summary>
+        <p v-if="log.length === 0" class="mu" data-test="no-log">{{ t('run.no_log') }}</p>
+        <pre
+          v-else
+          data-test="log"
+        ><span v-for="entry in log" :key="String(entry.seq)" :class="String(entry['stream'])">{{ String(entry['at']) }} {{ String(entry['stack']) }}/{{ String(entry['name']) }} {{ String(entry['line']) }}
+</span></pre>
+        <button v-if="more" type="button" class="btn" data-test="show-all" @click="all = true">
+          {{ t('run.show_all') }}
+        </button>
+      </details>
     </template>
   </main>
 </template>
 
 <style scoped>
-pre {
-  overflow-x: auto;
-}
-
 .stderr {
-  color: var(--color-brand-primary);
+  color: var(--err);
+}
+.ic {
+  position: relative;
+}
+.ic::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 3px;
+  width: 5px;
+  height: 9px;
+  border: solid var(--ok);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.ic.bad::after,
+.ic.half::after,
+.ic.run::after {
+  display: none;
 }
 </style>

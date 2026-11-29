@@ -1,3 +1,4 @@
+import { BUILT_IN } from '../texts'
 import { describe, expect, it } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import ServerView from './ServerView.vue'
@@ -274,7 +275,8 @@ describe('a server’s card', () => {
     await wrapper.get('[data-test="command"]').trigger('submit')
     await flushPromises()
     expect(asked.some((a) => a.method === 'POST')).toBe(false)
-    expect(wrapper.get('[data-test="error-class"]').text()).toBe('invalid')
+    // changed by DM-221: an error the page made itself is its own phrase
+    expect(wrapper.get('[data-test="error-phrase"]').text()).toBe(BUILT_IN.en?.server.required)
   })
 
   it('a server not seen is "not found"; no data is said so', async () => {
@@ -297,5 +299,48 @@ describe('a server’s card', () => {
     await wrapper.get('[data-test="command"]').trigger('submit')
     await flushPromises()
     expect(wrapper.get('[data-test="error-class"]').text()).toBe('forbidden')
+  })
+
+  it('says first that the machine was updated, from what to what (DM-221)', async () => {
+    const id = '2026-11-28T23:18:57Z-a1b2'
+    const updated = {
+      ...head('test'),
+      machine_version: '0.1.13',
+      verdict: {
+        run_id: id,
+        verb: 'self-update',
+        result: 'green',
+        finished: '2026-11-28T23:19:55Z',
+        verified: true,
+      },
+      machine_update: { from: '0.1.12', to: '0.1.13', run_id: id },
+    }
+    const run = {
+      run_id: id,
+      verb: 'self-update',
+      started_at: '2026-11-28T23:18:57Z',
+      ended_at: '2026-11-28T23:19:55Z',
+      outcome: null,
+      verdict: { result: 'green', verified: true },
+      running: false,
+      started_by: { kind: 'person', user_id: 'me', name: 'Me' },
+    }
+    const { wrapper } = await page(ServerView, { serverId: 's1' }, ME, {
+      'GET /api/v1/servers/s1': updated,
+      'GET /api/v1/servers/s1/runs': [run],
+      'GET /api/v1/servers/s1/verbs': [],
+      'GET /api/v1/servers/s1/key-wait': null,
+    })
+    const news = wrapper.get('[data-test="machine-news"]')
+    expect(news.text()).toContain('The machine is updated: 0.1.12 → 0.1.13')
+    expect(news.text()).toContain('updated by you')
+    // the pair: once another action is the last, no news
+    const later = await page(ServerView, { serverId: 's1' }, ME, {
+      'GET /api/v1/servers/s1': { ...updated, verdict: { ...updated.verdict, run_id: 'other' } },
+      'GET /api/v1/servers/s1/runs': [run],
+      'GET /api/v1/servers/s1/verbs': [],
+      'GET /api/v1/servers/s1/key-wait': null,
+    })
+    expect(later.wrapper.find('[data-test="machine-news"]').exists()).toBe(false)
   })
 })

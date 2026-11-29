@@ -1,0 +1,480 @@
+/* The language of the canvas "Панель Праймера — экраны" (DM-221), its classes
+   word for word, under the page's root `.p`. Colors and fonts only through the
+   theme's properties (theme.css). */
+.p {
+  font-family: var(--font);
+  font-size: 14px;
+  color: var(--tx);
+  background: var(--bg);
+  min-height: 100vh;
+}
+.p a {
+  color: var(--ac);
+  text-decoration: none;
+}
+.p a:hover {
+  text-decoration: underline;
+}
+.p .top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+  padding: 14px 32px;
+  background: var(--bar);
+  border-bottom: 1px solid var(--bd);
+}
+.p .logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--hi);
+  font-weight: 600;
+  font-size: 15px;
+}
+.p .dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, var(--logo-from), var(--logo-to));
+}
+.p .tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.p .tab {
+  color: var(--ac);
+  padding: 6px 12px;
+  border-radius: 6px;
+}
+.p .tab.on {
+  background: var(--sf);
+  color: var(--hi);
+  font-weight: 600;
+}
+.p .me {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--bd);
+  display: block;
+}
+.p .wrap {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 28px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.p .crumb {
+  color: var(--mu);
+  font-size: 13px;
+}
+.p .head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.p .head h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--hi);
+}
+.p .head h1.big {
+  font-size: 26px;
+}
+.p .head .right {
+  margin-left: auto;
+}
+.p .btn {
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--bd);
+  background: var(--sf);
+  color: var(--hi);
+  cursor: pointer;
+}
+.p .btn.main {
+  background: var(--main);
+  border-color: var(--main);
+  color: var(--on-main);
+}
+.p .btn.danger {
+  color: var(--err);
+}
+.p .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.p .cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+.p .card {
+  padding: 16px;
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  background: var(--sf);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.p .card span {
+  color: var(--mu);
+  font-size: 12px;
+}
+.p .card b {
+  color: var(--hi);
+  font-size: 20px;
+  font-weight: 600;
+}
+.p .card em {
+  font-style: normal;
+  color: var(--mu);
+  font-size: 13px;
+}
+.p .tbl {
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.p .tbl table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 760px;
+}
+.p .tbl th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--mu);
+  font-size: 12px;
+  padding: 10px 16px;
+  background: var(--sf);
+  border-bottom: 1px solid var(--bd);
+}
+.p .tbl td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--bd);
+  color: var(--tx);
+}
+.p .tbl tr:last-child td {
+  border-bottom: none;
+}
+.p .nm {
+  color: var(--hi);
+  font-weight: 600;
+}
+.p a.nm {
+  color: var(--ac);
+}
+.p .mu {
+  color: var(--mu);
+}
+.p .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid;
+}
+.p .pill i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.p .pill.ok {
+  color: var(--ok);
+  border-color: var(--ok-line);
+  background: var(--ok-bg);
+}
+.p .pill.warn {
+  color: var(--warn);
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+}
+.p .pill.err {
+  color: var(--err);
+  border-color: var(--err-line);
+  background: var(--err-bg);
+}
+.p .news {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 18px;
+  border: 1px solid var(--ok-line);
+  background: var(--ok-bg);
+  border-radius: 8px;
+}
+.p .news > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.p .news b {
+  color: var(--hi);
+  font-size: 15px;
+}
+.p .news span {
+  color: var(--mu);
+}
+.p .note {
+  padding: 14px 18px;
+  border: 1px solid var(--err-line);
+  background: var(--err-bg);
+  border-radius: 8px;
+  color: var(--hi);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.p .note.warn {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+}
+.p .facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  background: var(--sf);
+  margin: 0;
+}
+.p .fact {
+  padding: 14px 16px;
+  border-right: 1px solid var(--bd);
+}
+.p .fact:last-child {
+  border-right: none;
+}
+.p .fact dt {
+  color: var(--mu);
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.p .fact dd {
+  margin: 0;
+  color: var(--hi);
+  font-weight: 500;
+}
+.p .cols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+.p .box {
+  flex: 1 1 320px;
+  min-width: 0;
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.p .box h2 {
+  margin: 0;
+  padding: 12px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--hi);
+  background: var(--sf);
+  border-bottom: 1px solid var(--bd);
+  border-radius: 8px 8px 0 0;
+}
+.p .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--bd);
+}
+.p .row:last-child {
+  border-bottom: none;
+}
+.p .row .n {
+  color: var(--hi);
+  font-weight: 500;
+}
+.p .row .m {
+  color: var(--mu);
+  font-size: 13px;
+}
+.p .row .r {
+  margin-left: auto;
+  color: var(--mu);
+  font-size: 13px;
+}
+.p .grp {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--bd);
+}
+.p .grp:last-child {
+  border-bottom: none;
+}
+.p .grp p {
+  margin: 0 0 8px;
+  color: var(--mu);
+  font-size: 12px;
+}
+.p .btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.p .st {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex: 0 0 16px;
+  box-sizing: border-box;
+}
+.p .st.ok {
+  background: var(--ok-bg);
+  border: 1px solid var(--ok);
+}
+.p .st.bad {
+  border: 1px solid var(--err);
+}
+.p .st.half {
+  border: 1px solid var(--warn);
+}
+.p .st.run {
+  border: 1px dashed var(--ac);
+}
+.p .mono {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.p .sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  padding: 16px 18px;
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  background: var(--sf);
+}
+.p .sum div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.p .sum span {
+  color: var(--mu);
+  font-size: 12px;
+}
+.p .sum b {
+  color: var(--hi);
+  font-weight: 500;
+}
+.p .step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--bd);
+}
+.p .step:last-child {
+  border-bottom: none;
+}
+.p .ic {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  border-radius: 50%;
+  border: 1px solid var(--ok);
+  background: var(--ok-bg);
+  margin-top: 1px;
+  box-sizing: border-box;
+}
+.p .ic.bad {
+  border-color: var(--err);
+  background: var(--err-bg);
+}
+.p .ic.half {
+  border-color: var(--warn);
+  background: var(--warn-bg);
+}
+.p .ic.run {
+  border: 1px dashed var(--ac);
+  background: none;
+}
+.p .step .t {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.p .step .n {
+  color: var(--hi);
+  font-weight: 500;
+}
+.p .step .m {
+  color: var(--mu);
+  font-size: 13px;
+}
+.p .step .r {
+  margin-left: auto;
+  color: var(--mu);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.p details {
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  padding: 12px 16px;
+}
+.p summary {
+  cursor: pointer;
+  color: var(--hi);
+  font-weight: 500;
+}
+.p pre {
+  margin: 12px 0 0;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--bar);
+  color: var(--tx);
+  font: 12px/1.6 var(--mono);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.p .empty {
+  padding: 24px 16px;
+  color: var(--mu);
+  text-align: center;
+}
+.p .skeleton {
+  height: 14px;
+  border-radius: 4px;
+  background: var(--sf);
+}
+
+@media (max-width: 600px) {
+  .p .top {
+    padding: 12px 16px;
+    gap: 12px;
+  }
+  .p .wrap {
+    padding: 20px 16px;
+  }
+  .p .fact {
+    border-right: none;
+    border-bottom: 1px solid var(--bd);
+  }
+  .p .fact:last-child {
+    border-bottom: none;
+  }
+}

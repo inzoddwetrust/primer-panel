@@ -1,17 +1,23 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { storeToRefs } from 'pinia'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useApi } from '../api/client'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import type { FleetServer } from '../fleet'
+import { useMeStore } from '../stores/me'
+import { ago, date, dayAndTime } from '../when'
 
 // The fleet (DM-154): the servers a person sees, in the API's order -- red
 // first; the page knows no rule of red and sorts nothing. Every field is
 // what the box sent; one with no data says so -- never a zero it did not get.
-// Read again every REFRESH_MS while the page is open.
+// Read again every REFRESH_MS while the page is open. Changed by DM-221: the
+// canvas' board "Серверы" -- four facts over the table, the words of the
+// dictionary (src/words.ts) for every internal name.
 const REFRESH_MS = 30_000
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const { me } = storeToRefs(useMeStore())
 const api = useApi()
 const servers = ref<FleetServer[] | null>(null)
 const error = ref<unknown>(null)
@@ -31,96 +37,192 @@ onMounted(() => {
   timer = setInterval(() => void load(), REFRESH_MS)
 })
 onBeforeUnmount(() => clearInterval(timer))
+
+type Look = 'ok' | 'warn' | 'err'
+
+// A server's state as the canvas says it: working; offline (no heartbeat);
+// needing attention (any other reason of the API).
+function stateOf(server: FleetServer): { look: Look; key: string } {
+  if (server.reasons.includes('no-heartbeat')) return { look: 'err', key: 'w.state.offline' }
+  if (server.reasons.length > 0) return { look: 'warn', key: 'w.state.attention' }
+  if (server.heartbeat_at === null) return { look: 'warn', key: 'w.state.unknown' }
+  return { look: 'ok', key: 'w.state.ok' }
+}
+
+const summary = computed(() => {
+  const all = servers.value ?? []
+  const offline = all.filter((s) => s.reasons.includes('no-heartbeat')).length
+  const attention = all.filter((s) => s.reasons.length > 0)
+  const behind = all.filter(
+    (s) => s.machine_version !== null && s.machine_version !== s.machine_release,
+  ).length
+  const ssl = all
+    .map((s) => s.ssl)
+    .filter((x): x is NonNullable<FleetServer['ssl']> => x !== null)
+    .sort((a, b) => a.expires.localeCompare(b.expires))[0]
+  const reasons = [...new Set(attention.flatMap((s) => s.reasons))]
+  return {
+    working: all.length - attention.length,
+    total: all.length,
+    offline,
+    attention: attention.length,
+    reasons,
+    behind,
+    release: all[0]?.machine_release ?? '',
+    ssl: ssl ?? null,
+  }
+})
+
+// "Подключить сервер": the project to connect to -- the one project the
+// person may add a server to, or the list of projects to choose.
+const connect = computed(() => {
+  const mine = (me.value?.projects ?? []).filter(
+    (p) => me.value?.is_superadmin || p.permissions.includes('servers'),
+  )
+  return mine.length === 1
+    ? { name: 'add-server', params: { projectId: mine[0]!.project.id } }
+    : { name: 'projects' }
+})
+
+function lastAction(server: FleetServer): string {
+  const verdict = server.verdict
+  if (verdict === null) return t('fleet.no_data')
+  return t(`w.verb.${verdict.verb}.done`)
+}
 </script>
 
 <template>
-  <main class="fleet">
-    <h1>{{ t('fleet.heading') }}</h1>
-    <ApiErrorNote v-if="error" :error="error" />
-    <p v-if="servers === null">{{ t('common.loading') }}</p>
-    <p v-else-if="servers.length === 0" data-test="no-servers">{{ t('fleet.none') }}</p>
-    <div v-else class="scroll">
-      <table data-test="fleet">
-        <thead>
-          <tr>
-            <th>{{ t('fleet.server') }}</th>
-            <th>{{ t('fleet.project') }}</th>
-            <th>{{ t('fleet.role') }}</th>
-            <th>{{ t('fleet.red') }}</th>
-            <th>{{ t('fleet.stands') }}</th>
-            <th>{{ t('fleet.verdict') }}</th>
-            <th>{{ t('fleet.health') }}</th>
-            <th>{{ t('fleet.heartbeat') }}</th>
-            <th>{{ t('fleet.machine') }}</th>
-            <th>{{ t('fleet.ssl') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="server in servers"
-            :key="server.id"
-            :class="{ red: server.reasons.length > 0 }"
-            :data-test="`server-${server.name}`"
-          >
-            <td data-test="name">
-              <RouterLink :to="{ name: 'server', params: { serverId: server.id } }">
-                {{ server.name }}
-              </RouterLink>
-            </td>
-            <td data-test="project">{{ server.project.name }}</td>
-            <td data-test="role">{{ server.role }}</td>
-            <td data-test="reasons">
-              <span v-for="reason in server.reasons" :key="reason" :data-test="`reason-${reason}`">
-                {{ t(`fleet.reason.${reason}`) }}
-              </span>
-            </td>
-            <td data-test="stands">
-              <template v-if="server.stacks === null">{{ t('fleet.no_data') }}</template>
-              <template v-else-if="server.stacks.length === 0">{{
-                t('fleet.nothing_stands')
-              }}</template>
-              <span v-for="part in server.stacks" v-else :key="part.stack">
-                {{ part.stack }}@{{ part.release ?? t('fleet.no_data') }}
-              </span>
-            </td>
-            <td data-test="verdict">
-              <template v-if="server.verdict === null">{{ t('fleet.no_data') }}</template>
-              <template v-else>
-                {{ server.verdict.verb }}: {{ server.verdict.result }} ({{
-                  server.verdict.finished
-                }})
-                <span v-if="!server.verdict.verified">— {{ t('fleet.unverified') }}</span>
-              </template>
-            </td>
-            <td data-test="health">
-              <template v-if="server.health === null">{{ t('fleet.no_data') }}</template>
-              <template v-else>
-                {{ server.health.healthy }} / {{ server.health.unhealthy }} /
-                {{ server.health.starting }} / {{ server.health.none }}
-              </template>
-            </td>
-            <td data-test="heartbeat">{{ server.heartbeat_at ?? t('fleet.no_data') }}</td>
-            <td data-test="machine">
-              {{ server.machine_version ?? t('fleet.no_data') }} ({{ server.machine_release }})
-            </td>
-            <td data-test="ssl">
-              <template v-if="server.ssl === null">{{ t('fleet.no_data') }}</template>
-              <template v-else>{{ server.ssl.mode }}, {{ server.ssl.expires }}</template>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+  <main class="wrap fleet">
+    <div class="head">
+      <h1>{{ t('fleet.heading') }}</h1>
+      <RouterLink class="btn main right" :to="connect" data-test="connect">{{
+        t('fleet.connect')
+      }}</RouterLink>
     </div>
+    <ApiErrorNote v-if="error" :error="error" />
+    <template v-if="servers === null">
+      <div class="cards" aria-busy="true" data-test="loading">
+        <div v-for="n in 4" :key="n" class="card"><div class="skeleton"></div></div>
+      </div>
+    </template>
+    <div v-else-if="servers.length === 0" class="box">
+      <p class="empty" data-test="no-servers">{{ t('fleet.none') }}</p>
+    </div>
+    <template v-else>
+      <div class="cards" data-test="summary">
+        <div class="card" data-test="sum-working">
+          <span>{{ t('fleet.sum.working') }}</span>
+          <b>{{ t('fleet.sum.of', { n: summary.working, total: summary.total }) }}</b>
+          <em>{{
+            summary.offline === 0
+              ? t('fleet.sum.all_online')
+              : t('fleet.sum.offline', { n: summary.offline })
+          }}</em>
+        </div>
+        <div class="card" data-test="sum-attention">
+          <span>{{ t('fleet.sum.attention') }}</span>
+          <b>{{ summary.attention }}</b>
+          <em>{{
+            summary.attention === 0
+              ? t('fleet.sum.no_errors')
+              : summary.reasons.map((r) => t(`w.reason.${r}`)).join(', ')
+          }}</em>
+        </div>
+        <div class="card" data-test="sum-machine">
+          <span>{{ t('fleet.sum.machine') }}</span>
+          <b>{{ summary.behind === 0 ? t('fleet.sum.current') : t('fleet.sum.behind') }}</b>
+          <em>{{
+            summary.behind === 0
+              ? t('fleet.sum.everywhere', { release: summary.release })
+              : t('fleet.sum.behind_on', { n: summary.behind, release: summary.release })
+          }}</em>
+        </div>
+        <div class="card" data-test="sum-ssl">
+          <span>{{ t('fleet.sum.ssl') }}</span>
+          <template v-if="summary.ssl">
+            <b>{{ date(summary.ssl.expires, locale) }}</b>
+            <em>{{
+              summary.ssl.renews_from ? t('fleet.sum.renews_itself') : t('fleet.sum.renew_by_hand')
+            }}</em>
+          </template>
+          <template v-else>
+            <b>{{ t('fleet.no_data') }}</b>
+            <em></em>
+          </template>
+        </div>
+      </div>
+      <div class="tbl">
+        <table data-test="fleet">
+          <thead>
+            <tr>
+              <th scope="col">{{ t('fleet.server') }}</th>
+              <th scope="col">{{ t('fleet.project') }}</th>
+              <th scope="col">{{ t('fleet.state') }}</th>
+              <th scope="col">{{ t('fleet.last_action') }}</th>
+              <th scope="col">{{ t('fleet.heartbeat') }}</th>
+              <th scope="col">{{ t('fleet.machine') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="server in servers"
+              :key="server.id"
+              :class="{ red: server.reasons.length > 0 }"
+              :data-test="`server-${server.name}`"
+            >
+              <td data-test="name">
+                <RouterLink class="nm" :to="{ name: 'server', params: { serverId: server.id } }">
+                  {{ server.name }}
+                </RouterLink>
+                <div class="mu small" data-test="role">{{ t(`w.role.${server.role}`) }}</div>
+              </td>
+              <td data-test="project">{{ server.project.name }}</td>
+              <td data-test="reasons">
+                <span class="pill" :class="stateOf(server).look"
+                  ><i></i>{{ t(stateOf(server).key) }}</span
+                >
+                <div v-if="server.reasons.length > 0" class="mu small">
+                  <span
+                    v-for="reason in server.reasons"
+                    :key="reason"
+                    class="reason"
+                    :data-test="`reason-${reason}`"
+                    >{{ t(`w.reason.${reason}`) }}</span
+                  >
+                </div>
+              </td>
+              <td data-test="verdict">
+                <template v-if="server.verdict === null">{{ t('fleet.no_data') }}</template>
+                <template v-else>
+                  {{ lastAction(server) }}
+                  <div class="mu small">
+                    {{ dayAndTime(server.verdict.finished, t, locale) }} ·
+                    {{ t(`w.result.${server.verdict.result}`) }}
+                    <span v-if="!server.verdict.verified">· {{ t('fleet.unverified') }}</span>
+                  </div>
+                </template>
+              </td>
+              <td data-test="heartbeat">
+                {{
+                  server.heartbeat_at === null
+                    ? t('fleet.no_data')
+                    : ago(server.heartbeat_at, t, new Date(), true)
+                }}
+              </td>
+              <td data-test="machine">{{ server.machine_version ?? t('fleet.no_data') }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
   </main>
 </template>
 
 <style scoped>
-.scroll {
-  overflow-x: auto;
+.small {
+  font-size: 12px;
 }
-
-tr.red td[data-test='reasons'] {
-  color: var(--color-brand-primary);
-  font-weight: var(--font-weight-heading);
+.reason + .reason::before {
+  content: ' · ';
 }
 </style>

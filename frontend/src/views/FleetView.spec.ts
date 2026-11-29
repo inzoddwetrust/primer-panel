@@ -29,11 +29,14 @@ function server(name: string, extra: Partial<FleetServer> = {}): FleetServer {
       finished: '2026-11-24T11:00:00Z',
       verified: true,
     },
-    stacks: [{ stack: 'velo', release: 'v1.2.0' }],
+    stacks: [{ stack: 'velo', release: 'v1.2.0', services: null }],
     health: { healthy: 2, unhealthy: 0, starting: 0, none: 0 },
     ssl: { mode: 'letsencrypt', expires: '2027-02-01T00:00:00Z', renews_from: null },
     measured_at: '2026-11-24T12:00:00Z',
     reasons: [],
+    // DM-221: the fields of the card the API gives now
+    resources: null,
+    machine_update: null,
     ...extra,
   }
 }
@@ -46,6 +49,9 @@ describe('the fleet', () => {
   it('test_probe_DM_154_no_value_without_data', async () => {
     // Every field with no data says "no data" -- never a zero or a blank it
     // did not get. The pair: a zero that came is shown as zero.
+    // Changed by DM-221, by the dispatcher's word: the table of the fleet by
+    // the canvas -- its columns "last action", "link", "machine" and the card
+    // "nearest certificate"; the invariant is as it was.
     const bare = server('bare', {
       heartbeat_at: null,
       machine_version: null,
@@ -54,18 +60,15 @@ describe('the fleet', () => {
       health: null,
       ssl: null,
       measured_at: null,
+      reasons: ['no-heartbeat'],
     })
-    const zero = server('zero', { health: { healthy: 0, unhealthy: 0, starting: 0, none: 0 } })
-    const { wrapper } = await page(FleetView, {}, ME, { 'GET /api/v1/servers': [bare, zero] })
-    for (const field of ['stands', 'verdict', 'health', 'heartbeat', 'ssl']) {
+    const { wrapper } = await page(FleetView, {}, ME, { 'GET /api/v1/servers': [bare] })
+    for (const field of ['verdict', 'heartbeat', 'machine']) {
       expect(wrapper.get(`[data-test="server-bare"] [data-test="${field}"]`).text()).toBe(NO_DATA)
     }
-    expect(wrapper.get('[data-test="server-bare"] [data-test="machine"]').text()).toBe(
-      `${NO_DATA} (0.1.9)`,
-    )
-    expect(wrapper.get('[data-test="server-zero"] [data-test="health"]').text()).toBe(
-      '0 / 0 / 0 / 0',
-    )
+    expect(wrapper.get('[data-test="sum-ssl"] b').text()).toBe(NO_DATA)
+    // the pair: a zero that came -- no server works of one
+    expect(wrapper.get('[data-test="sum-working"] b').text()).toBe('0 of 1')
     // no field of the mockup without a source: no backup, no drift
     expect(wrapper.html()).not.toMatch(/backup|drift/i)
   })
@@ -74,12 +77,17 @@ describe('the fleet', () => {
     const first = server('z-red', { reasons: ['no-heartbeat', 'machine-behind'] })
     const second = server('a-green')
     const { wrapper } = await page(FleetView, {}, ME, { 'GET /api/v1/servers': [first, second] })
-    const names = wrapper.findAll('[data-test="name"]').map((cell) => cell.text())
+    // changed by DM-221: the name's cell carries the role's word under it; the
+    // reasons are the dictionary's words beside the state, none for a green one
+    const names = wrapper.findAll('[data-test="name"] a').map((cell) => cell.text())
     expect(names).toEqual(['z-red', 'a-green'])
     expect(wrapper.get('[data-test="server-z-red"] [data-test="reasons"]').text()).toContain(
-      BUILT_IN.en?.fleet.reason['no-heartbeat'],
+      BUILT_IN.en?.w.reason['no-heartbeat'],
     )
-    expect(wrapper.get('[data-test="server-a-green"] [data-test="reasons"]').text()).toBe('')
+    expect(wrapper.findAll('[data-test="server-a-green"] [data-test^="reason-"]')).toHaveLength(0)
+    expect(wrapper.get('[data-test="server-a-green"] [data-test="reasons"]').text()).toBe(
+      BUILT_IN.en?.w.state.ok,
+    )
   })
 
   it('says a verdict whose signature does not hold', async () => {

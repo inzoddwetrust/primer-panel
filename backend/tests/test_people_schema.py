@@ -40,7 +40,7 @@ def _differences(url: str) -> list[object]:
 
 
 def test_the_migrated_schema_is_the_models(migrated_db: str) -> None:
-    assert script_head() == "0003"  # changed by DM-153: the agent's tables
+    assert script_head() == "0004"  # changed by DM-221: commands.machine_from
     assert _differences(migrated_db) == []
 
 
@@ -57,7 +57,7 @@ def test_the_migrations_go_down_and_up_again(migrated_db: str) -> None:
     assert query_scalar(migrated_db, "SELECT to_regproc('audit_append_only')") is None
     command.upgrade(alembic_config(), "head")
     assert (
-        query_scalar(migrated_db, "SELECT version_num FROM alembic_version") == "0003"
+        query_scalar(migrated_db, "SELECT version_num FROM alembic_version") == "0004"
     )
     assert _differences(migrated_db) == []
 

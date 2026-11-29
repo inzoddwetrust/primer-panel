@@ -37,6 +37,7 @@ from fastapi import APIRouter, Depends
 from pridem.verbs import VERBS
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.access.permissions import Permission
 from app.access.rules import (
@@ -71,6 +72,7 @@ from app.audit.service import record
 from app.core.errors import ErrorClass, PanelError
 from app.core.state import Core, get_core
 from app.projects.models import Server
+from app.runs.who import SELF_UPDATE, StartedBy, started_by
 
 router = APIRouter(prefix="/api/v1")
 
@@ -206,6 +208,13 @@ async def queue_command(body: CommandIn, found: OnServer) -> CommandOut:
     return CommandOut.model_validate(await enqueue(found, body, needed_permission))
 
 
+async def _machine_now(session: AsyncSession, server_id: uuid.UUID) -> str | None:
+    """The machine of the box by its last heartbeat: what ``self-update`` is
+    updating from (DM-221) -- nowhere else to be read once it is done."""
+    state = await session.get(ServerState, server_id)
+    return None if state is None else state.machine_version
+
+
 async def enqueue(found: ServerScope, body: CommandIn, needed_of: Needed) -> Command:
     """The command, checked and queued: the one way into the queue (changed by
     DM-158: "apply" of a passport goes this way too, ``needed_of`` naming its
@@ -259,6 +268,9 @@ async def enqueue(found: ServerScope, body: CommandIn, needed_of: Needed) -> Com
         requested_by=scope.actor.user_id,
         confirmed_at=datetime.now(UTC) if is_destructive else None,
         state=CommandState.QUEUED.value,
+        machine_from=await _machine_now(scope.session, server.id)
+        if body.verb == SELF_UPDATE
+        else None,
     )
     scope.session.add(command)
     await scope.session.flush()
@@ -306,6 +318,7 @@ class RunOut(BaseModel):
     outcome: str | None
     verdict: dict[str, object] | None
     running: bool
+    started_by: StartedBy  # DM-221
 
 
 @router.get("/servers/{server_id}/runs")
@@ -319,6 +332,8 @@ async def list_runs(found: AboutServer) -> list[RunOut]:
         .order_by(Run.started_at.desc().nulls_last(), Run.run_id.desc())
         .limit(RUNS_SHOWN)
     )
+    found_rows = rows.all()
+    who = await started_by(found.scope.session, [run for run, _, _ in found_rows])
     return [
         RunOut(
             run_id=run.run_id,
@@ -331,8 +346,9 @@ async def list_runs(found: AboutServer) -> list[RunOut]:
             if result is None
             else {"result": result, "verified": verified},
             running=run.ended_at is None and result is None,
+            started_by=who[run.run_id],
         )
-        for run, result, verified in rows.all()
+        for run, result, verified in found_rows
     ]
 
 

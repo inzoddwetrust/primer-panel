@@ -227,7 +227,17 @@ def test_no_data_is_null_never_zero(world: World) -> None:
 def test_the_facts_of_a_full_form(world: World) -> None:
     server(world, "full", state=snapshot(health="starting"), verdicts=GREEN)
     [row] = fleet(world)
-    assert row["stacks"] == [{"stack": "velo", "release": "v1.2.0"}]
+    # changed by DM-221: a stack carries its containers (the card's "5 containers")
+    assert row["stacks"] == [
+        {
+            "stack": "velo",
+            "release": "v1.2.0",
+            "services": [
+                {"service": "app", "state": "running", "health": "starting"},
+                {"service": "frontend", "state": "running", "health": "healthy"},
+            ],
+        }
+    ]
     assert row["health"] == {"healthy": 1, "unhealthy": 0, "starting": 1, "none": 0}
     assert row["reasons"] == []  # starting is not unhealthy
     assert isinstance(row["ssl"], dict) and row["ssl"]["mode"] == "letsencrypt"

@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from pridem.report.box_snapshot import BoxSnapshot, Unmeasured
+from pridem.report.box_snapshot import BoxSnapshot, Memory, Space, StackPart, Unmeasured
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import TIMESTAMP, cast, select
 from sqlalchemy.dialects.postgresql import distinct_on
@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.access.actor import Actor
 from app.access.models import Membership
 from app.access.rules import AnyActor, ServerRead, ServerScope
-from app.agent.models import ServerState, Verdict
+from app.agent.models import Command, Run, ServerState, Verdict
 from app.core.database import get_db_reader
 from app.fleet.reasons import (
     PINNED_RELEASE,
@@ -39,6 +39,7 @@ from app.fleet.reasons import (
     stacks,
 )
 from app.projects.models import Project, Server
+from app.runs.who import SELF_UPDATE, MachineUpdate
 
 logger = logging.getLogger(__name__)
 
@@ -60,9 +61,36 @@ class VerdictRef(BaseModel):
     verified: bool
 
 
+class ServiceRef(BaseModel):
+    service: str
+    state: str
+    health: str
+
+
 class StackRef(BaseModel):
     stack: str
     release: str | None
+    # DM-221: the containers of every entry of the stack; None -- unmeasured
+    services: list[ServiceRef] | None = None
+
+
+class DiskRef(BaseModel):
+    path: str
+    total_bytes: int
+    free_bytes: int
+
+
+class MemoryRef(BaseModel):
+    total_bytes: int
+    available_bytes: int
+
+
+class ResourcesRef(BaseModel):
+    """The box's own measure (DM-221): every disk it measured, its memory --
+    ``None`` where it measured nothing."""
+
+    disk: list[DiskRef]
+    memory: MemoryRef | None
 
 
 class Health(BaseModel):
@@ -91,6 +119,9 @@ class FleetServer(BaseModel):
     health: Health | None
     ssl: SslRef | None
     measured_at: str | None
+    resources: ResourcesRef | None = None  # DM-221
+    # DM-221: the last green verified machine update -- "X -> Y"
+    machine_update: MachineUpdate | None = None
     reasons: list[RedReason]
 
 
@@ -187,6 +218,75 @@ async def server_card(
     return head
 
 
+def _services(part: StackPart) -> list[ServiceRef] | None:
+    if not isinstance(part.entries, list):
+        return None
+    found: list[ServiceRef] = []
+    for entry in part.entries:
+        if not isinstance(entry.services, list):
+            return None
+        found += [
+            ServiceRef(service=s.service, state=str(s.state), health=str(s.health))
+            for s in entry.services
+        ]
+    return found
+
+
+def _resources(snapshot: BoxSnapshot | None) -> ResourcesRef | None:
+    if snapshot is None:
+        return None
+    found = snapshot.resources
+    disks = [
+        DiskRef(
+            path=disk.path,
+            total_bytes=disk.space.total_bytes,
+            free_bytes=disk.space.free_bytes,
+        )
+        for disk in found.disk
+        if isinstance(disk.space, Space)
+    ]
+    memory = (
+        MemoryRef(
+            total_bytes=found.memory.total_bytes,
+            available_bytes=found.memory.available_bytes,
+        )
+        if isinstance(found.memory, Memory)
+        else None
+    )
+    return ResourcesRef(disk=disks, memory=memory)
+
+
+async def _machine_updates(
+    session: AsyncSession, ids: list[uuid.UUID]
+) -> dict[uuid.UUID, MachineUpdate]:
+    """The last green verified ``self-update`` of each server (DM-221)."""
+    finished = cast(Verdict.body["finished"].astext, TIMESTAMP(timezone=True))
+    rows = await session.execute(
+        select(
+            Verdict.server_id,
+            Verdict.run_id,
+            Verdict.body["args"],
+            Command.machine_from,
+        )
+        .join(Run, Run.run_id == Verdict.run_id)
+        .outerjoin(Command, Command.id == Run.command_id)
+        .where(
+            Verdict.server_id.in_(ids),
+            Verdict.verified.is_(True),
+            Verdict.body["verb"].astext == SELF_UPDATE,
+            Verdict.body["result"].astext == "green",
+        )
+        .ext(distinct_on(Verdict.server_id))
+        .order_by(Verdict.server_id, finished.desc(), Verdict.run_id.desc())
+    )
+    return {
+        server_id: MachineUpdate.of(
+            run_id, args.get("tag") if isinstance(args, dict) else None, before
+        )
+        for server_id, run_id, args, before in rows.all()
+    }
+
+
 async def describe(
     session: AsyncSession, rows: Sequence[tuple[Server, Project, ServerState | None]]
 ) -> list[FleetServer]:
@@ -213,6 +313,7 @@ async def describe(
         )
         for server_id, run_id, verb, result, ended, verified in last.all()
     }
+    updates = await _machine_updates(session, ids)
     now = datetime.now(UTC)
     fleet: list[FleetServer] = []
     for server, project, state in rows:
@@ -249,9 +350,12 @@ async def describe(
                     StackRef(
                         stack=part.stack,
                         release=part.release if isinstance(part.release, str) else None,
+                        services=_services(part),
                     )
                     for part in parts
                 ],
+                resources=_resources(snapshot),
+                machine_update=updates.get(server.id),
                 health=_health(snapshot),
                 ssl=_ssl(server.id, snapshot),
                 measured_at=None if snapshot is None else snapshot.measured_at,

@@ -1,3 +1,4 @@
+import type { StartedBy } from './fleet'
 // A server's card as the API gives it (DM-155): the head is the fleet's row;
 // the buttons are data of the API -- the verbs of the machine the person may
 // queue on this server, each with its form (the JSON Schema of the verb's own
@@ -34,6 +35,7 @@ export interface RunRow {
   outcome: string | null
   verdict: { result: string; verified: boolean } | null
   running: boolean
+  started_by: StartedBy
 }
 
 export function label(button: Button): string {

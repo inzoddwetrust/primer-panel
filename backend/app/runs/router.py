@@ -59,6 +59,13 @@ from app.core.errors import ErrorClass, PanelError
 from app.core.state import Core, get_core
 from app.runs.keys import KeyWait, key_wait, running_run
 from app.runs.status import ENDED, RunStatus, run_status
+from app.runs.who import (
+    SELF_UPDATE,
+    MachineUpdate,
+    StartedBy,
+    machine_from,
+    started_by,
+)
 
 router = APIRouter(prefix="/api/v1")
 
@@ -96,6 +103,9 @@ class RunPage(BaseModel):
     repeat: Repeat | None
     last_seq: int
     key_wait: KeyWait | None
+    # DM-221: who started it; what a machine update changed
+    started_by: StartedBy
+    machine_update: MachineUpdate | None
 
 
 async def _state_of(session: AsyncSession, server_id: uuid.UUID, run: Run) -> RunStatus:
@@ -201,7 +211,25 @@ async def run_page(run_id: str, found: AboutServer) -> RunPage:
         repeat=_repeat(found, header, machine),
         last_seq=len(lines),
         key_wait=await key_wait(session, run_id),
+        started_by=(await started_by(session, [run]))[run.run_id],
+        machine_update=await _machine_update(session, run, header, body),
     )
+
+
+async def _machine_update(
+    session: AsyncSession,
+    run: Run,
+    header: dict[str, object] | None,
+    verdict: dict[str, object] | None,
+) -> MachineUpdate | None:
+    """A ``self-update``: its tag -- by its verdict, or its journal's header
+    while it runs -- and the machine before it (DM-221)."""
+    if run.verb != SELF_UPDATE:
+        return None
+    told = verdict if verdict is not None else header
+    args = None if told is None else told.get("args")
+    tag = args.get("tag") if isinstance(args, dict) else None
+    return MachineUpdate.of(run.run_id, tag, await machine_from(session, run))
 
 
 def _event(name: str, data: object, seq: int | None = None) -> str:

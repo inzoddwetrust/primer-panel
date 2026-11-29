@@ -17,9 +17,36 @@ export interface FleetServer {
     finished: string
     verified: boolean
   } | null
-  stacks: { stack: string; release: string | null }[] | null
+  // DM-221: the containers of a stack -- null: unmeasured
+  stacks:
+    | {
+        stack: string
+        release: string | null
+        services: { service: string; state: string; health: string }[] | null
+      }[]
+    | null
   health: { healthy: number; unhealthy: number; starting: number; none: number } | null
   ssl: { mode: string; expires: string; renews_from: string | null } | null
   measured_at: string | null
   reasons: string[]
+  // DM-221: what the box measured of itself; the last machine update
+  resources: {
+    disk: { path: string; total_bytes: number; free_bytes: number }[]
+    memory: { total_bytes: number; available_bytes: number } | null
+  } | null
+  machine_update: MachineUpdate | null
+}
+
+// A green verified self-update: from what (null -- not known) to what (DM-221).
+export interface MachineUpdate {
+  from: string | null
+  to: string | null
+  run_id: string
+}
+
+// Who started a run (DM-221): a person of the Panel, or the machine's way.
+export interface StartedBy {
+  kind: 'person' | 'timer' | 'console' | 'panel' | 'unknown'
+  user_id?: string | null
+  name?: string | null
 }

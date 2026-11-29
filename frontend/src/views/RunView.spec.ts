@@ -1,3 +1,4 @@
+import { BUILT_IN } from '../texts'
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -45,6 +46,9 @@ function runPage(extra: Partial<RunPage> = {}): RunPage {
     repeat: null,
     last_seq: 0,
     key_wait: null,
+    // DM-221: who started it, a machine update's versions
+    started_by: { kind: 'panel' },
+    machine_update: null,
     ...extra,
   }
 }
@@ -95,6 +99,17 @@ function step(event: string, seq: number, extra: Record<string, unknown> = {}) {
 }
 
 describe('a run', () => {
+  it('says each step by its phrase, its code only under the details (DM-221)', async () => {
+    const { wrapper, streams } = await view({ [PAGE]: runPage() })
+    streams[0]?.send('line', step('step_started', 2))
+    streams[0]?.send('line', step('step_finished', 3, { status: 'ok', duration_s: 41 }))
+    await flushPromises()
+    const row = wrapper.get('[data-step="build"]')
+    expect(row.get('.n').text()).toBe(BUILT_IN.en?.w.step.build)
+    expect(row.text()).not.toContain('build ')
+    expect(wrapper.get('[data-test="technical"] [data-test="step-build"]').text()).toContain('ok')
+  })
+
   it('test_probe_DM_156_ladder_live', async () => {
     // A step appears with its step_started and changes with its
     // step_finished -- as the events come, before the run ends.

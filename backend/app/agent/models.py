@@ -106,6 +106,8 @@ class Command(Base):
     taken_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     run_id: Mapped[str | None] = mapped_column(String(32))
     refusal: Mapped[str | None] = mapped_column(String(32))
+    # self-update only: the box's machine when the command was asked (DM-221)
+    machine_from: Mapped[str | None] = mapped_column(String(64))
 
 
 class Run(Base):

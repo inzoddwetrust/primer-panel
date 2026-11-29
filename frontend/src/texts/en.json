@@ -1,5 +1,5 @@
 {
-  "title": "primer-panel",
+  "title": "Primer",
   "config_error": "Configuration is not available:",
   "login": {
     "heading": "Sign in to the Panel",
@@ -101,50 +101,73 @@
     "all_on": "On for all"
   },
   "menu": {
-    "fleet": "Fleet",
+    "fleet": "Servers",
     "projects": "Projects",
-    "admins": "Admins × permissions",
-    "me": "You"
+    "admins": "Admins",
+    "me": "My profile",
+    "sections": "Sections"
   },
   "fleet": {
-    "heading": "Fleet",
-    "none": "No servers yet.",
+    "heading": "Servers",
+    "none": "No servers yet. Connect the first one with the button on the right.",
     "no_data": "no data",
     "server": "Server",
     "project": "Project",
-    "role": "Role",
-    "stands": "What stands",
-    "verdict": "Last verdict",
-    "unverified": "signature does not hold",
-    "health": "Health",
-    "heartbeat": "Heartbeat",
+    "unverified": "the signature does not hold",
+    "heartbeat": "Link",
     "machine": "Machine",
-    "ssl": "Certificate",
-    "red": "Red",
-    "nothing_stands": "nothing stands",
-    "reason": {
-      "no-heartbeat": "not heard for 90 s",
-      "verdict-unverified": "verdict not verified",
-      "verdict-red": "red verdict",
-      "service-unhealthy": "a service unhealthy",
-      "machine-behind": "machine behind the release",
-      "ssl-due": "certificate due"
+    "connect": "Connect a server",
+    "state": "State",
+    "last_action": "Last action",
+    "sum": {
+      "working": "Working",
+      "of": "{n} of {total}",
+      "all_online": "all online",
+      "offline": "{n} offline",
+      "attention": "Need attention",
+      "no_errors": "no errors",
+      "machine": "Machine",
+      "current": "up to date",
+      "behind": "behind",
+      "everywhere": "everywhere {release}",
+      "behind_on": "on {n} — below {release}",
+      "ssl": "Nearest certificate",
+      "renews_itself": "renews itself",
+      "renew_by_hand": "renewed by hand"
     }
   },
   "server": {
-    "stands": "What stands (as measured)",
+    "stands": "What is installed",
     "actions": "Actions",
-    "no_actions": "No actions for you here.",
-    "queue": "Queue",
+    "no_actions": "Nothing here for you to run.",
+    "queue": "Run",
     "queued": "Queued:",
-    "type_name": "This wipes data. Type the server's name to go on:",
-    "sure": "This is prod. Are you sure?",
-    "ask_destructive": "the project's verb is destructive — confirm by the server's name",
-    "runs": "Runs",
-    "no_runs": "No runs yet.",
+    "type_name": "This erases data. To go on, type the server's name:",
+    "sure": "This is a production server. Are you sure?",
+    "ask_destructive": "the project's command is destructive — confirm by the server's name",
+    "runs": "History",
+    "no_runs": "Nothing has been done here yet.",
     "running": "running",
     "required": "Fill the required fields.",
-    "bad_json": "A field is not valid JSON."
+    "bad_json": "A field is not valid JSON.",
+    "of_project": "project {project}",
+    "latest": "the latest",
+    "newer": "{release} is out",
+    "ssl": "Certificate",
+    "until": "until {date}",
+    "disk": "Disk",
+    "memory": "Memory",
+    "free_of": "{free} GB free of {total}",
+    "nothing_stands": "Nothing is installed yet.",
+    "containers": "{n} containers",
+    "healthy": "healthy",
+    "ill": "{n} unhealthy",
+    "news": {
+      "updated_from": "The machine is updated: {from} → {to}",
+      "updated_to": "The machine is updated to {to}",
+      "by": "updated by {who}",
+      "details": "details"
+    }
   },
   "run": {
     "status": {
@@ -155,11 +178,35 @@
     },
     "repeat": "Repeat",
     "repeat_from_card": "Repeat it from the server's card",
-    "copy": "Copy for an LLM",
+    "copy": "Copy the report",
     "steps": "Steps",
-    "log": "Log",
+    "log": "The run's log",
     "no_log": "No log.",
-    "show_all": "Show all"
+    "show_all": "Show all",
+    "done_to": "{done} to {to}",
+    "happened": "What happened",
+    "no_steps": "No steps yet.",
+    "step_failed": "the run stopped here",
+    "step_skipped": "skipped",
+    "sum": {
+      "outcome": "Outcome",
+      "who": "Started by",
+      "start": "Start",
+      "took": "Took"
+    },
+    "outcome": {
+      "green": "All went well",
+      "red": "Failed",
+      "incomplete": "With a remark",
+      "abandoned": "Broken off",
+      "silent": "The server is silent",
+      "running": "Running"
+    },
+    "pill": {
+      "green": "Done",
+      "red": "Failed",
+      "incomplete": "With a remark"
+    }
   },
   "add_server": {
     "heading": "Add a server",
@@ -244,5 +291,295 @@
     "no_wait": "The run does not wait: add the key, the next run sees it.",
     "again": "The key was taken and refused once: GitHub has not spread it yet.",
     "run": "The run"
+  },
+  "w": {
+    "verb": {
+      "deploy": {
+        "do": "Roll out a new version",
+        "done": "Roll-out"
+      },
+      "rollback": {
+        "do": "Roll back",
+        "done": "Rollback"
+      },
+      "restart": {
+        "do": "Restart",
+        "done": "Restart"
+      },
+      "start": {
+        "do": "Start",
+        "done": "Start"
+      },
+      "stop": {
+        "do": "Stop",
+        "done": "Stop"
+      },
+      "install": {
+        "do": "Install",
+        "done": "Installation"
+      },
+      "update": {
+        "do": "Update by the passport",
+        "done": "Update by the passport"
+      },
+      "verb": {
+        "do": "Project command",
+        "done": "Project command"
+      },
+      "doctor": {
+        "do": "Check",
+        "done": "Server check"
+      },
+      "status": {
+        "do": "Check the state",
+        "done": "State check"
+      },
+      "self-update": {
+        "do": "Update the machine",
+        "done": "Machine update"
+      },
+      "ssl": {
+        "do": "Renew the certificate",
+        "done": "Certificate renewal"
+      },
+      "gc": {
+        "do": "Clean the disk",
+        "done": "Disk cleanup"
+      },
+      "backup": {
+        "do": "Backup",
+        "done": "Backup"
+      },
+      "db": {
+        "do": "Database",
+        "done": "Database work"
+      },
+      "seed": {
+        "do": "Fill with test data",
+        "done": "Test data"
+      },
+      "reinstall": {
+        "do": "Reinstall",
+        "done": "Reinstallation"
+      },
+      "destroy": {
+        "do": "Delete",
+        "done": "Deletion"
+      },
+      "register": {
+        "do": "Connect to the Panel",
+        "done": "Connection to the Panel"
+      },
+      "check": {
+        "do": "Check the repository",
+        "done": "Repository check"
+      },
+      "version": {
+        "do": "Machine version",
+        "done": "Machine version"
+      },
+      "state": {
+        "do": "State",
+        "done": "State"
+      },
+      "report": {
+        "do": "Report",
+        "done": "Report"
+      },
+      "logs": {
+        "do": "Logs",
+        "done": "Logs"
+      }
+    },
+    "group": {
+      "product": "Product",
+      "server": "Server",
+      "data": "Data",
+      "danger": "Dangerous",
+      "more": "More"
+    },
+    "step": {
+      "age_key": "Checked the passport's encryption key",
+      "agent_restart": "Restarted the link to the Panel",
+      "agent_service": "Set up the link to the Panel",
+      "backup_scope": "Chose what to save",
+      "box_key": "Checked the server's key",
+      "build": "Built the new version",
+      "check_lock": "Checked the versions of the dependencies",
+      "daemon_json": "Set up Docker",
+      "data_copy": "Copied the data",
+      "db_dump": "Took a snapshot of the database",
+      "db_migrate": "Updated the database's structure",
+      "db_reset": "Erased the database",
+      "db_restore": "Restored the database",
+      "db_swap": "Swapped in the restored database",
+      "deploy_key": "Checked the access to the repository",
+      "derive_env": "Put the settings together",
+      "egress": "Set up the way out to the internet",
+      "ensure_network": "Prepared the network",
+      "fetch_packages": "Fetched the packages",
+      "fetch_passport": "Read the server's passport",
+      "fetch_root": "Fetched the product's code",
+      "fetch_services": "Fetched the services' code",
+      "final_check": "Checked everything at the end",
+      "finalize": "Wrote down the result",
+      "forget_state": "Forgot the former state",
+      "frontend": "Built the site's pages",
+      "gc": "Cleared what was not needed",
+      "leftover": "Removed the temporary files",
+      "locale": "Set up the system's language",
+      "memory": "Checked the memory",
+      "migrate": "Updated the data's structure",
+      "nginx": "Set up the site's addresses",
+      "ops_key": "Checked the access to the passports' store",
+      "packages": "Installed the packages",
+      "pair_networks": "Linked the services together",
+      "password_login": "Closed the login by password",
+      "preflight": "Checked the server before the start",
+      "project_verb": "Ran the project's command",
+      "provision_host": "Prepared the server",
+      "register": "Connected the server to the Panel",
+      "release": "Checked the release",
+      "remove_files": "Removed the files",
+      "remove_objects": "Removed the containers and volumes",
+      "remove_timers": "Removed the schedule",
+      "render_env": "Wrote the settings",
+      "restore_timers": "Restored the schedule",
+      "schema": "Made sure the new machine reads the server's data",
+      "seams_check": "Checked the links between the parts",
+      "seams_verify": "Made sure the links work",
+      "seed": "Filled with test data",
+      "seed_reset": "Reset the test data",
+      "seeds": "Prepared the test data",
+      "service_restart": "Restarted the services",
+      "service_start": "Started the services",
+      "service_stop": "Stopped the services",
+      "ssl": "Issued the certificate",
+      "ssl_renew": "Renewed the certificate",
+      "start_restored": "Started what was restored",
+      "start_stopped": "Started what was stopped",
+      "stop_for_migrate": "Stopped for the data's update",
+      "stop_for_restore": "Stopped for the restore",
+      "swap": "Set up the swap",
+      "switch": "Switched to the new version",
+      "tests": "Ran the tests",
+      "timers": "Set up the schedule",
+      "tls_files": "Put the certificates in place",
+      "types": "Built the API's description",
+      "up": "Started the new version",
+      "wait_host_quiet": "Waited for the server to be free",
+      "write_key": "Checked the write key"
+    },
+    "step_unknown": "A step of the machine",
+    "role": {
+      "test": "test",
+      "prod": "production",
+      "preview": "preview"
+    },
+    "result": {
+      "green": "done",
+      "red": "failed",
+      "incomplete": "with a remark"
+    },
+    "state": {
+      "ok": "Working",
+      "attention": "Needs attention",
+      "offline": "Offline",
+      "unknown": "No data"
+    },
+    "reason": {
+      "no-heartbeat": "offline for more than 90 seconds",
+      "verdict-unverified": "the result is not confirmed by its signature",
+      "verdict-red": "the last action failed",
+      "service-unhealthy": "some containers are unhealthy",
+      "machine-behind": "the machine is behind the release",
+      "ssl-due": "the certificate is due"
+    },
+    "by": {
+      "you": "you",
+      "timer": "automatically",
+      "console": "from the console",
+      "panel": "through the Panel",
+      "unknown": ""
+    },
+    "time": {
+      "today": "today {time}",
+      "yesterday": "yesterday {time}",
+      "seconds_ago": "{n} seconds ago",
+      "minutes_ago": "{n} minutes ago",
+      "hours_ago": "{n} hours ago",
+      "days_ago": "{n} days ago",
+      "s": "{n} s",
+      "min": "{n} min",
+      "h": "{n} h",
+      "long_s_one": "{n} second",
+      "long_s_few": "{n} seconds",
+      "long_s_many": "{n} seconds",
+      "long_min_one": "{n} minute",
+      "long_min_few": "{n} minutes",
+      "long_min_many": "{n} minutes",
+      "long_h_one": "{n} hour",
+      "long_h_few": "{n} hours",
+      "long_h_many": "{n} hours",
+      "s_ago": "{n} s ago",
+      "today_at": "today at {time}",
+      "yesterday_at": "yesterday at {time}"
+    },
+    "error": {
+      "invalid": "The Panel did not take the request: check what is filled in.",
+      "forbidden": "You have no permission for this. Ask the project's admin.",
+      "not_found": "This is not here: it may have been removed, or you have no access to it.",
+      "conflict": "This cannot be done now: something has changed. Reload the page.",
+      "unavailable": "The service is not available now. Try again a little later.",
+      "too_many_requests": "Too many tries in a row. Wait a minute.",
+      "unauthorized": "Sign in again.",
+      "other": "Something went wrong. Try again.",
+      "network": "No link to the Panel. Check the internet.",
+      "timeout": "The Panel did not answer in time. Try again.",
+      "path": "This address is not the Panel's.",
+      "details": "Technical details",
+      "request": "Request"
+    },
+    "field": {
+      "action": "What to do",
+      "all": "Everything at once",
+      "confirm": "The server's name to confirm",
+      "dry_run": "Only show, change nothing",
+      "dump": "Database snapshot",
+      "follow": "Keep following",
+      "list_": "Show the list",
+      "llm": "Report for an AI",
+      "name": "Name",
+      "new_secrets": "New secrets",
+      "ops": "The passports' store",
+      "packages": "Packages",
+      "pairs": "Pairs",
+      "panel": "Panel",
+      "passport": "Passport",
+      "path": "Path",
+      "profile": "Profile",
+      "ref": "Version (a tag or a branch)",
+      "reset": "Reset",
+      "reset_all": "Reset everything",
+      "reset_only": "Reset only",
+      "run_id": "Run",
+      "server": "Server",
+      "service": "Service",
+      "source": "Source",
+      "stack": "Stack",
+      "tag": "Release",
+      "tail": "Last lines",
+      "tries": "Try",
+      "words": "The command's words"
+    },
+    "choice": {
+      "renew": "renew",
+      "status": "check the state",
+      "dump": "take a snapshot",
+      "restore": "restore",
+      "reset": "erase",
+      "migrate": "update the structure",
+      "connect": "connect"
+    }
   }
 }

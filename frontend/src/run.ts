@@ -1,3 +1,4 @@
+import type { MachineUpdate, StartedBy } from './fleet'
 // A run as the API gives it (DM-156), and its lines as the box sent them.
 //
 // The page shows every line as it came -- it adds, joins and invents nothing
@@ -21,6 +22,9 @@ export interface RunPage {
   repeat: { verb: string; args: Record<string, unknown>; sure: boolean; name: boolean } | null
   last_seq: number
   key_wait: KeyWait | null
+  // DM-221: who started it; what a machine update changed
+  started_by: StartedBy
+  machine_update: MachineUpdate | null
 }
 
 // A run waiting for a key to a repository (DM-159), as the API reads it from
