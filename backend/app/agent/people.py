@@ -75,6 +75,7 @@ from app.audit.service import record
 from app.core.errors import ErrorClass, PanelError
 from app.core.state import Core, get_core
 from app.projects.models import Server
+from app.runs.findings import Findings, findings_of
 from app.runs.who import SELF_UPDATE, StartedBy, started_by
 
 router = APIRouter(prefix="/api/v1")
@@ -358,6 +359,9 @@ class RunOut(BaseModel):
     verdict: dict[str, object] | None
     running: bool
     started_by: StartedBy  # DM-221
+    # DM-238: what it acted on and what it found -- the history says it in words
+    args: dict[str, object] | None
+    findings: Findings | None
 
 
 @router.get("/servers/{server_id}/runs")
@@ -365,7 +369,7 @@ async def list_runs(found: AboutServer) -> list[RunOut]:
     """The server's last runs, the last first; a run with no end and no
     verdict is running."""
     rows = await found.scope.session.execute(
-        select(Run, Verdict.body["result"].astext, Verdict.verified)
+        select(Run, Verdict.body, Verdict.verified)
         .outerjoin(Verdict, Verdict.run_id == Run.run_id)
         .where(Run.server_id == found.server.id)
         .order_by(Run.started_at.desc().nulls_last(), Run.run_id.desc())
@@ -382,13 +386,22 @@ async def list_runs(found: AboutServer) -> list[RunOut]:
             ended_at=run.ended_at,
             outcome=run.outcome,
             verdict=None
-            if result is None
-            else {"result": result, "verified": verified},
-            running=run.ended_at is None and result is None,
+            if body is None
+            else {"result": str(body.get("result")), "verified": verified},
+            running=run.ended_at is None and body is None,
             started_by=who[run.run_id],
+            args=_args_of(body),
+            findings=findings_of(body),
         )
-        for run, result, verified in found_rows
+        for run, body, verified in found_rows
     ]
+
+
+def _args_of(body: dict[str, object] | None) -> dict[str, object] | None:
+    """The arguments the run was given, as its verdict says (DM-238: the
+    history names what a run acted on -- "a copy of the database of X")."""
+    args = None if body is None else body.get("args")
+    return args if isinstance(args, dict) else None
 
 
 class ButtonOut(BaseModel):

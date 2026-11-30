@@ -229,6 +229,18 @@
   font-size: 12px;
   margin-bottom: -6px;
 }
+.p .modal .field {
+  font: inherit;
+  color: var(--hi);
+  background: var(--sf);
+  border: 1px solid var(--bd);
+  border-radius: 6px;
+  padding: 7px 10px;
+  max-width: 220px;
+}
+.p .modal .field[aria-invalid='true'] {
+  border-color: var(--err);
+}
 .p .modal .opt {
   display: flex;
   align-items: center;

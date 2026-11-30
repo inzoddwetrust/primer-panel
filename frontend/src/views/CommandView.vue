@@ -10,6 +10,7 @@ import { useRouter } from 'vue-router'
 import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
+import { dayAndTime } from '../when'
 import { verbWord } from '../words'
 
 const props = defineProps<{ serverId: string; commandId: string }>()
@@ -21,9 +22,14 @@ interface CommandOut {
   state: string
   refusal: string | null
   run_id: string | null
+  taken_at: string | null
 }
 
-const { t, te } = useI18n()
+// The time a taken command has to begin its run (PRIMER-PANEL-TZ-2 6; the
+// Panel's EXPIRE_AFTER, the envelope's expires_at): after it, expired.
+const TAKEN_FOR_MS = 10 * 60 * 1000
+
+const { t, te, locale } = useI18n()
 const api = useApi()
 const router = useRouter()
 const command = ref<CommandOut | null>(null)
@@ -81,6 +87,19 @@ const look = computed(() => {
   return 'wait'
 })
 
+// DM-238: a command the server took and began no run of yet has its time.
+const deadline = computed(() => {
+  const taken = command.value?.taken_at
+  if (command.value?.state !== 'taken' || !taken) return null
+  return dayAndTime(
+    new Date(Date.parse(taken) + TAKEN_FOR_MS).toISOString(),
+    t,
+    locale.value,
+    new Date(),
+    true,
+  )
+})
+
 const refusal = computed(() => {
   const code = command.value?.refusal
   if (!code) return null
@@ -117,6 +136,10 @@ const refusal = computed(() => {
             <template v-else-if="command.state === 'taken'">
               <b>{{ t('cmd.taken.title') }}</b>
               <span>{{ t('cmd.taken.text') }}</span>
+              <template v-if="deadline">{{ ' ' }}</template
+              ><span v-if="deadline" data-test="command-deadline">
+                {{ t('cmd.taken.deadline', { at: deadline }) }}</span
+              >
             </template>
             <template v-else-if="command.state === 'refused'">
               <b>{{ t('cmd.refused.title') }}</b>

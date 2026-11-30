@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import type { Act, Text } from '../actions'
+import { codeText } from '../codes'
 import { doctorRows, factsText, outcomeOf } from '../outcome'
 import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
@@ -120,6 +121,8 @@ const repeatAct = computed((): Act | null => {
       title: { key: 'act.dialog.repeat.title', params: { verb } },
       lines: [{ key: 'act.dialog.repeat.what' }],
       choice: null,
+      many: false,
+      field: null,
       chosen: null,
       warn: null,
       dangerous: repeat.name,
@@ -129,10 +132,10 @@ const repeatAct = computed((): Act | null => {
   }
 })
 
-async function queue(verb: string, args: Record<string, unknown>): Promise<void> {
+async function queue(verb: string, all: Record<string, unknown>[]): Promise<void> {
   const made = await api.post<{ id: string }>(apiPath`/api/v1/servers/${props.serverId}/commands`, {
     verb,
-    args,
+    args: all[0],
     confirmed: true,
   })
   repeating.value = null
@@ -153,6 +156,7 @@ const found = computed(() =>
       when: (moment: string) => dayAndTime(moment, t, locale.value, new Date(), true),
       size: (bytes: number) => sizeOf(bytes, t, locale.value),
       step: (name: string) => t(stepKey(name)),
+      code: (code: string, params: Record<string, unknown>) => codeText(locale.value, code, params),
     },
   ),
 )
@@ -164,7 +168,9 @@ const factSteps = computed(() =>
 )
 
 const checks = computed(() =>
-  run.value?.verb === 'doctor' ? doctorRows(run.value.findings ?? null) : [],
+  run.value?.verb === 'doctor'
+    ? doctorRows(run.value.findings ?? null, (code, params) => codeText(locale.value, code, params))
+    : [],
 )
 const checkedClean = computed(
   () =>
@@ -284,7 +290,7 @@ function seconds(value: unknown): string {
         >
       </div>
       <div v-if="found" class="res" :class="found.look" data-test="outcome">
-        <span class="st" :class="found.look === 'ok' ? 'ok' : 'half'" aria-hidden="true"></span>
+        <span class="st" :class="found.look" aria-hidden="true"></span>
         <div>
           <b data-test="outcome-title">{{ say(found.title) }}</b>
           <span data-test="outcome-text">{{ say(found.text) }}</span>
@@ -358,7 +364,12 @@ function seconds(value: unknown): string {
           <span class="ic half" aria-hidden="true"></span>
           <div class="t">
             <span class="n">{{ t(stepKey(check.name)) }}</span>
-            <span class="m">{{ t('outcome.diff_step') }}</span>
+            <span class="m" data-test="check-words">{{
+              t('outcome.finding', {
+                stack: check.stack,
+                words: check.words ?? t('outcome.diff_step'),
+              })
+            }}</span>
           </div>
         </div>
       </section>

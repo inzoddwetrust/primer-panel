@@ -10,6 +10,7 @@ const SAY: Say = {
   when: (moment) => `<${moment}>`,
   size: (bytes) => `${bytes} B`,
   step: (name) => `[${name}]`,
+  code: (code, params) => (code === 'known:code' ? `words ${JSON.stringify(params)}` : null),
 }
 
 function findings(extra: Partial<Findings> = {}): Findings {
@@ -107,9 +108,56 @@ describe('the outcome of a run by its facts', () => {
     expect(outcomeOf('self-update', 'green', put, SAY)?.title.key).toBe('outcome.machine_put.title')
   })
 
-  it('is none for a red run, a verb it does not know, or no verdict', () => {
-    const stood = findings({ steps: [step('release', { tag: 'v0.1.13', current: true })] })
-    expect(outcomeOf('self-update', 'red', stood, SAY)).toBeNull()
+  it('of a red run: where it stopped and why, in the words of its code (DM-238)', () => {
+    const red = (reason: Record<string, unknown> | null) =>
+      findings({
+        steps: [
+          step('fetch_root', {}),
+          { phase: 'p', stack: 's', name: 'build', status: 'failed', reason, verify: null },
+        ],
+      })
+    expect(outcomeOf('update', 'red', red({ code: 'known:code', path: '/x' }), SAY)).toEqual({
+      look: 'bad',
+      title: { key: 'outcome.red.title' },
+      text: {
+        key: 'outcome.red.step',
+        params: { step: '[build]', reason: 'words {"path":"/x"}' },
+      },
+      link: null,
+    })
+    expect(outcomeOf('update', 'red', red({ code: 'other:code' }), SAY)?.text).toEqual({
+      key: 'outcome.red.plain',
+      params: { step: '[build]' },
+    })
+    expect(outcomeOf('update', 'red', red(null), SAY)?.text.key).toBe('outcome.red.plain')
+    // a red run with no failed step: nothing made up
+    expect(outcomeOf('update', 'red', findings(), SAY)).toBeNull()
+  })
+
+  it('of a renewal: renewed, too early, or the end alone (DM-238)', () => {
+    const renewal = (renewed: unknown) =>
+      findings({
+        steps: [
+          step('ssl_renew', {
+            cert_expires: '2027-02-17T00:00:00Z',
+            renew_due: false,
+            ...(renewed === undefined ? {} : { renewed }),
+          }),
+        ],
+      })
+    expect(outcomeOf('ssl renew', 'green', renewal(true), SAY)?.title.key).toBe(
+      'outcome.ssl_renewed.title',
+    )
+    expect(outcomeOf('ssl renew', 'green', renewal(false), SAY)?.title.key).toBe(
+      'outcome.ssl_early.title',
+    )
+    expect(outcomeOf('ssl renew', 'green', renewal(undefined), SAY)?.title.key).toBe(
+      'outcome.ssl_fine.title',
+    )
+  })
+
+  it('is none for a verb it does not know, or no verdict', () => {
+    // changed by DM-238: a red run says where it stopped (the test above)
     expect(outcomeOf('gc', 'green', findings(), SAY)).toBeNull()
     expect(outcomeOf('doctor', 'green', null, SAY)).toBeNull()
     expect(outcomeOf('doctor', null, findings({ doctor_diff: [] }), SAY)).toBeNull()
@@ -122,8 +170,20 @@ describe('the steps of a check and the facts as text', () => {
       doctor_diff: [{ stack: 'shop', name: 'fetch_root', code: 'fetch_root:fetch' }],
       steps: [step('release', { tag: 'v0.1.13' }), step('quiet', null)],
     })
+    // changed by DM-238: each finding with the words of its code and values
     expect(doctorRows(found)).toEqual([
-      { stack: 'shop', name: 'fetch_root', code: 'fetch_root:fetch' },
+      { stack: 'shop', name: 'fetch_root', code: 'fetch_root:fetch', words: null },
+    ])
+    const valued = findings({
+      doctor_diff: [{ stack: 'shop', name: 'nginx', code: 'known:code', diff: 'a -> b' }],
+    })
+    expect(doctorRows(valued, SAY.code)).toEqual([
+      {
+        stack: 'shop',
+        name: 'nginx',
+        code: 'known:code',
+        words: 'words {"diff":"a -> b"}',
+      },
     ])
     expect(doctorRows(null)).toEqual([])
     expect(factsText(found)).toBe('- p/s/release: {"tag":"v0.1.13"}')

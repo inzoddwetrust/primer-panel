@@ -1,0 +1,68 @@
+// The words of the machine's codes (DM-238): the catalog of the pinned
+// machine, exported to texts/codes/en.json by a test of the backend, and the
+// same keys in every other language (texts/codes/<language>.json). A code
+// with its parameters -- a step's reason, a check's finding -- is said here
+// as the machine would say it in that language: a list of words as a shell
+// reads it, a moment of a step by `@at`, a parameter the machine left empty
+// by `@null:<name>`, an empty list by `@empty`. The templates are the
+// machine's own `{name}` form; vue-i18n does not compile them (its `@` and `|`
+// would break them).
+
+type Catalog = Record<string, string>
+
+const FILES = import.meta.glob<Catalog>('./texts/codes/*.json', { eager: true, import: 'default' })
+
+export const CODES: Readonly<Record<string, Catalog>> = Object.fromEntries(
+  Object.entries(FILES).map(([path, catalog]) => [
+    path.replace(/^\.\/texts\/codes\//, '').replace(/\.json$/, ''),
+    catalog,
+  ]),
+)
+
+const SAFE = /^[A-Za-z0-9@%+=:,./_-]+$/
+
+// One word as a shell reads it (Python's shlex.quote).
+function quote(word: string): string {
+  if (word === '') return "''"
+  return SAFE.test(word) ? word : "'" + word.split("'").join("'\"'\"'") + "'"
+}
+
+function present(catalog: Catalog, name: string, value: unknown): string {
+  if (value === null || value === undefined) return catalog[`@null:${name}`] ?? ''
+  if (Array.isArray(value)) {
+    return value.length === 0
+      ? (catalog['@empty'] ?? '')
+      : value.map((v) => quote(String(v))).join(' ')
+  }
+  if (typeof value === 'object') {
+    const fields = value as Record<string, unknown>
+    return fill(catalog['@at'] ?? '', (key) => String(fields[key] ?? ''))
+  }
+  return String(value)
+}
+
+function fill(template: string, value: (name: string) => string): string {
+  return template.replace(/\{([a-z_]+)\}/g, (_whole, name: string) => value(name))
+}
+
+// The words of `code` with its parameters in `language` (or English, when a
+// language has no file of codes); null -- a code no catalog knows.
+export function codeText(
+  language: string,
+  code: string,
+  params: Record<string, unknown>,
+): string | null {
+  const catalog = CODES[language] ?? CODES['en'] ?? {}
+  const template = catalog[code]
+  if (template === undefined) return null
+  return fill(template, (name) => present(catalog, name, params[name]))
+}
+
+// The parameters of a reason or a finding: everything but what names it.
+export function paramsOf(item: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(item)) {
+    if (!['code', 'what', 'stack', 'name'].includes(key)) out[key] = value
+  }
+  return out
+}

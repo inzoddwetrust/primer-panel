@@ -769,15 +769,10 @@
     "tag_test": "test only",
     "label": {
       "install": "Install {product}",
-      "update": "Update to the latest code",
-      "deploy": "Deploy {product} {tag}",
-      "deploy_bare": "Deploy {product}",
       "rollback": "Roll back to {release}",
       "rollback_bare": "Roll back",
       "seed": "Fill with samples",
       "doctor": "Check",
-      "self_update": "Update the machine to {tag}",
-      "self_update_bare": "Update the machine",
       "gc": "Clean the disk",
       "ssl": "Renew the certificate",
       "backup": "Backup",
@@ -794,17 +789,9 @@
     },
     "why": {
       "install": "Puts {product} on the server by its passport.",
-      "update_branch": "Branch {branch}: the server has {commit}.",
-      "update_commit": "The server has {commit}.",
-      "update_plain": "Puts the latest code of its branch.",
-      "behind": "The last check found new code on the branch.",
-      "deploy": "{release} of {date} stands now. The version is chosen in the window.",
-      "deploy_plain": "The version is chosen in the window.",
       "rollback": "Brings back the version that stood until {date}. If the database changed between the versions, the machine refuses: only a copy brings it back.",
       "seed": "Fills {product} with sample data.",
       "doctor": "Compares the server with its passport. Changes nothing.",
-      "self_update": "A newer one is out: {tag}. Does not touch {product}.",
-      "machine_latest": "The machine is the latest: {version}.",
       "gc": "Removes old builds. Does not touch the data.",
       "ssl_failed": "The automatic renewal failed {date}.",
       "ssl_due": "The certificate is valid until {date} — time to renew.",
@@ -818,16 +805,17 @@
     },
     "off": {
       "no_data": "No data on what stands on the server.",
-      "no_versions": "The Panel knows no version yet: none was deployed to the project's servers.",
       "no_previous": "The Panel does not know the previous version.",
       "machine_unknown": "The machine's version is unknown.",
       "no_copies": "No copy of a database yet.",
-      "no_entries": "No data on the server's stacks."
+      "no_bases": "No stack has a database."
     },
     "note": {
       "no_rollback": "A test server is not rolled back: it puts the code of its branch. To bring the old code back, revert the commit on the branch.",
       "ssl_auto": "HTTPS renews itself. A renewal button appears here only when it is time or a renewal failed.",
-      "ssl_passport": "The certificate comes with the server's passport."
+      "ssl_passport": "The certificate comes with the server's passport.",
+      "update_where_test": "Update — an icon at each component in “What is installed”. On a test server a service can be tried at another version; on production the product's release gives it.",
+      "update_where_prod": "Update — an icon at each component in “What is installed”. A service's version is given by the product's release."
     },
     "dialog": {
       "cancel": "Cancel",
@@ -838,17 +826,7 @@
         "what": "The machine puts {product} by the server's passport: sources, build, database, start. Usually a few minutes.",
         "confirm": "Install {product}"
       },
-      "update": {
-        "title": "Update {product} to the latest code",
-        "branch": "The server puts the latest code of branch {branch}.",
-        "plain": "The server puts the latest code of its branch.",
-        "now": "The server has {commit} now.",
-        "behind": "The last check found new code on the branch.",
-        "what": "What happens: build, database migration if there is one, start. The data stays. Usually a few minutes.",
-        "confirm": "Update to the latest code"
-      },
       "deploy": {
-        "title": "Deploy {product}",
         "version": "Version",
         "current": "stands now",
         "what": "What happens: build, database migration if there is one, start.",
@@ -877,7 +855,6 @@
       "self_update": {
         "title": "Update the machine",
         "version": "Version",
-        "what": "The server puts the new machine and restarts its agent. Does not touch {product}.",
         "confirm": "Update to {tag}"
       },
       "gc": {
@@ -944,7 +921,6 @@
         "stack": "Every container of {name} starts. The code and the data do not change.",
         "confirm": "Start {name}"
       },
-      "of": "{service} · {stack}",
       "repeat": {
         "title": "Repeat: {verb}",
         "what": "The machine repeats this run with the same settings.",
@@ -986,14 +962,16 @@
     },
     "taken": {
       "title": "The server took the command",
-      "text": "The run is starting — the page goes to it by itself."
+      "text": "The run is starting — the page goes to it by itself.",
+      "deadline": "If the run does not begin by {at}, the command expires."
     },
     "refused": {
       "title": "The server refused the command",
       "verb-unknown": "The machine on the server does not know this command — update the machine.",
       "args-refused": "The machine did not accept the command's settings.",
       "confirmation-missing": "The command came without a confirmation — run it again from the server's card.",
-      "expired": "The command grew old while it waited for the server."
+      "expired": "The command grew old while it waited for the server.",
+      "refused-before-run": "The machine refused before a run — the reason is in the agent's log on the server."
     },
     "expired": {
       "title": "The server did not take the command",
@@ -1044,7 +1022,122 @@
     },
     "doctor_all": "Every check matched the passport.",
     "diff_step": "differs from the passport",
-    "facts": "Facts of the steps"
+    "facts": "Facts of the steps",
+    "red": {
+      "title": "The run stopped",
+      "step": "Stopped at the step “{step}”: {reason}",
+      "plain": "Stopped at the step “{step}”."
+    },
+    "ssl_renewed": {
+      "title": "The certificate is renewed",
+      "text": "The new HTTPS certificate is valid until {date}."
+    },
+    "ssl_early": {
+      "title": "Too early to renew",
+      "text": "The HTTPS certificate is valid until {date}; the machine renews it itself when it is time."
+    },
+    "finding": "{stack} · {words}"
   },
-  "config_details": "Technical details"
+  "config_details": "Technical details",
+  "comp": {
+    "update": "Update",
+    "machine": {
+      "name": "Machine",
+      "latest": "the latest",
+      "newer": "a newer one: {tag}",
+      "latest_title": "Update the machine — it is the latest",
+      "update_title": "Update the machine to its newest release",
+      "what": "The server puts the new machine and restarts its agent. The brand, the product and the services stay.",
+      "parts": "parts: {n}",
+      "ill": "not well: {n}",
+      "heard": "last heard {ago}",
+      "next": "next {at}",
+      "note": "The machine's parts are state alone: the machine restarts and brings them up itself."
+    },
+    "part": {
+      "agent": "link to the Panel",
+      "edge": "the site's entry (nginx)",
+      "egress": "the proxy to the network",
+      "timer_gc": "schedule: disk cleaning",
+      "timer_ssl_renew": "schedule: HTTPS renewal"
+    },
+    "state": {
+      "active": "running",
+      "running": "running",
+      "inactive": "stopped",
+      "failed": "failed",
+      "activating": "starting",
+      "deactivating": "stopping",
+      "absent": "none",
+      "unknown": "unknown",
+      "exited": "stopped",
+      "restarting": "restarting"
+    },
+    "timer_state": {
+      "active": "on",
+      "inactive": "off",
+      "failed": "failed"
+    },
+    "brand": {
+      "name": "Brand",
+      "branch": "branch {branch}",
+      "behind": "the branch has newer",
+      "update_title": "Update the brand to the newest commit of its branch",
+      "title": "Update the brand",
+      "what_branch": "The server puts the newest commit of the brand's branch {branch}.",
+      "what_passport": "The server puts the brand's version the passport gives.",
+      "keeps": "The product's code and the services stay as they are.",
+      "confirm": "Update the brand",
+      "note_test": "The brand is the main component. “Update” puts the newest commit of the brand's branch and leaves the product's code and the services.",
+      "note_prod": "The brand is the main component. “Update” puts the brand's version of the passport and leaves the product's code and the services."
+    },
+    "product": {
+      "title": "Update {name}",
+      "deploy_title": "Deploy {name}",
+      "now": "The server has {release} now.",
+      "no_tags": "The machine knows no release tag of the product.",
+      "what_branch": "The server puts the newest code of branch {branch}.",
+      "what_tag": "The server puts {tag} of the passport.",
+      "behind": "The branch has new code.",
+      "behind_short": "the branch has newer",
+      "services": "The services follow the product's lock.",
+      "confirm": "Update {name}",
+      "update_title": "Update {name} to the newest code of its branch",
+      "deploy_hint": "Deploy another version of {name}"
+    },
+    "service": {
+      "title": "Update {name}",
+      "now": "{release} stands now.",
+      "what": "With no version the machine puts the newest the product's range allows.",
+      "holds": "The version holds until the product's next update.",
+      "confirm": "Update to the newest compatible",
+      "confirm_version": "Put {version}",
+      "field": "Version (optional)",
+      "field_hint": "For example 4.2.1 — only within the product's range; outside it the machine refuses.",
+      "tried": "tried, the lock says {locked}",
+      "update_title": "Try another version of {name}"
+    },
+    "job": {
+      "line": "One-off jobs: {jobs}",
+      "done": "{job} · done {at}",
+      "never": "{job} · never run yet"
+    },
+    "instance": {
+      "now": "now the instance",
+      "put": "Put another instance",
+      "later": "Available once the server's passport moves to the store."
+    }
+  },
+  "hist": {
+    "update_brand": "Brand update",
+    "update_component": "Update of {name}",
+    "update_component_version": "Update of {name} to {version}",
+    "deploy": "Deploy of {ref}",
+    "self_update": "Machine update to {tag}",
+    "db_dump": "Database copy of {stack}",
+    "db_restore": "Database restore of {stack}",
+    "restart": "Restart of {name}",
+    "stop": "Stop of {name}",
+    "start": "Start of {name}"
+  }
 }

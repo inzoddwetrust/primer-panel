@@ -29,6 +29,10 @@ export interface FleetServer {
               entry: string
               persistent: boolean
               services: { service: string; state: string; health: string }[] | null
+              // DM-238: the entry has a database; null -- unmeasured or unsaid
+              database?: boolean | null
+              // DM-238: its one-shot jobs, each with its last good end
+              jobs?: { job: string; last?: { result: string; at: string } }[] | null
             }[]
           | null
       }[]
@@ -43,6 +47,57 @@ export interface FleetServer {
     memory: { total_bytes: number; available_bytes: number } | null
   } | null
   machine_update: MachineUpdate | null
+  // DM-238: the components as the machine says them, and its parts; absent
+  // or null -- a machine that does not say them
+  components?: Components | null
+  machine_parts?: MachinePart[] | Unmeasured | null
+}
+
+// The machine's own form (box-state, DM-237 + DM-231): a part it could not
+// measure is `{unmeasured: code}`.
+export interface Unmeasured {
+  unmeasured: string
+}
+export interface Remote {
+  head?: { commit: string; committed_at: string }
+  tags: { tag: string; commit: string; tagged_at: string }[]
+}
+export interface Components {
+  machine: { version: string }
+  product:
+    | {
+        stack: string
+        release: string | Unmeasured
+        ref: string
+        kind: 'branch' | 'tag'
+        instance?: string
+        remote: Remote | Unmeasured
+      }
+    | Unmeasured
+  brand: {
+    slot: string
+    repo: string
+    ref: string
+    kind: 'branch' | 'tag'
+    release: string | Unmeasured
+    remote: Remote | Unmeasured
+  }[]
+  services:
+    | { stack: string; release: string | Unmeasured; locked: string | Unmeasured; tried: boolean }[]
+    | Unmeasured
+}
+export interface MachinePart {
+  part: string
+  state: string
+  next_at?: string
+}
+
+export function measured<T>(value: T | Unmeasured | null | undefined): value is T {
+  return (
+    value !== null &&
+    value !== undefined &&
+    !(typeof value === 'object' && 'unmeasured' in (value as object))
+  )
 }
 
 // A green verified self-update: from what (null -- not known) to what (DM-221).

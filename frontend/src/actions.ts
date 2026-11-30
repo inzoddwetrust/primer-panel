@@ -46,14 +46,20 @@ export interface Dialog {
   title: Text
   lines: Text[]
   choice: { label: Text; options: Option[]; initial: string } | null
+  // DM-238: the choice is of several (check boxes, all checked at first) --
+  // one command for each chosen
+  many: boolean
+  // DM-238: an optional field to type, with its pattern (a service's version):
+  // empty -- the machine chooses
+  field: { label: Text; hint: Text; pattern: string } | null
   // Lines that follow the choice (what a restore loses, by its copy).
   chosen: ((choice: string | null) => Text[]) | null
   // A red line of what the person risks, without a tick (a stop on prod).
   warn: Text | null
   // Dangerous: what is lost is said, and the confirmation waits for a tick.
   dangerous: boolean
-  confirm: (choice: string | null) => Text
-  args: (choice: string | null) => Record<string, unknown>
+  confirm: (choice: string | null, typed?: string) => Text
+  args: (choice: string | null, typed?: string) => Record<string, unknown>
 }
 
 export interface Act {
@@ -127,18 +133,20 @@ const DAY_MS = 86_400_000
 // moment of renewal (the machine's own window is the box's renews_from).
 const DUE_DAYS = 7
 
-const raw = (v: string): Text => ({ key: 'common.raw', params: { v } })
-const text = (key: string, params?: Record<string, string | number>): Text =>
+export const raw = (v: string): Text => ({ key: 'common.raw', params: { v } })
+export const text = (key: string, params?: Record<string, string | number>): Text =>
   params === undefined ? { key } : { key, params }
 
-function can(known: Known, verb: string): boolean {
+export function can(known: Known, verb: string): boolean {
   return known.buttons.some((b) => b.verb === verb)
 }
 
 // A release as the page shows it: a commit by its 7 first signs, a tag as it is.
 export function shortRelease(release: string | null): string | null {
   if (release === null) return null
-  return /^[0-9a-f]{40}$/.test(release) ? release.slice(0, 7) : release
+  // a commit, whole or shortened (a brand's release is its commit's 12 signs,
+  // DM-238), by its 7 first signs; a tag as it is
+  return /^[0-9a-f]{7,40}$/.test(release) ? release.slice(0, 7) : release
 }
 
 // "v0.1.13" and "0.1.13" compared by their numbers; a part that is no number
@@ -156,21 +164,6 @@ export function compareVersions(a: string, b: string): number {
     if (d !== 0) return d
   }
   return 0
-}
-
-// The machine's releases newer than the box's, the newest first: the tags of
-// the button `self-update` (its field `tag`).
-export function newerMachines(known: Known): string[] {
-  const button = known.buttons.find((b) => b.verb === 'self-update')
-  const field = button?.schema.properties['tag'] as { enum?: unknown } | undefined
-  const tags = Array.isArray(field?.enum)
-    ? field.enum.filter((t): t is string => typeof t === 'string')
-    : []
-  const version = known.server.machine_version
-  if (version === null) return []
-  return tags
-    .filter((tag) => compareVersions(tag, version) > 0)
-    .sort((a, b) => compareVersions(b, a))
 }
 
 // Whether the certificate is to be renewed by hand: the timer's renewal
@@ -194,6 +187,17 @@ export function entriesOf(server: FleetServer): Entry[] | null {
   return found
 }
 
+// The entries whose database can be copied (DM-238): those the machine says
+// have one (`database: true`); a machine that says it of none -- every entry,
+// as before it said it.
+export function basesOf(server: FleetServer): string[] {
+  const entries = entriesOf(server) ?? []
+  if (entries.every((e) => e.database === undefined || e.database === null)) {
+    return entries.map((e) => e.entry)
+  }
+  return entries.filter((e) => e.database === true).map((e) => e.entry)
+}
+
 // What a reinstall or a removal keeps: the volumes of a persistent entry.
 function lostAndKept(server: FleetServer): Text[] {
   const entries = entriesOf(server)
@@ -206,7 +210,7 @@ function lostAndKept(server: FleetServer): Text[] {
   return lines
 }
 
-function simple(
+export function simple(
   id: string,
   verb: string,
   label: Text,
@@ -224,6 +228,8 @@ function simple(
     tag: null,
     dialog: {
       choice: null,
+      many: false,
+      field: null,
       chosen: null,
       warn: null,
       dangerous: false,
@@ -260,78 +266,6 @@ function productActs(known: Known, installed: boolean | null): { acts: Act[]; no
     }
     return { acts, notes }
   }
-  const root = known.releases?.root ?? null
-  const rootStack = server.stacks?.find((s) => s.stack === root) ?? server.stacks?.[0] ?? null
-  const commit = shortRelease(rootStack?.release ?? null)
-  if (test) {
-    if (can(known, 'update')) {
-      const why =
-        known.branch !== null && commit !== null
-          ? text('act.why.update_branch', { branch: known.branch, commit })
-          : commit !== null
-            ? text('act.why.update_commit', { commit })
-            : text('act.why.update_plain')
-      const lines: Text[] = [
-        known.branch !== null
-          ? text('act.dialog.update.branch', { branch: known.branch })
-          : text('act.dialog.update.plain'),
-      ]
-      if (commit !== null) lines.push(text('act.dialog.update.now', { commit }))
-      if (known.behind !== null) lines.push(text('act.dialog.update.behind'))
-      lines.push(text('act.dialog.update.what'))
-      acts.push(
-        simple(
-          'update',
-          'update',
-          text('act.label.update'),
-          why,
-          {
-            title: text('act.dialog.update.title', { product }),
-            lines,
-            confirm: () => text('act.dialog.update.confirm'),
-          },
-          { main: true, off: unknown },
-        ),
-      )
-    }
-  } else if (can(known, 'deploy')) {
-    const deployed = known.releases?.deployed ?? []
-    const current = known.releases?.current ?? null
-    const fresh = deployed.find((tag) => tag !== current?.release) ?? deployed[0] ?? null
-    acts.push({
-      id: 'deploy',
-      verb: 'deploy',
-      main: true,
-      label:
-        fresh === null
-          ? text('act.label.deploy_bare', { product })
-          : text('act.label.deploy', { product, tag: fresh }),
-      why:
-        current === null
-          ? text('act.why.deploy_plain')
-          : text('act.why.deploy', { release: current.release, date: known.when(current.at) }),
-      off: unknown ?? (deployed.length === 0 ? text('act.off.no_versions') : null),
-      tag: null,
-      dialog: {
-        title: text('act.dialog.deploy.title', { product }),
-        lines: [text('act.dialog.deploy.what')],
-        choice: {
-          label: text('act.dialog.deploy.version'),
-          options: deployed.map((tag) => ({
-            value: tag,
-            title: raw(tag),
-            ...(tag === current?.release ? { hint: [text('act.dialog.deploy.current')] } : {}),
-          })),
-          initial: fresh ?? '',
-        },
-        chosen: null,
-        warn: null,
-        dangerous: false,
-        confirm: (tag) => text('act.dialog.deploy.confirm', { tag: tag ?? '' }),
-        args: (tag) => ({ ref: tag }),
-      },
-    })
-  }
   if (!test && can(known, 'rollback')) {
     const previous = known.releases?.previous ?? null
     const current = known.releases?.current ?? null
@@ -357,6 +291,8 @@ function productActs(known: Known, installed: boolean | null): { acts: Act[]; no
     )
   }
   if (test && can(known, 'seed')) acts.push(seedAct(known, unknown))
+  // DM-238: an update is at each component, in "Что установлено"
+  notes.push(text(test ? 'act.note.update_where_test' : 'act.note.update_where_prod'))
   if (test) notes.push(text('act.note.no_rollback'))
   return { acts, notes }
 }
@@ -408,7 +344,6 @@ function seedAct(known: Known, unknown: Text | null): Act {
 
 function serverActs(known: Known): { acts: Act[]; notes: Text[] } {
   const server = known.server
-  const product = server.project.name
   const acts: Act[] = []
   const notes: Text[] = []
   if (can(known, 'doctor')) {
@@ -419,47 +354,6 @@ function serverActs(known: Known): { acts: Act[]; notes: Text[] } {
         confirm: () => text('act.dialog.doctor.confirm'),
       }),
     )
-  }
-  if (can(known, 'self-update')) {
-    const newer = newerMachines(known)
-    const newest = newer[0] ?? null
-    const version = server.machine_version
-    acts.push({
-      id: 'self-update',
-      verb: 'self-update',
-      main: false,
-      label:
-        newest === null
-          ? text('act.label.self_update_bare')
-          : text('act.label.self_update', { tag: newest }),
-      why:
-        newest !== null
-          ? text('act.why.self_update', { tag: newest, product })
-          : version !== null
-            ? text('act.why.machine_latest', { version })
-            : null,
-      off:
-        version === null
-          ? text('act.off.machine_unknown')
-          : newest === null
-            ? text('act.why.machine_latest', { version })
-            : null,
-      tag: null,
-      dialog: {
-        title: text('act.dialog.self_update.title'),
-        lines: [text('act.dialog.self_update.what', { product })],
-        choice: {
-          label: text('act.dialog.self_update.version'),
-          options: newer.map((tag) => ({ value: tag, title: raw(tag) })),
-          initial: newest ?? '',
-        },
-        chosen: null,
-        warn: null,
-        dangerous: false,
-        confirm: (tag) => text('act.dialog.self_update.confirm', { tag: tag ?? '' }),
-        args: (tag) => ({ tag }),
-      },
-    })
   }
   if (can(known, 'gc')) {
     acts.push(
@@ -516,14 +410,14 @@ function dataActs(known: Known, installed: boolean | null): Act[] {
     )
   }
   if (!can(known, 'db')) return acts
-  const entries = (entriesOf(server) ?? []).map((e) => e.entry)
+  const entries = basesOf(server)
   acts.push({
     id: 'db-dump',
     verb: 'db',
     main: false,
     label: text('act.label.dump'),
     why: entries.length ? text('act.why.dump', { entries: entries.join(', ') }) : null,
-    off: unknown ?? (entries.length === 0 ? text('act.off.no_entries') : null),
+    off: unknown ?? (entries.length === 0 ? text('act.off.no_bases') : null),
     tag: null,
     dialog: {
       title: text('act.dialog.dump.title'),
@@ -533,6 +427,9 @@ function dataActs(known: Known, installed: boolean | null): Act[] {
         options: entries.map((entry) => ({ value: entry, title: raw(entry) })),
         initial: entries[0] ?? '',
       },
+      // DM-238: every base checked at first, a command for each
+      many: true,
+      field: null,
       chosen: null,
       warn: null,
       dangerous: false,
@@ -563,6 +460,8 @@ function dataActs(known: Known, installed: boolean | null): Act[] {
         })),
         initial: first?.path ?? '',
       },
+      many: false,
+      field: null,
       chosen: (path) => {
         const copy = byPath.get(path ?? '')
         return copy
@@ -679,6 +578,8 @@ function serviceAct(
       title: text(`act.dialog.${action}.title`, { name }),
       lines,
       choice: null,
+      many: false,
+      field: null,
       chosen: null,
       warn: action === 'stop' && prod ? text('act.dialog.stop.prod') : null,
       dangerous: false,

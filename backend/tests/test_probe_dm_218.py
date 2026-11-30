@@ -149,8 +149,9 @@ def test_the_releases_the_panel_knows_are_written_out() -> None:
     Panel's own pin, the last of it.
 
     Changed by DM-226, by the dispatcher's word: the raise of the machine's
-    pin to v0.1.13 adds its row."""
+    pin to v0.1.13 adds its row. Changed by DM-238, by the dispatcher's word:
+    the raise to v0.1.14 adds its row."""
     import pridem
 
-    assert verbs.MACHINE_RELEASES == ("v0.1.12", "v0.1.13")
+    assert verbs.MACHINE_RELEASES == ("v0.1.12", "v0.1.13", "v0.1.14")
     assert verbs.MACHINE_RELEASES[-1] == f"v{pridem.__version__}"

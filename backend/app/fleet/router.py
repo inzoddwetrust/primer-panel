@@ -76,6 +76,11 @@ class EntryRef(BaseModel):
     entry: str
     persistent: bool
     services: list[ServiceRef] | None
+    # DM-238: the entry has a database (its app names DATABASE_URL); None --
+    # unmeasured, or a machine that does not say it
+    database: bool | None = None
+    # DM-238: its one-shot jobs and when each last ended well; None -- as above
+    jobs: list[dict[str, object]] | None = None
 
 
 class StackRef(BaseModel):
@@ -135,6 +140,12 @@ class FleetServer(BaseModel):
     resources: ResourcesRef | None = None  # DM-221
     # DM-221: the last green verified machine update -- "X -> Y"
     machine_update: MachineUpdate | None = None
+    # DM-238: the server's components as the machine says them (machine,
+    # product, brand by slot, services -- TZ of the machine 0.7.47 Q) and the
+    # parts of the machine -- its own form, as it comes (an unmeasured part
+    # is ``{"unmeasured": code}``); None -- a machine that does not say them
+    components: dict[str, object] | None = None
+    machine_parts: list[dict[str, object]] | dict[str, object] | None = None
     reasons: list[RedReason]
 
 
@@ -258,9 +269,31 @@ def _entries(part: StackPart) -> list[EntryRef] | None:
                 ServiceRef(service=s.service, state=str(s.state), health=str(s.health))
                 for s in entry.services
             ],
+            database=entry.database if isinstance(entry.database, bool) else None,
+            jobs=None
+            if entry.jobs is None
+            else [job.model_dump(mode="json") for job in entry.jobs],
         )
         for entry in part.entries
     ]
+
+
+def _components(snapshot: BoxSnapshot | None) -> dict[str, object] | None:
+    if snapshot is None or snapshot.components is None:
+        return None
+    dumped: dict[str, object] = snapshot.components.model_dump(mode="json")
+    return dumped
+
+
+def _machine_parts(
+    snapshot: BoxSnapshot | None,
+) -> list[dict[str, object]] | dict[str, object] | None:
+    if snapshot is None or snapshot.machine_parts is None:
+        return None
+    if isinstance(snapshot.machine_parts, Unmeasured):
+        unmeasured: dict[str, object] = snapshot.machine_parts.model_dump(mode="json")
+        return unmeasured
+    return [part.model_dump(mode="json") for part in snapshot.machine_parts]
 
 
 def _resources(snapshot: BoxSnapshot | None) -> ResourcesRef | None:
@@ -387,6 +420,8 @@ async def describe(
                     for part in parts
                 ],
                 resources=_resources(snapshot),
+                components=_components(snapshot),
+                machine_parts=_machine_parts(snapshot),
                 machine_update=updates.get(server.id),
                 health=_health(snapshot),
                 ssl=_ssl(server.id, snapshot),

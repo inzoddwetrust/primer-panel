@@ -4,6 +4,9 @@
 // never a field typed blind -- and the confirmation named by the action. A
 // dangerous one says what is lost and waits for the tick "I understand what I
 // am doing". The window is the confirmation: what it queues goes confirmed.
+// Changed by DM-238: a choice of several (check boxes, all checked at first;
+// a command each), and an optional field with its pattern (a service's
+// version: empty -- the machine chooses).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Act, Text } from '../actions'
@@ -13,13 +16,15 @@ import LiveButton from './LiveButton.vue'
 const props = defineProps<{
   act: Act
   offline?: boolean
-  queue: (verb: string, args: Record<string, unknown>) => Promise<void>
+  queue: (verb: string, all: Record<string, unknown>[]) => Promise<void>
 }>()
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 
 const dialog = computed(() => props.act.dialog)
 const choice = ref<string | null>(dialog.value.choice?.initial ?? null)
+const chosenMany = ref<string[]>(dialog.value.choice?.options.map((o) => o.value) ?? [])
+const typed = ref('')
 const understood = ref(false)
 const error = ref<unknown>(null)
 const root = ref<HTMLElement | null>(null)
@@ -28,16 +33,28 @@ function say(text: Text): string {
   return t(text.key, text.params ?? {})
 }
 
+const typedWell = computed(() => {
+  const field = dialog.value.field
+  return field === null || typed.value === '' || new RegExp(field.pattern).test(typed.value)
+})
+
 const ready = computed(
   () =>
     (!dialog.value.dangerous || understood.value) &&
-    (dialog.value.choice === null || (choice.value !== null && choice.value !== '')),
+    typedWell.value &&
+    (dialog.value.choice === null ||
+      (dialog.value.many
+        ? chosenMany.value.length > 0
+        : choice.value !== null && choice.value !== '')),
 )
 
 async function go(): Promise<boolean> {
   error.value = null
   try {
-    await props.queue(props.act.verb, dialog.value.args(choice.value))
+    const all = dialog.value.many
+      ? chosenMany.value.map((value) => dialog.value.args(value, typed.value))
+      : [dialog.value.args(choice.value, typed.value)]
+    await props.queue(props.act.verb, all)
     return true
   } catch (failure: unknown) {
     error.value = failure
@@ -73,7 +90,25 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
         </p>
         <template v-if="dialog.choice">
           <div class="lab">{{ say(dialog.choice.label) }}</div>
-          <div role="radiogroup" :aria-label="say(dialog.choice.label)" data-test="choices">
+          <div
+            v-if="dialog.many"
+            role="group"
+            :aria-label="say(dialog.choice.label)"
+            data-test="choices"
+          >
+            <label
+              v-for="option in dialog.choice.options"
+              :key="option.value"
+              class="opt"
+              :class="{ on: chosenMany.includes(option.value) }"
+              :data-test="`choice-${option.value}`"
+            >
+              <input v-model="chosenMany" type="checkbox" :value="option.value" />
+              <span>{{ say(option.title) }}</span>
+              <span v-if="option.hint" class="d">{{ option.hint.map(say).join(' · ') }}</span>
+            </label>
+          </div>
+          <div v-else role="radiogroup" :aria-label="say(dialog.choice.label)" data-test="choices">
             <label
               v-for="option in dialog.choice.options"
               :key="option.value"
@@ -86,6 +121,19 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
               <span v-if="option.hint" class="d">{{ option.hint.map(say).join(' · ') }}</span>
             </label>
           </div>
+        </template>
+        <template v-if="dialog.field">
+          <label class="lab" :for="`f-${act.id}`">{{ say(dialog.field.label) }}</label>
+          <input
+            :id="`f-${act.id}`"
+            v-model.trim="typed"
+            class="field"
+            inputmode="decimal"
+            autocomplete="off"
+            :aria-invalid="!typedWell"
+            data-test="dialog-field"
+          />
+          <p class="mu" data-test="dialog-field-hint">{{ say(dialog.field.hint) }}</p>
         </template>
         <p
           v-for="(line, i) in dialog.chosen ? dialog.chosen(choice) : []"
@@ -115,7 +163,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
           :done="t('act.done')"
           test-id="dialog-confirm"
         >
-          {{ say(dialog.confirm(choice)) }}
+          {{ say(dialog.confirm(choice, typed)) }}
         </LiveButton>
       </div>
     </div>

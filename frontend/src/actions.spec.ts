@@ -1,131 +1,17 @@
 import { describe, expect, it } from 'vitest'
+import { button, COPY, known, server } from './servers.fixtures'
 import {
   certificateDue,
   compareVersions,
   containerActs,
   entryActs,
-  newerMachines,
   serverBoard,
   shortRelease,
-  type Copy,
   type Known,
-  type Releases,
 } from './actions'
-import type { FleetServer } from './fleet'
-import type { Button } from './server'
 
 // The rules of the server's actions (DM-229), written out: by the role, by
 // what stands, by the person's rights; each window's arguments literally.
-
-const NOW = new Date('2026-11-29T12:00:00Z')
-
-function button(verb: string, extra: Partial<Button> = {}): Button {
-  return {
-    verb,
-    preset: {},
-    schema: { type: 'object', properties: {} },
-    positionals: [],
-    sure: false,
-    name: 'never',
-    destructive_options: {},
-    sure_below: null,
-    ...extra,
-  }
-}
-const MACHINE = button('self-update', {
-  schema: {
-    type: 'object',
-    properties: { tag: { type: 'string', enum: ['v0.1.11', 'v0.1.12', 'v0.1.13'] } },
-  },
-})
-const EVERY = [
-  'doctor',
-  'start',
-  'stop',
-  'restart',
-  'install',
-  'update',
-  'deploy',
-  'rollback',
-  'reinstall',
-  'destroy',
-  'db',
-  'backup',
-  'seed',
-  'gc',
-  'ssl',
-].map((verb) => button(verb))
-
-function server(extra: Partial<FleetServer> = {}): FleetServer {
-  return {
-    id: 's1',
-    name: 'alpha-test',
-    role: 'test',
-    project: { id: 'p', slug: 'alpha', name: 'Alpha', kind: 'product' },
-    heartbeat_at: null,
-    machine_version: '0.1.12',
-    machine_release: '0.1.13',
-    verdict: null,
-    stacks: [
-      {
-        stack: 'shop',
-        release: '97634c4e1f2a3b4c5d6e7f8091a2b3c4d5e6f708',
-        services: [],
-        entries: [
-          {
-            entry: 'shop',
-            persistent: false,
-            services: [{ service: 'app', state: 'running', health: 'healthy' }],
-          },
-          { entry: 'files', persistent: true, services: [] },
-        ],
-      },
-    ],
-    health: null,
-    ssl: {
-      mode: 'letsencrypt',
-      expires: '2027-02-17T00:00:00Z',
-      renews_from: '2027-01-18T00:00:00Z',
-    },
-    measured_at: null,
-    reasons: [],
-    resources: null,
-    machine_update: null,
-    ...extra,
-  }
-}
-
-const RELEASES: Releases = {
-  root: 'shop',
-  current: { release: 'v1.1.0', at: '2026-11-20T10:00:00Z', run_id: 'r1' },
-  previous: { release: 'v1.0.0', at: '2026-11-10T10:00:00Z', run_id: 'r2' },
-  deployed: ['v1.2.0', 'v1.1.0'],
-}
-const COPY: Copy = {
-  entry: 'shop',
-  path: '/opt/pridem/backups/r3/shop.dump',
-  bytes: 1048576,
-  kind: 'manual',
-  at: '2026-11-28T23:10:00Z',
-  run_id: 'r3',
-}
-
-function known(extra: Partial<Known> = {}): Known {
-  return {
-    server: server(),
-    buttons: [...EVERY, MACHINE],
-    releases: RELEASES,
-    copies: [COPY],
-    branch: 'dev',
-    behind: null,
-    profiles: null,
-    renewFailed: null,
-    when: (moment) => `<${moment}>`,
-    size: (bytes) => `${bytes} B`,
-    now: NOW,
-    ...extra,
-  }
-}
 
 function ids(k: Known): Record<string, string[]> {
   return Object.fromEntries(serverBoard(k).groups.map((g) => [g.group, g.acts.map((a) => a.id)]))
@@ -140,35 +26,33 @@ function act(k: Known, id: string) {
 }
 
 describe('the actions of a server', () => {
-  it('are by role: a test server updates, a production one deploys and rolls back', () => {
+  it('are by role; no update in the actions -- it is at each component (DM-238)', () => {
+    // changed by DM-238: "update to the latest code", "deploy" and "update the
+    // machine" left the actions for the components' own updates
     expect(ids(known())).toEqual({
-      product: ['update', 'seed'],
-      server: ['doctor', 'self-update', 'gc'],
+      product: ['seed'],
+      server: ['doctor', 'gc'],
       data: ['backup', 'db-dump', 'db-restore'],
       danger: ['reinstall', 'destroy'],
     })
-    expect(ids(known({ server: server({ role: 'preview' }) })).product).toEqual(['update', 'seed'])
-    expect(ids(known({ server: server({ role: 'prod' }) })).product).toEqual(['deploy', 'rollback'])
+    expect(ids(known({ server: server({ role: 'preview' }) })).product).toEqual(['seed'])
+    expect(ids(known({ server: server({ role: 'prod' }) })).product).toEqual(['rollback'])
+    const notes = (role: string) =>
+      serverBoard(known({ server: server({ role }) })).groups[0]?.notes.map((n) => n.key)
+    expect(notes('test')).toEqual(['act.note.update_where_test', 'act.note.no_rollback'])
+    expect(notes('prod')).toEqual(['act.note.update_where_prod'])
   })
 
   it('offer "Install" alone when nothing stands, and nothing of data or danger', () => {
     expect(ids(known({ server: server({ stacks: [] }) }))).toEqual({
       product: ['install'],
-      server: ['doctor', 'self-update', 'gc'],
+      server: ['doctor', 'gc'],
     })
   })
 
   it('are inactive, with a phrase, while the stacks of the server are unknown', () => {
     const k = known({ server: server({ stacks: null }) })
-    for (const id of [
-      'update',
-      'seed',
-      'backup',
-      'db-dump',
-      'db-restore',
-      'reinstall',
-      'destroy',
-    ]) {
+    for (const id of ['seed', 'backup', 'db-dump', 'db-restore', 'reinstall', 'destroy']) {
       expect(act(k, id).off?.key, id).toBe('act.off.no_data')
     }
     expect(act(k, 'doctor').off).toBeNull()
@@ -184,8 +68,6 @@ describe('the actions of a server', () => {
 
   it('send each its arguments', () => {
     const k = known()
-    expect(act(k, 'update').dialog.args(null)).toEqual({})
-    expect(act(k, 'self-update').dialog.args('v0.1.13')).toEqual({ tag: 'v0.1.13' })
     expect(act(k, 'db-dump').dialog.args('files')).toEqual({ action: 'dump', stack: 'files' })
     expect(act(k, 'db-restore').dialog.args(COPY.path)).toEqual({
       action: 'restore',
@@ -196,7 +78,6 @@ describe('the actions of a server', () => {
     expect(act(k, 'reinstall').dialog.args(null)).toEqual({ confirm: 'alpha-test' })
     expect(act(k, 'destroy').dialog.args(null)).toEqual({ confirm: 'alpha-test' })
     const prod = known({ server: server({ role: 'prod' }) })
-    expect(act(prod, 'deploy').dialog.args('v1.2.0')).toEqual({ ref: 'v1.2.0' })
     expect(act(prod, 'rollback').dialog.args(null)).toEqual({})
   })
 
@@ -209,46 +90,42 @@ describe('the actions of a server', () => {
     expect(dangerous).toEqual(['db-restore', 'reinstall', 'destroy'])
   })
 
+  it('copy the databases the machine says there are, each chosen, all at first (DM-238)', () => {
+    const entries = (database: (boolean | null | undefined)[]) =>
+      server({
+        stacks: [
+          {
+            stack: 'shop',
+            release: null,
+            services: [],
+            entries: database.map((db, i) => ({
+              entry: `e${i}`,
+              persistent: false,
+              services: [],
+              ...(db === undefined ? {} : { database: db }),
+            })),
+          },
+        ],
+      })
+    const dump = (k: Known) => act(k, 'db-dump')
+    const with3 = known({ server: entries([true, false, true]) })
+    expect(dump(with3).dialog.many).toBe(true)
+    expect(dump(with3).dialog.choice?.options.map((o) => o.value)).toEqual(['e0', 'e2'])
+    expect(dump(with3).dialog.args('e2')).toEqual({ action: 'dump', stack: 'e2' })
+    // a machine that does not say it: every entry, as before
+    expect(
+      dump(known({ server: entries([undefined, undefined]) })).dialog.choice?.options.map(
+        (o) => o.value,
+      ),
+    ).toEqual(['e0', 'e1'])
+    // none has one: inactive, saying so
+    expect(dump(known({ server: entries([false, false]) })).off?.key).toBe('act.off.no_bases')
+  })
+
   it('say what a reinstall loses and keeps, by the entries', () => {
     const lines = act(known(), 'reinstall').dialog.lines
     expect(lines).toContainEqual({ key: 'act.why.lost', params: { list: 'shop' } })
     expect(lines).toContainEqual({ key: 'act.why.kept', params: { list: 'files' } })
-  })
-
-  it('deploy the newest tag that does not stand, and mark the one that does', () => {
-    const k = known({ server: server({ role: 'prod' }) })
-    const deploy = act(k, 'deploy')
-    expect(deploy.label).toEqual({
-      key: 'act.label.deploy',
-      params: { product: 'Alpha', tag: 'v1.2.0' },
-    })
-    expect(deploy.dialog.choice?.initial).toBe('v1.2.0')
-    expect(deploy.dialog.choice?.options.map((o) => [o.value, o.hint?.[0]?.key ?? null])).toEqual([
-      ['v1.2.0', null],
-      ['v1.1.0', 'act.dialog.deploy.current'],
-    ])
-    const none = known({
-      server: server({ role: 'prod' }),
-      releases: { ...RELEASES, deployed: [], previous: null },
-    })
-    expect(act(none, 'deploy').off?.key).toBe('act.off.no_versions')
-    expect(act(none, 'rollback').off?.key).toBe('act.off.no_previous')
-  })
-
-  it('offer only a newer machine; none newer -- inactive with the version', () => {
-    expect(newerMachines(known())).toEqual(['v0.1.13'])
-    expect(newerMachines(known({ server: server({ machine_version: '0.1.11' }) }))).toEqual([
-      'v0.1.13',
-      'v0.1.12',
-    ])
-    const latest = known({ server: server({ machine_version: '0.1.13' }) })
-    expect(newerMachines(latest)).toEqual([])
-    expect(act(latest, 'self-update').off).toEqual({
-      key: 'act.why.machine_latest',
-      params: { version: '0.1.13' },
-    })
-    const unknown = known({ server: server({ machine_version: null }) })
-    expect(act(unknown, 'self-update').off?.key).toBe('act.off.machine_unknown')
   })
 
   it('offer the certificate only when due or when the timer failed', () => {
@@ -286,17 +163,6 @@ describe('the actions of a server', () => {
       stack: 'shop',
       profile: 'demo',
     })
-  })
-
-  it('say the branch and the commit of a test server; the last check behind', () => {
-    const update = act(known({ behind: 'dev' }), 'update')
-    expect(update.why).toEqual({
-      key: 'act.why.update_branch',
-      params: { branch: 'dev', commit: '97634c4' },
-    })
-    expect(update.dialog.lines.map((l) => l.key)).toContain('act.dialog.update.behind')
-    const ahead = act(known(), 'update')
-    expect(ahead.dialog.lines.map((l) => l.key)).not.toContain('act.dialog.update.behind')
   })
 })
 
@@ -358,5 +224,6 @@ describe('the helpers', () => {
     expect(compareVersions('v0.1.13', '0.1.13')).toBe(0)
     expect(shortRelease('97634c4e1f2a3b4c5d6e7f8091a2b3c4d5e6f708')).toBe('97634c4')
     expect(shortRelease('v4.2.0')).toBe('v4.2.0')
+    expect(shortRelease('fedcba987654')).toBe('fedcba9') // DM-238: a brand's 12 signs
   })
 })

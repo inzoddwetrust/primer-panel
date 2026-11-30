@@ -76,6 +76,65 @@ function standing(role: string) {
   }
 }
 
+// DM-238: the same server as a machine with components says it -- the
+// machine and its parts, a brand, the product, a service; the product's
+// entry has a database and a one-off job, the service's none.
+const HEAD = '0123456789abcdef0123456789abcdef01234567'
+function components(role: string) {
+  const old = standing(role)
+  const [shop, store] = old.stacks
+  return {
+    ...old,
+    stacks: [
+      {
+        ...shop,
+        entries: [
+          {
+            ...shop!.entries[0]!,
+            database: true,
+            jobs: [{ job: 'migrate', last: { result: 'ok', at: '2026-11-28T10:00:00Z' } }],
+          },
+        ],
+      },
+      { ...store, entries: [{ ...store!.entries[0]!, database: false }] },
+    ],
+    components: {
+      machine: { version: '0.1.12' },
+      product: {
+        stack: 'shop',
+        release: HASH,
+        ref: 'dev',
+        kind: 'branch',
+        instance: 'beta',
+        remote: {
+          head: { commit: HEAD, committed_at: '2026-11-29T10:00:00Z' },
+          tags: [
+            { tag: 'v1.2.0', commit: HEAD, tagged_at: '2026-11-29T10:00:00Z' },
+            { tag: 'v1.1.0', commit: HASH, tagged_at: '2026-11-20T10:00:00Z' },
+          ],
+        },
+      },
+      brand: [
+        {
+          slot: 'skin',
+          repo: 'git@x:o/brand.git',
+          ref: 'main',
+          kind: 'branch',
+          release: 'fedcba987654',
+          remote: { head: { commit: HEAD, committed_at: '2026-11-29T10:00:00Z' }, tags: [] },
+        },
+      ],
+      services: [{ stack: 'store', release: 'v4.2.0', locked: 'v4.2.0', tried: false }],
+    },
+    machine_parts: [
+      { part: 'agent', state: 'active' },
+      { part: 'edge', state: 'running' },
+      { part: 'egress', state: 'running' },
+      { part: 'timer:gc', state: 'active', next_at: '2026-11-30T02:00:00Z' },
+    ],
+  }
+}
+
 const NONE = { type: 'object', properties: {} }
 function button(verb: string, extra: Partial<Button> = {}): Button {
   return {
@@ -173,15 +232,16 @@ describe('a server’s card', () => {
     // (`command`, `queue`, a field per argument) are gone with it; every
     // button of the card -- now through its window -- still queues its own
     // verb with its own arguments, written out.
+    // Changed by DM-238, by the dispatcher's word: the updates left the
+    // actions for the components' own buttons -- written out the same way;
+    // the claim is the same.
     const expected: Record<
       string,
       Record<string, { verb: string; args: Record<string, unknown> }>
     > = {
       test: {
-        update: { verb: 'update', args: {} },
         seed: { verb: 'seed', args: { list_: true } },
         doctor: { verb: 'doctor', args: {} },
-        'self-update': { verb: 'self-update', args: { tag: 'v0.1.13' } },
         gc: { verb: 'gc', args: {} },
         backup: { verb: 'backup', args: {} },
         'db-dump': { verb: 'db', args: { action: 'dump', stack: 'shop' } },
@@ -191,6 +251,10 @@ describe('a server’s card', () => {
         },
         reinstall: { verb: 'reinstall', args: { confirm: 'alpha-test' } },
         destroy: { verb: 'destroy', args: { confirm: 'alpha-test' } },
+        'update-machine': { verb: 'self-update', args: { tag: 'v0.1.13' } },
+        'update-brand': { verb: 'update', args: { component: 'brand' } },
+        'update-shop': { verb: 'update', args: { component: 'shop' } },
+        'update-store': { verb: 'update', args: { component: 'store' } },
         'restart-shop': { verb: 'restart', args: { stack: 'shop' } },
         'stop-shop': { verb: 'stop', args: { stack: 'shop' } },
         'restart-shop-app': { verb: 'restart', args: { stack: 'shop', service: 'app' } },
@@ -202,18 +266,19 @@ describe('a server’s card', () => {
         'stop-store-s3': { verb: 'stop', args: { stack: 'store', service: 's3' } },
       },
       prod: {
-        deploy: { verb: 'deploy', args: { ref: 'v1.2.0' } },
+        'update-shop': { verb: 'deploy', args: { ref: 'v1.2.0' } },
+        'update-brand': { verb: 'update', args: { component: 'brand' } },
         rollback: { verb: 'rollback', args: {} },
       },
     }
     for (const [role, buttons] of Object.entries(expected)) {
-      const { wrapper } = await card(standing(role))
+      const { wrapper } = await card(components(role))
       const shown = wrapper
         .findAll('button[data-test^="button-"]')
         .map((b) => String(b.attributes('data-test')).replace(/^button-/, ''))
       for (const [id, body] of Object.entries(buttons)) {
         expect(shown).toContain(id)
-        const { wrapper: fresh, asked } = await card(standing(role))
+        const { wrapper: fresh, asked } = await card(components(role))
         await press(fresh, id)
         const posts = asked.filter((a) => a.method === 'POST').map((a) => a.body)
         expect(posts, id).toEqual([{ ...body, confirmed: true }])
@@ -246,16 +311,21 @@ describe('a server’s card', () => {
     expect(wrapper.find('[data-test="understand"]').exists()).toBe(false)
   })
 
-  it('has the buttons of its role: test -- the latest code; prod -- a version', async () => {
-    const test = await card(standing('test'))
-    expect(ids(test.wrapper, 'product')).toEqual(['update', 'seed'])
+  it('has the buttons of its role; an update is at each component, none in the actions', async () => {
+    // changed by DM-238: no update, deploy or machine update in the actions
+    const test = await card(components('test'))
+    expect(ids(test.wrapper, 'product')).toEqual(['seed'])
+    expect(ids(test.wrapper, 'server')).toEqual(['doctor', 'gc'])
     expect(test.wrapper.get('[data-test="group-product"]').text()).toContain(
       BUILT_IN.en?.act.note.no_rollback,
     )
-    const prod = await card(standing('prod'))
-    expect(ids(prod.wrapper, 'product')).toEqual(['deploy', 'rollback'])
-    expect(prod.wrapper.get('[data-test="button-deploy"]').text()).toBe('Deploy Alpha v1.2.0')
+    const prod = await card(components('prod'))
+    expect(ids(prod.wrapper, 'product')).toEqual(['rollback'])
     expect(prod.wrapper.get('[data-test="button-rollback"]').text()).toBe('Roll back to v1.0.0')
+    // a service on prod has no update: the product's release gives its version
+    expect(test.wrapper.find('[data-test="button-update-store"]').exists()).toBe(true)
+    expect(prod.wrapper.find('[data-test="button-update-store"]').exists()).toBe(false)
+    expect(prod.wrapper.find('[data-test="button-update-shop"]').exists()).toBe(true)
     // no "check the state", no "more", no form
     for (const wrapper of [test.wrapper, prod.wrapper]) {
       expect(wrapper.find('[data-test="button-status"]').exists()).toBe(false)
@@ -275,31 +345,43 @@ describe('a server’s card', () => {
   })
 
   it('keeps "update the machine" inactive, with a phrase, when it is the latest', async () => {
-    const latest = await card({ ...standing('test'), machine_version: '0.1.13' })
-    const button = latest.wrapper.get('[data-test="button-self-update"]')
+    // changed by DM-238: the machine's update is at the machine's line
+    const server = components('test')
+    const latest = await card({
+      ...server,
+      components: { ...server.components, machine: { version: '0.1.13' } },
+    })
+    const button = latest.wrapper.get('[data-test="button-update-machine"]')
     expect((button.element as HTMLButtonElement).disabled).toBe(true)
-    expect(latest.wrapper.get('[data-test="why-self-update"]').text()).toBe(
-      'The machine is the latest: 0.1.13.',
-    )
-    const behind = await card()
+    expect(button.attributes('title')).toBe(BUILT_IN.en?.comp.machine.latest_title)
+    const behind = await card(components('test'))
     expect(
-      (behind.wrapper.get('[data-test="button-self-update"]').element as HTMLButtonElement)
+      (behind.wrapper.get('[data-test="button-update-machine"]').element as HTMLButtonElement)
         .disabled,
     ).toBe(false)
+    // a machine that says no components: its line and its update all the same
+    const old = await card(standing('test'))
+    expect(old.wrapper.find('[data-test="button-update-machine"]').exists()).toBe(true)
+    expect(old.wrapper.find('[data-test="button-update-shop"]').exists()).toBe(false)
   })
 
-  it('shows the containers with their states and buttons by state', async () => {
-    const { wrapper } = await card()
-    const worker = wrapper.get('[data-test="container-shop-worker"]')
-    expect(worker.text()).toContain('stopped')
-    expect(worker.findAll('button').map((b) => b.text())).toEqual(['Start'])
-    const app = wrapper.get('[data-test="container-shop-app"]')
-    expect(app.findAll('button').map((b) => b.text())).toEqual(['Restart', 'Stop'])
-    // the root's containers are open, a service's are folded
-    expect(wrapper.findAll('details.ctrs').map((d) => d.attributes('open') !== undefined)).toEqual([
-      true,
-      false,
-    ])
+  it('shows every container with its state and ↻ ■ ▶ by state, with words to hover', async () => {
+    // changed by DM-238: icons with a title; every container in sight
+    for (const server of [standing('test'), components('test')]) {
+      const { wrapper } = await card(server)
+      const worker = wrapper.get('[data-test="container-shop-worker"]')
+      expect(worker.text()).toContain('stopped')
+      expect(worker.findAll('button').map((b) => [b.text(), b.attributes('title')])).toEqual([
+        ['▶', 'Start'],
+      ])
+      const app = wrapper.get('[data-test="container-shop-app"]')
+      expect(app.findAll('button').map((b) => [b.text(), b.attributes('aria-label')])).toEqual([
+        ['↻', 'Restart'],
+        ['■', 'Stop'],
+      ])
+      expect(wrapper.find('[data-test="container-store-s3"]').isVisible()).toBe(true)
+      expect(wrapper.findAll('details').filter((d) => d.classes('ctrs'))).toHaveLength(0)
+    }
   })
 
   it('says in the window that a server not connected makes the command wait', async () => {
@@ -346,13 +428,160 @@ describe('a server’s card', () => {
     expect(behind.wrapper.get('[data-test="behind"]').text()).toBe(
       BUILT_IN.en?.server.behind_branch,
     )
-    // and the window of the update says so
-    await behind.wrapper.get('[data-test="button-update"]').trigger('click')
-    expect(behind.wrapper.findAll('[data-test="dialog-line"]').map((l) => l.text())).toContain(
-      BUILT_IN.en?.act.dialog.update.behind,
+    // changed by DM-238: the window of the product's update says the branch has
+    // newer by what the box's mirror holds, not by the last check
+    const mirror = await card(components('test'))
+    await mirror.wrapper.get('[data-test="button-update-shop"]').trigger('click')
+    expect(mirror.wrapper.findAll('[data-test="dialog-line"]').map((l) => l.text())).toContain(
+      BUILT_IN.en?.comp.product.behind,
     )
     const clean = await card(standing('test'), found([]))
     expect(clean.wrapper.find('[data-test="behind"]').exists()).toBe(false)
+  })
+
+  it('shows the components: the machine with its parts, the brand, the product, a service (DM-238)', async () => {
+    const { wrapper } = await card(components('test'))
+    const installed = wrapper.get('[data-test="installed"]')
+    expect(installed.findAll('[data-test^="comp-"]').map((c) => c.attributes('data-test'))).toEqual(
+      ['comp-machine', 'comp-brand', 'comp-shop', 'comp-store'],
+    )
+    // the machine's parts: their state alone, no button
+    const parts = wrapper.get('[data-test="comp-machine"]')
+    expect(parts.get('[data-test="part-agent"]').text()).toContain(BUILT_IN.en?.comp.part.agent)
+    expect(parts.get('[data-test="part-timer:gc"]').text()).toContain(
+      BUILT_IN.en?.comp.timer_state.active,
+    )
+    expect(parts.findAll('[data-test^="part-"] button')).toHaveLength(0)
+    expect(wrapper.get('[data-test="machine-line"]').text()).toContain('v0.1.13')
+    // the brand: its instance, its branch, newer on it, its slot, its word
+    const brand = wrapper.get('[data-test="comp-brand"]')
+    expect(brand.text()).toContain('beta')
+    expect(brand.text()).toContain(BUILT_IN.en?.comp.brand.behind)
+    expect(brand.get('[data-test="slot-skin"]').text()).toContain('fedcba9')
+    expect(brand.text()).toContain('Brand beta')
+    expect(brand.get('[data-test="button-update-brand"]').text()).toContain(
+      BUILT_IN.en?.comp.update,
+    )
+    // the product's line names its own version (the live check: not a service's)
+    expect(wrapper.get('[data-test="comp-shop"]').text()).toContain('97634c4')
+    expect(wrapper.get('[data-test="comp-store"]').text()).toContain('v4.2.0')
+    // its one-off job, until the machine names its container
+    expect(wrapper.get('[data-test="jobs-shop"]').text()).toContain('migrate')
+    // the instance in the head, and "put another" inactive with its phrase
+    expect(wrapper.get('[data-test="instance"]').text()).toBe('beta')
+    const put = wrapper.get('[data-test="put-instance"]')
+    expect((put.element as HTMLButtonElement).disabled).toBe(true)
+    expect(put.attributes('title')).toBe(BUILT_IN.en?.comp.instance.later)
+    // a service tried at another version says so, and what the lock gives
+    const tried = components('test')
+    const trying = await card({
+      ...tried,
+      components: {
+        ...tried.components,
+        services: [{ stack: 'store', release: 'v4.3.0', locked: 'v4.2.0', tried: true }],
+      },
+    })
+    expect(trying.wrapper.get('[data-test="comp-store"]').text()).toContain(
+      'tried, the lock says v4.2.0',
+    )
+    expect(wrapper.get('[data-test="comp-store"]').text()).not.toContain('tried')
+    // the pair: on prod no "put another", no service update
+    const prod = await card(components('prod'))
+    expect(prod.wrapper.find('[data-test="put-instance"]').exists()).toBe(false)
+  })
+
+  it('copies each chosen database, one command each, all chosen at first (DM-238)', async () => {
+    const server = components('test')
+    const both = {
+      ...server,
+      stacks: server.stacks.map((stack) => ({
+        ...stack,
+        entries: stack.entries.map((e) => ({ ...e, database: true })),
+      })),
+    }
+    const { wrapper, asked, router } = await card(both)
+    await wrapper.get('[data-test="button-db-dump"]').trigger('click')
+    const boxes = wrapper.findAll('[data-test="choices"] input[type="checkbox"]')
+    expect(boxes.map((b) => (b.element as HTMLInputElement).checked)).toEqual([true, true])
+    await wrapper.get('[data-test="dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(asked.filter((a) => a.method === 'POST').map((a) => a.body)).toEqual([
+      { verb: 'db', args: { action: 'dump', stack: 'shop' }, confirmed: true },
+      { verb: 'db', args: { action: 'dump', stack: 'store' }, confirmed: true },
+    ])
+    expect(router.currentRoute.value.name).toBe('command')
+    // none chosen: nothing to confirm
+    const again = await card(both)
+    await again.wrapper.get('[data-test="button-db-dump"]').trigger('click')
+    for (const box of again.wrapper.findAll('[data-test="choices"] input[type="checkbox"]')) {
+      await box.setValue(false)
+    }
+    expect(
+      (again.wrapper.get('[data-test="dialog-confirm"]').element as HTMLButtonElement).disabled,
+    ).toBe(true)
+  })
+
+  it('updates a service to the version typed, or the newest compatible (DM-238)', async () => {
+    const typed = await card(components('test'))
+    await typed.wrapper.get('[data-test="button-update-store"]').trigger('click')
+    const field = typed.wrapper.get('[data-test="dialog-field"]')
+    await field.setValue('4.2')
+    expect(
+      (typed.wrapper.get('[data-test="dialog-confirm"]').element as HTMLButtonElement).disabled,
+    ).toBe(true)
+    await field.setValue('4.2.1')
+    await typed.wrapper.get('[data-test="dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(typed.asked.filter((a) => a.method === 'POST').map((a) => a.body)).toEqual([
+      { verb: 'update', args: { component: 'store=4.2.1' }, confirmed: true },
+    ])
+  })
+
+  it('titles a run by its action and says its outcome; an empty one yellow (DM-238)', async () => {
+    const run = (id: string, verb: string, args: unknown, result: string, findings: unknown) => ({
+      run_id: id,
+      verb,
+      started_at: '2026-11-28T10:00:00Z',
+      ended_at: '2026-11-28T10:00:05Z',
+      outcome: null,
+      verdict: { result, verified: true },
+      running: false,
+      started_by: { kind: 'timer' },
+      args,
+      findings,
+    })
+    const off = {
+      steps: [
+        {
+          phase: 'data',
+          stack: 'b',
+          name: 'backup_scope',
+          status: 'ok',
+          reason: null,
+          verify: { policy: 'disabled' },
+        },
+      ],
+      doctor_diff: null,
+      incomplete: [],
+    }
+    const { wrapper } = await card(components('test'), {
+      'GET /api/v1/servers/s1/runs': [
+        run('2026-11-28T10:00:00Z-aa01', 'backup', {}, 'green', off),
+        run(
+          '2026-11-28T10:00:00Z-aa02',
+          'db dump',
+          { action: 'dump', stack: 'shop' },
+          'green',
+          null,
+        ),
+        run('2026-11-28T10:00:00Z-aa03', 'update', { component: 'brand' }, 'green', null),
+      ],
+    })
+    const [backup, dump, brand] = wrapper.findAll('[data-test^="run-"]')
+    expect(backup?.get('[data-test="says"]').text()).toBe(BUILT_IN.en?.outcome.backup_off.title)
+    expect(backup?.find('.st').classes()).toContain('half')
+    expect(dump?.text()).toContain('Database copy of shop')
+    expect(brand?.text()).toContain(BUILT_IN.en?.hist.update_brand)
   })
 
   it('shows the commands no run is made of yet first in the history', async () => {

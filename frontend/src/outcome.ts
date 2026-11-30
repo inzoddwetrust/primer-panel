@@ -17,10 +17,11 @@
 //   had the tag already.
 
 import type { Text } from './actions'
+import { paramsOf } from './codes'
 import type { Findings } from './run'
 
 export interface Outcome {
-  look: 'ok' | 'half'
+  look: 'ok' | 'half' | 'bad'
   title: Text
   text: Text
   // a way on: the server's page or its passport
@@ -53,6 +54,28 @@ export interface Say {
   size: (bytes: number) => string
   // the word of a step of the machine
   step: (name: string) => string
+  // DM-238: the words of a code of the machine with its parameters, in the
+  // person's language (src/codes.ts); null -- a code no catalog knows
+  code: (code: string, params: Record<string, unknown>) => string | null
+}
+
+// A red run (DM-238, the live check 29.11): where it stopped and why, in the
+// words of the reason's code with its values.
+function stopped(findings: Findings, say: Say): Outcome | null {
+  const failed = findings.steps.find((s) => s.status === 'failed')
+  if (!failed) return null
+  const reason = failed.reason
+  const code = typeof reason?.['code'] === 'string' ? reason['code'] : null
+  const words = code === null || reason === null ? null : say.code(code, paramsOf(reason))
+  return {
+    look: 'bad',
+    title: text('outcome.red.title'),
+    text:
+      words === null
+        ? text('outcome.red.plain', { step: say.step(failed.name) })
+        : text('outcome.red.step', { step: say.step(failed.name), reason: words }),
+    link: null,
+  }
 }
 
 function copied(findings: Findings, say: Say): Outcome | null {
@@ -81,7 +104,8 @@ export function outcomeOf(
   findings: Findings | null,
   say: Say,
 ): Outcome | null {
-  if (findings === null || verb === null || result === null || result === 'red') return null
+  if (findings === null || verb === null || result === null) return null
+  if (result === 'red') return stopped(findings, say)
   if (verb === 'doctor') {
     const diff = findings.doctor_diff
     if (diff === null) return null
@@ -114,15 +138,17 @@ export function outcomeOf(
   if (verb === 'ssl renew') {
     const [renew] = ok(findings, 'ssl_renew')
     const expires = str(renew?.verify?.['cert_expires'])
-    if (renew && expires !== null && renew.verify?.['renew_due'] === false) {
-      return {
-        look: 'ok',
-        title: text('outcome.ssl_fine.title'),
-        text: text('outcome.ssl_fine.text', { date: say.when(expires) }),
-        link: null,
-      }
+    if (!renew || expires === null || renew.verify?.['renew_due'] !== false) return null
+    // DM-238: the machine says whether it renewed (`renewed`); a machine that
+    // does not -- when the certificate ends, nothing more
+    const renewed = renew.verify?.['renewed']
+    const which = renewed === true ? 'ssl_renewed' : renewed === false ? 'ssl_early' : 'ssl_fine'
+    return {
+      look: 'ok',
+      title: text(`outcome.${which}.title`),
+      text: text(`outcome.${which}.text`, { date: say.when(expires) }),
+      link: null,
     }
-    return null
   }
   if (verb === 'backup') {
     const [scope] = ok(findings, 'backup_scope')
@@ -172,14 +198,18 @@ export function outcomeOf(
 
 // The steps of a check in the ladder (DM-229): the machine writes a step of
 // `doctor` only when it failed or was skipped; what it found a step would do
-// is its report's `doctor_diff` -- each a line of the ladder.
+// is its report's `doctor_diff` -- each a line of the ladder. Changed by
+// DM-238: each with its stack and what differs, its code's words with the
+// values the machine gave (`words`; null -- a code no catalog knows).
 export function doctorRows(
   findings: Findings | null,
-): { stack: string; name: string; code: string }[] {
+  code: Say['code'] = () => null,
+): { stack: string; name: string; code: string; words: string | null }[] {
   return (findings?.doctor_diff ?? []).map((d) => ({
     stack: String(d['stack']),
     name: String(d['name']),
     code: String(d['code']),
+    words: code(String(d['code']), paramsOf(d)),
   }))
 }
 

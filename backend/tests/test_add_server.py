@@ -45,9 +45,10 @@ def state(
 
 def test_a_token_comes_with_the_release_and_its_install(world: World) -> None:
     made = issue(world)
-    assert made["release"] == "0.1.13"  # changed by DM-226: the pin
+    # changed by DM-226: the pin; changed by DM-238: the pin is v0.1.14
+    assert made["release"] == "0.1.14"
     assert made["install_url"] == (
-        "https://github.com/inzoddwetrust/primer/releases/download/v0.1.13/install.sh"
+        "https://github.com/inzoddwetrust/primer/releases/download/v0.1.14/install.sh"
     )
     assert made["box_refusals"] == BOX_REFUSALS
     assert len(str(made["token"])) >= 16

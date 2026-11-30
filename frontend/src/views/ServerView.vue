@@ -4,24 +4,19 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
-  containerActs,
-  entryActs,
   serverBoard,
-  shortRelease,
   type Act,
   type Copy,
-  type Entry,
   type Known,
   type Profile,
   type Releases,
-  type Service,
-  type Stack,
   type Text,
 } from '../actions'
 import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ActionDialog from '../components/ActionDialog.vue'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
+import InstalledBox from '../components/InstalledBox.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
 import type { FleetServer } from '../fleet'
 import { shown, type Passport } from '../passport'
@@ -29,7 +24,10 @@ import type { KeyWait } from '../run'
 import type { Button, RunRow } from '../server'
 import { useMeStore } from '../stores/me'
 import { ago, between, date, dayAndTime, length } from '../when'
-import { gigabytes, ringOf, sizeOf, verbWord } from '../words'
+import { codeText } from '../codes'
+import { historyTitle } from '../history'
+import { outcomeOf, type Outcome } from '../outcome'
+import { gigabytes, ringOf, sizeOf, stepKey, verbWord } from '../words'
 
 // A server's card (DM-155). Changed by DM-221: the canvas' board "Сервер".
 // Changed by DM-229: the boards "Сервер — тестовый / боевой: новые действия"
@@ -249,21 +247,35 @@ const known = computed((): Known | null => {
   }
 })
 
+// The instance a test server stands as (DM-238): as the machine says it.
+const instance = computed(() => {
+  const product = head.value?.components?.product
+  return product && !('unmeasured' in product) ? (product.instance ?? null) : null
+})
+
 const board = computed(() => (known.value ? serverBoard(known.value) : { groups: [] }))
 
 function say(text: Text): string {
   return t(text.key, text.params ?? {})
 }
 
-// Queued from a window: the command's screen, at once.
-async function queue(verb: string, args: Record<string, unknown>): Promise<void> {
-  const made = await api.post<CommandRow>(apiPath`${base()}/commands`, {
-    verb,
-    args,
-    confirmed: true,
-  })
+// Queued from a window: the command's screen, at once. Several (a copy of
+// each chosen database, DM-238) -- a command each, the screen of the first.
+async function queue(verb: string, all: Record<string, unknown>[]): Promise<void> {
+  const made: CommandRow[] = []
+  for (const args of all) {
+    made.push(
+      await api.post<CommandRow>(apiPath`${base()}/commands`, { verb, args, confirmed: true }),
+    )
+  }
+  const first = made[0]
   open.value = null
-  await router.push({ name: 'command', params: { serverId: props.serverId, commandId: made.id } })
+  if (first) {
+    await router.push({
+      name: 'command',
+      params: { serverId: props.serverId, commandId: first.id },
+    })
+  }
 }
 
 type Look = 'ok' | 'warn' | 'err'
@@ -297,45 +309,11 @@ const news = computed(() => {
 const disk = computed(() => head.value?.resources?.disk[0] ?? null)
 const memory = computed(() => head.value?.resources?.memory ?? null)
 
-function stackLine(part: Stack): string {
-  if (part.services === null) return t('fleet.no_data')
-  const ill = part.services.filter((s) => s.health === 'unhealthy').length
-  const count = t('server.containers', { n: part.services.length })
-  return ill === 0
-    ? `${count} · ${t('server.healthy')}`
-    : `${count} · ${t('server.ill', { n: ill })}`
-}
-
-function stackRing(part: Stack): string {
-  if (part.services === null) return 'half'
-  return part.services.some((s) => s.health === 'unhealthy') ? 'bad' : 'ok'
-}
-
-function serviceRing(service: Service): string {
-  if (service.health === 'unhealthy' || service.state === 'dead') return 'bad'
-  return service.state === 'running' ? 'ok' : 'half'
-}
-
-function serviceState(service: Service): string {
-  const word = te(`ctr.state.${service.state}`) ? t(`ctr.state.${service.state}`) : service.state
-  if (service.health === 'unhealthy') return `${word} · ${t('ctr.unhealthy')}`
-  if (service.health === 'starting') return `${word} · ${t('ctr.starting')}`
-  return word
-}
-
-// The stack whose containers are open at once: the product's root.
-function isRoot(part: Stack, index: number): boolean {
-  const root = releases.value?.root ?? null
-  return root === null ? index === 0 : part.stack === root
-}
-
-function entriesOf(part: Stack): Entry[] {
-  return part.entries ?? []
-}
-
 // A run's line: the verb's word; a machine update -- "до 0.1.13".
 function runTitle(run: RunRow): string {
   if (!run.verb) return t('fleet.no_data')
+  const action = historyTitle(run.verb, run.args)
+  if (action) return say(action)
   const done = verbWord(run.verb, 'done', t, te)
   const update = head.value?.machine_update
   return update?.to && update.run_id === run.run_id
@@ -343,8 +321,21 @@ function runTitle(run: RunRow): string {
     : done
 }
 
+// What a run found, by its facts (DM-238): the history's phrase.
+function runSays(run: RunRow): Outcome | null {
+  return outcomeOf(run.verb, run.verdict?.result ?? null, run.findings ?? null, {
+    product: head.value?.project.name ?? '',
+    when: (moment: string) => dayAndTime(moment, t, locale.value, new Date(), true),
+    size: (bytes: number) => sizeOf(bytes, t, locale.value),
+    step: (name: string) => t(stepKey(name)),
+    code: (code: string, params: Record<string, unknown>) => codeText(locale.value, code, params),
+  })
+}
+
 function runRing(run: RunRow): string {
   if (run.running) return 'run'
+  // an empty outcome of a green run (copies off, nothing to save) is yellow
+  if (run.verdict?.result === 'green' && runSays(run)?.look === 'half') return 'half'
   return ringOf(run.verdict?.result ?? null)
 }
 
@@ -378,8 +369,23 @@ function sslLine(found: FleetServer): string {
           <span class="pill" :class="state.look"><i></i>{{ t(state.key) }}</span>
           <span class="mu" data-test="head"
             >{{ t('server.of_project', { project: head.project.name }) }} ·
-            {{ t(`w.role.${head.role}`) }}</span
+            {{ t(`w.role.${head.role}`)
+            }}<template v-if="instance">
+              · {{ t('comp.instance.now') }} <b data-test="instance">{{ instance }}</b></template
+            ></span
           >
+          <!-- DM-238: another instance on a test server -- a bot's edit of the
+               passport, after the passport moves to primer-ops (DM-205) -->
+          <button
+            v-if="head.role === 'test'"
+            type="button"
+            class="btn instance"
+            disabled
+            :title="t('comp.instance.later')"
+            data-test="put-instance"
+          >
+            {{ t('comp.instance.put') }}
+          </button>
           <RouterLink
             class="right"
             :to="{ name: 'passport', params: { serverId } }"
@@ -471,85 +477,7 @@ function sslLine(found: FleetServer): string {
       </template>
 
       <div v-if="head" class="cols">
-        <section class="box">
-          <h2>{{ t('server.stands') }}</h2>
-          <p v-if="head.stacks === null" class="empty" data-test="stands">
-            {{ t('fleet.no_data') }}
-          </p>
-          <p v-else-if="head.stacks.length === 0" class="empty" data-test="stands">
-            {{ t('server.nothing_stands') }}
-          </p>
-          <div v-else data-test="stands">
-            <template v-for="(part, index) in head.stacks" :key="part.stack">
-              <div class="row stack-row" :data-test="`stack-${part.stack}`">
-                <span class="st" :class="stackRing(part)"></span>
-                <span class="n">{{ part.stack }}</span>
-                <span class="mono mu">{{ shortRelease(part.release) ?? t('fleet.no_data') }}</span>
-                <span class="m">{{ stackLine(part) }}</span>
-                <span v-if="known && entriesOf(part).length === 1" class="r btns">
-                  <button
-                    v-for="act in entryActs(known, entriesOf(part)[0] as Entry)"
-                    :key="act.id"
-                    type="button"
-                    class="btn"
-                    :data-test="`button-${act.id}`"
-                    @click="open = act"
-                  >
-                    {{ say(act.label) }}
-                  </button>
-                </span>
-              </div>
-              <details v-if="part.entries" class="ctrs" :open="isRoot(part, index)">
-                <summary>{{ t('ctr.show') }}</summary>
-                <template v-for="entry in entriesOf(part)" :key="entry.entry">
-                  <div
-                    v-if="entriesOf(part).length > 1"
-                    class="ctr entry-row"
-                    :data-test="`entry-${entry.entry}`"
-                  >
-                    <span class="n">{{ entry.entry }}</span>
-                    <span v-if="known" class="r btns">
-                      <button
-                        v-for="act in entryActs(known, entry)"
-                        :key="act.id"
-                        type="button"
-                        class="btn"
-                        :data-test="`button-${act.id}`"
-                        @click="open = act"
-                      >
-                        {{ say(act.label) }}
-                      </button>
-                    </span>
-                  </div>
-                  <p v-if="entry.services === null" class="ctr mu">{{ t('ctr.no_data') }}</p>
-                  <div
-                    v-for="service in entry.services ?? []"
-                    :key="[entry.entry, service.service].join(' ')"
-                    class="ctr"
-                    :data-test="`container-${entry.entry}-${service.service}`"
-                  >
-                    <span class="cdot" :class="serviceRing(service)"></span>
-                    <span class="n mono">{{ service.service }}</span>
-                    <span class="m">{{ serviceState(service) }}</span>
-                    <span v-if="known" class="r btns">
-                      <button
-                        v-for="act in containerActs(known, entry, service)"
-                        :key="act.id"
-                        type="button"
-                        class="btn"
-                        :data-test="`button-${act.id}`"
-                        @click="open = act"
-                      >
-                        {{ say(act.label) }}
-                      </button>
-                    </span>
-                  </div>
-                </template>
-              </details>
-            </template>
-          </div>
-        </section>
-
+        <InstalledBox v-if="known" :known="known" @open="open = $event" />
         <section class="box">
           <h2>{{ t('server.actions') }}</h2>
           <p v-if="board.groups.length === 0" class="empty" data-test="no-buttons">
@@ -620,6 +548,9 @@ function sslLine(found: FleetServer): string {
               {{ runTitle(run) }}
             </RouterLink>
             <span v-if="run.running" class="m" data-test="running">{{ t('server.running') }}</span>
+            <span v-else-if="runSays(run)" class="m" data-test="says">{{
+              say(runSays(run)!.title)
+            }}</span>
             <span v-else-if="run.run_id === behindRun" class="m" data-test="behind">{{
               t('server.behind_branch')
             }}</span>
@@ -652,74 +583,7 @@ function sslLine(found: FleetServer): string {
 </template>
 
 <style scoped>
-/* the canvas' boards "Сервер — тестовый / боевой": a stack's buttons at its
-   right in a column; its containers compact under it -- a dot, a mono name,
-   the state, the buttons at the right */
-.stack-row {
-  align-items: flex-start;
-}
-.stack-row .m {
-  margin-left: auto;
-}
-.stack-row .r {
-  margin-left: 12px;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-}
-.ctrs {
-  border: none;
-  background: none;
-  margin: 0;
-  padding: 0 16px 12px 44px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.ctrs summary {
-  color: var(--mu);
-  font-size: 12px;
-  cursor: pointer;
-  list-style: none;
-}
-.ctrs[open] summary {
-  display: none;
-}
-.ctr {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  flex-wrap: wrap;
-}
-.ctr .n {
-  font-size: 12px;
-  color: var(--hi);
-}
-.ctr .m {
-  color: var(--mu);
-}
-.ctr .r {
-  margin-left: auto;
-}
-.cdot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex: 0 0 8px;
-  background: var(--mu);
-}
-.cdot.ok {
-  background: var(--ok);
-}
-.cdot.bad {
-  background: var(--err);
-}
-.entry-row .n {
-  font-weight: 600;
-}
-.ctr .btn,
-.stack-row .btn {
+.instance .btn {
   font-size: 12px;
   padding: 3px 10px;
 }

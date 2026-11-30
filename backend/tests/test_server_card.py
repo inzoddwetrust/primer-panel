@@ -227,7 +227,8 @@ def test_a_form_carries_no_file_of_the_box(world: World) -> None:
         (b["verb"], b["preset"].get("action")): set(b["schema"]["properties"])
         for b in found
     }
-    assert forms[("update", None)] == {"tries"}
+    # changed by DM-238: update <component>[=<version>] of the machine (DM-237)
+    assert forms[("update", None)] == {"component", "tries"}
     assert forms[("reinstall", None)] == {"new_secrets"}
     assert forms[("destroy", None)] == {"all"}
     assert forms[("db", None)] == {"action", "stack", "dump"}

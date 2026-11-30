@@ -53,6 +53,26 @@ describe('a command waiting for its server', () => {
     expect(router.currentRoute.value.name).not.toBe('run')
   })
 
+  it('says a refusal before a run in words (DM-238)', async () => {
+    const { wrapper } = await screen(command('refused', { refusal: 'refused-before-run' }))
+    expect(wrapper.get('[data-test="command-says"]').text()).toContain(
+      en?.cmd.refused['refused-before-run'],
+    )
+  })
+
+  it('gives a taken command its time to begin a run: 10 minutes (DM-238)', async () => {
+    const taken = '2026-11-29T12:00:00Z'
+    const { wrapper } = await screen(command('taken', { taken_at: taken }))
+    const deadline = wrapper.get('[data-test="command-deadline"]').text()
+    const at = new Date(Date.parse(taken) + 600_000)
+    expect(deadline).toContain(`:${String(at.getMinutes()).padStart(2, '0')}`)
+    wrapper.unmount()
+    // queued: no time yet
+    const queued = await screen(command('queued'))
+    expect(queued.wrapper.find('[data-test="command-deadline"]').exists()).toBe(false)
+    queued.wrapper.unmount()
+  })
+
   it('says the server never took it', async () => {
     const { wrapper } = await screen(command('expired'))
     expect(wrapper.get('[data-test="command-says"]').text()).toContain(en?.cmd.expired.title)

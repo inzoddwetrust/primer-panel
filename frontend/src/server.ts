@@ -1,4 +1,5 @@
 import type { StartedBy } from './fleet'
+import type { Findings } from './run'
 // A server's card as the API gives it (DM-155): the head is the fleet's row;
 // the buttons are data of the API -- the verbs of the machine the person may
 // queue on this server. Changed by DM-229: the page draws no form of a verb's
@@ -36,4 +37,7 @@ export interface RunRow {
   verdict: { result: string; verified: boolean } | null
   running: boolean
   started_by: StartedBy
+  // DM-238: what it acted on and what its verdict found -- the history's words
+  args?: Record<string, unknown> | null
+  findings?: Findings | null
 }

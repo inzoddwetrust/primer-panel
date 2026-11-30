@@ -18,9 +18,9 @@ permissions:
 
 env:
   # The machine whose loader, pridem check and conformance read the Panel,
-  # and whose contract 4 the Panel speaks to boxes (DM-153): release v0.1.13
+  # and whose contract 4 the Panel speaks to boxes (DM-153): release v0.1.14
   # of inzoddwetrust/primer -- the commit of the wheel in requirements.lock.
-  PRIDEM_COMMIT: 7429a3f9d5ea794a7afc4d98d55d15018e50417f
+  PRIDEM_COMMIT: 255bed85a82943a00149023b6d17d535b2f2e640
 
 jobs:
   backend:

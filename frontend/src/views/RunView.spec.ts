@@ -415,6 +415,59 @@ describe('a run says the truth by its facts (DM-229)', () => {
     )
   })
 
+  it('says where a red run stopped and why, in the person language (DM-238)', async () => {
+    const red = runPage({
+      status: 'finished',
+      ended_at: '2026-11-24T12:01:00Z',
+      verb: 'update',
+      verdict: { result: 'red', exit_code: 1, finished: 'x', verified: true },
+      findings: {
+        steps: [
+          {
+            phase: 'build',
+            stack: 'shop',
+            name: 'build',
+            status: 'failed',
+            reason: { code: 'build:no-image', service: 'app', commit: 'abc1234' },
+            verify: null,
+          },
+        ],
+        doctor_diff: null,
+        incomplete: [],
+      },
+    })
+    const { wrapper } = await view({ [PAGE]: red })
+    expect(wrapper.get('[data-test="outcome-title"]').text()).toBe(BUILT_IN.en?.outcome.red.title)
+    expect(wrapper.get('[data-test="outcome-text"]').text()).toContain(
+      'no image of app at abc1234 after the build',
+    )
+    expect(wrapper.get('[data-test="outcome"]').classes()).toContain('bad')
+  })
+
+  it('says each finding of a check with its stack and what differs (DM-238)', async () => {
+    const { wrapper } = await view({
+      [PAGE]: runPage({
+        status: 'finished',
+        ended_at: '2026-11-24T12:01:00Z',
+        verb: 'doctor',
+        verdict: { result: 'incomplete', exit_code: 2, finished: 'x', verified: true },
+        findings: {
+          steps: [],
+          doctor_diff: [
+            { stack: 'shop', name: 'nginx', code: 'nginx:render', routes: 3, diff: '+ /api' },
+            { stack: 'store', name: 'unknown_step', code: 'unknown_step:x' },
+          ],
+          incomplete: [],
+        },
+      }),
+    })
+    const words = wrapper.findAll('[data-test="check-words"]').map((w) => w.text())
+    expect(words).toEqual([
+      'shop · render nginx for 3 routes: + /api',
+      `store · ${BUILT_IN.en?.outcome.diff_step}`,
+    ])
+  })
+
   it('says the plain outcome when the facts say nothing it knows', async () => {
     const { wrapper } = await view({
       [PAGE]: finished({
