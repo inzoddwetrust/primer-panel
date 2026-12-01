@@ -309,17 +309,23 @@ describe('a screen given a parameter off its form asks nothing of it', () => {
     wrapper.unmount()
   })
 
-  it('a new server: no token is asked for a project off its form', async () => {
+  it('a new server: no passport is sent for a project off its form', async () => {
+    // changed by DM-241: the screen sends the passport, not a token's request
+    const file = new File(['schema: 1\n'], 'passport.yaml')
     const crooked = await withConfig(AddServerView, { projectId: '../../users' })
-    await crooked.wrapper.get('[data-test="issue"]').trigger('click')
+    await crooked.wrapper
+      .get('[data-test="drop"]')
+      .trigger('drop', { dataTransfer: { files: [file] } })
     await flushPromises()
     expect(crooked.asked()).toEqual([])
     expect(crooked.wrapper.find('[data-test="error-path"]').exists()).toBe(true)
     crooked.wrapper.unmount()
     const good = await withConfig(AddServerView, { projectId: P })
-    await good.wrapper.get('[data-test="issue"]').trigger('click')
+    await good.wrapper
+      .get('[data-test="drop"]')
+      .trigger('drop', { dataTransfer: { files: [file] } })
     await flushPromises()
-    expect(good.asked()).toEqual([`/api/v1/projects/${P}/registration-tokens`])
+    expect(good.asked()).toEqual([`/api/v1/projects/${P}/servers/check`])
     good.wrapper.unmount()
   })
 })

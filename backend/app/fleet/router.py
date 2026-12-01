@@ -128,6 +128,9 @@ class FleetServer(BaseModel):
     id: uuid.UUID
     name: str
     role: str
+    # DM-241: False -- the server waits for its box (its passport is in the
+    # Panel, the box has not registered yet)
+    connected: bool = True
     project: ProjectRef
     heartbeat_at: datetime | None
     machine_version: str | None
@@ -384,6 +387,7 @@ async def describe(
         snapshot = _snapshot(server.id, None if state is None else state.snapshot)
         verdict = verdicts.get(server.id)
         found = reasons(
+            connected=server.box_id is not None,
             heartbeat_at=None if state is None else state.last_heartbeat_at,
             machine_version=None if state is None else state.machine_version,
             verdict=None
@@ -398,6 +402,7 @@ async def describe(
                 id=server.id,
                 name=server.name,
                 role=server.role,
+                connected=server.box_id is not None,
                 project=ProjectRef(
                     id=project.id,
                     slug=project.slug,

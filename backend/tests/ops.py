@@ -74,6 +74,9 @@ class OpsSide:
     panel_public: str
     box_key: Path
     box_public: str
+    # DM-241: the owner's key -- a passport the Panel makes is for it too
+    owner_key: Path = Path()
+    owner_public: str = ""
 
     @property
     def remote(self) -> Path:
@@ -149,8 +152,12 @@ class OpsSide:
 
     def as_box(self, name: str, commit: str = "main") -> str:
         """The passport as the box reads it: decrypted with the box's key."""
+        return self.opened(self.raw(name, commit), self.box_key)
+
+    def opened(self, content: bytes, key: Path) -> str:
+        """``content`` decrypted with ``key`` (DM-241: the owner's, a box's)."""
         cipher = self.root / "cipher.yaml"
-        cipher.write_bytes(self.raw(name, commit))
+        cipher.write_bytes(content)
         try:
             return subprocess.run(
                 [
@@ -164,7 +171,7 @@ class OpsSide:
                 ],
                 capture_output=True,
                 check=True,
-                env={"SOPS_AGE_KEY_FILE": str(self.box_key), "PATH": _path()},
+                env={"SOPS_AGE_KEY_FILE": str(key), "PATH": _path()},
             ).stdout.decode()
         finally:
             cipher.unlink()
@@ -191,6 +198,8 @@ def make_ops(root: Path) -> OpsSide:
         box_public="",
     )
     side.box_public = age_key(side.box_key)
+    side.owner_key = keys / "owner.key"
+    side.owner_public = age_key(side.owner_key)
     places.write_key.write_text("not used by file://\n")
     _run("git", "init", "--quiet", "--bare", "--initial-branch=main", str(side.remote))
     _run("git", "init", "--quiet", "--initial-branch=main", str(side.work))

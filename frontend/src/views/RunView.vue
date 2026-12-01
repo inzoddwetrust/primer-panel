@@ -15,7 +15,7 @@ import KeyWaitNote from '../components/KeyWait.vue'
 import { useRuntimeConfig } from '../config-key'
 import { useMeStore } from '../stores/me'
 import { between, dayAndTime, lengthLong } from '../when'
-import { sizeOf, stepKey, verbWord } from '../words'
+import { sizeOf, stepWord, verbWord } from '../words'
 import {
   ladder,
   logLines,
@@ -155,7 +155,7 @@ const found = computed(() =>
       product: product.value,
       when: (moment: string) => dayAndTime(moment, t, locale.value, new Date(), true),
       size: (bytes: number) => sizeOf(bytes, t, locale.value),
-      step: (name: string) => t(stepKey(name)),
+      step: (name: string) => stepWord(name, locale.value),
       code: (code: string, params: Record<string, unknown>) => codeText(locale.value, code, params),
     },
   ),
@@ -334,7 +334,7 @@ function seconds(value: unknown): string {
         <div v-for="step in steps" :key="step.key" class="step" :data-step="step.name">
           <span class="ic" :class="stepRing(step.status)" aria-hidden="true"></span>
           <div class="t">
-            <span class="n">{{ t(stepKey(step.name)) }}</span>
+            <span class="n">{{ stepWord(step.name, locale) }}</span>
             <span v-if="step.status === 'failed'" class="m">{{ t('run.step_failed') }}</span>
             <span v-else-if="step.status === 'skipped'" class="m">{{ t('run.step_skipped') }}</span>
           </div>
@@ -349,7 +349,7 @@ function seconds(value: unknown): string {
         >
           <span class="ic" :class="stepRing(step.status)" aria-hidden="true"></span>
           <div class="t">
-            <span class="n">{{ t(stepKey(step.name)) }}</span>
+            <span class="n">{{ stepWord(step.name, locale) }}</span>
             <span v-if="step.status === 'failed'" class="m">{{ t('run.step_failed') }}</span>
             <span v-else-if="step.status === 'skipped'" class="m">{{ t('run.step_skipped') }}</span>
           </div>
@@ -363,7 +363,7 @@ function seconds(value: unknown): string {
         >
           <span class="ic half" aria-hidden="true"></span>
           <div class="t">
-            <span class="n">{{ t(stepKey(check.name)) }}</span>
+            <span class="n">{{ stepWord(check.name, locale) }}</span>
             <span class="m" data-test="check-words">{{
               t('outcome.finding', {
                 stack: check.stack,

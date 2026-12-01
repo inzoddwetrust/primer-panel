@@ -157,17 +157,21 @@ function serviceState(service: Service): string {
   return word
 }
 
-// The entry's one-shot jobs, until the machine names a job's container
-// (DM-238 P7): a line of their names and their last good end.
-function jobsLine(entry: Entry): string | null {
-  const jobs = entry.jobs ?? []
-  if (jobs.length === 0) return null
-  const each = jobs.map((job) =>
-    job.last
-      ? t('comp.job.done', { job: job.job, at: when(job.last.at) })
-      : t('comp.job.never', { job: job.job }),
-  )
-  return t('comp.job.line', { jobs: each.join(', ') })
+// A container of a one-shot job (changed by DM-241: the machine names the
+// job's service): no "Start" -- it is no long-running service -- and when
+// the job last ended well.
+function jobOf(entry: Entry, service: Service) {
+  return (entry.jobs ?? []).find((job) => job.service === service.service) ?? null
+}
+
+function jobState(entry: Entry, service: Service): string | null {
+  const job = jobOf(entry, service)
+  if (job === null) return null
+  return job.last ? t('comp.job.done', { at: when(job.last.at) }) : t('comp.job.never')
+}
+
+function acts(entry: Entry, service: Service): Act[] {
+  return jobOf(entry, service) === null ? containerActs(props.known, entry, service) : []
 }
 
 const productButtons = computed((): Act[] => {
@@ -245,13 +249,18 @@ function serviceRelease(release: string | { unmeasured: string }): string {
           ><template v-if="brandBranch">{{
             t('comp.brand.branch', { branch: brandBranch })
           }}</template
-          ><template v-if="brandBehind"> · {{ t('comp.brand.behind') }}</template></span
+          ><template v-if="brandBehind"> · {{ t('comp.brand.behind') }}</template
+          ><span v-if="brandUpdate?.off" data-test="brand-pinned">
+            · {{ say(brandUpdate.off) }}</span
+          ></span
         >
         <span v-if="brandUpdate" class="r">
           <button
             type="button"
-            class="btn main"
-            :title="t('comp.brand.update_title')"
+            class="btn"
+            :class="{ main: brandUpdate.off === null }"
+            :disabled="brandUpdate.off !== null"
+            :title="brandUpdate.off ? say(brandUpdate.off) : t('comp.brand.update_title')"
             data-test="button-update-brand"
             @click="emit('open', brandUpdate)"
           >
@@ -332,10 +341,10 @@ function serviceRelease(release: string | { unmeasured: string }): string {
             >
               <span class="cdot" :class="serviceRing(service)"></span>
               <span class="n mono">{{ service.service }}</span>
-              <span class="m">{{ serviceState(service) }}</span>
+              <span class="m">{{ jobState(entry, service) ?? serviceState(service) }}</span>
               <span class="r icons">
                 <button
-                  v-for="act in containerActs(known, entry, service)"
+                  v-for="act in acts(entry, service)"
                   :key="act.id"
                   type="button"
                   class="btn ico"
@@ -348,9 +357,6 @@ function serviceRelease(release: string | { unmeasured: string }): string {
                 </button>
               </span>
             </div>
-            <p v-if="jobsLine(entry)" class="ctr mu" :data-test="`jobs-${entry.entry}`">
-              {{ jobsLine(entry) }}
-            </p>
           </template>
         </div>
       </div>
@@ -397,10 +403,10 @@ function serviceRelease(release: string | { unmeasured: string }): string {
             >
               <span class="cdot" :class="serviceRing(container)"></span>
               <span class="n mono">{{ container.service }}</span>
-              <span class="m">{{ serviceState(container) }}</span>
+              <span class="m">{{ jobState(entry, container) ?? serviceState(container) }}</span>
               <span class="r icons">
                 <button
-                  v-for="act in containerActs(known, entry, container)"
+                  v-for="act in acts(entry, container)"
                   :key="act.id"
                   type="button"
                   class="btn ico"
@@ -413,9 +419,6 @@ function serviceRelease(release: string | { unmeasured: string }): string {
                 </button>
               </span>
             </div>
-            <p v-if="jobsLine(entry)" class="ctr mu" :data-test="`jobs-${entry.entry}`">
-              {{ jobsLine(entry) }}
-            </p>
           </template>
         </div>
       </div>
@@ -460,10 +463,10 @@ function serviceRelease(release: string | { unmeasured: string }): string {
               >
                 <span class="cdot" :class="serviceRing(service)"></span>
                 <span class="n mono">{{ service.service }}</span>
-                <span class="m">{{ serviceState(service) }}</span>
+                <span class="m">{{ jobState(entry, service) ?? serviceState(service) }}</span>
                 <span class="r icons">
                   <button
-                    v-for="act in containerActs(known, entry, service)"
+                    v-for="act in acts(entry, service)"
                     :key="act.id"
                     type="button"
                     class="btn ico"

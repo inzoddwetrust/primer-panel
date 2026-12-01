@@ -150,13 +150,17 @@ export function brandAct(known: Known): Act | null {
   if (brand.length === 0 || !can(known, 'update')) return null
   const branch = brand.find((b) => b.kind === 'branch')?.ref ?? null
   const prod = known.server.role === 'prod'
+  // DM-241 (the live check of v0.1.5): a brand the passport pins by its
+  // version has no branch to take the newest commit of -- the machine refuses
+  // `update brand`; the button is inactive and says so
+  const pinned = !prod && branch === null
   return {
     id: 'update-brand',
     verb: 'update',
     main: true,
     label: text('comp.update'),
     why: null,
-    off: null,
+    off: pinned ? text('comp.brand.pinned') : null,
     tag: null,
     dialog: dialog(
       text('comp.brand.title'),

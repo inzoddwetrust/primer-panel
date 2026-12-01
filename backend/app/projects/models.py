@@ -59,15 +59,22 @@ class Server(Base):
     __tablename__ = "servers"
     __table_args__ = (
         CheckConstraint("role IN ('test', 'prod', 'preview')", name="ck_servers_role"),
+        # DM-241: the box's facts come together -- or the server waits
+        CheckConstraint(
+            "(box_id IS NULL) = (box_key_public IS NULL) AND (box_id IS NOT NULL"
+            " OR (age_key_public IS NULL AND registered_at IS NULL))",
+            name="ck_servers_connected",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id"))
     name: Mapped[str] = mapped_column(String(63), unique=True)
     role: Mapped[str] = mapped_column(String(16))
-    box_id: Mapped[str] = mapped_column(String(64), unique=True)
-    box_key_public: Mapped[str] = mapped_column(String(64))
-    registered_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    # DM-241: None -- the server waits for its box (its passport is in the
+    # Panel, the box has not registered yet)
+    box_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    box_key_public: Mapped[str | None] = mapped_column(String(64))
+    age_key_public: Mapped[str | None] = mapped_column(String(62))
+    registered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     detached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

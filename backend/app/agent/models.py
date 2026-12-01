@@ -75,7 +75,8 @@ class RegistrationToken(Base):
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    server_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("servers.id"))
+    # DM-241: the token of one server, from its issue
+    server_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("servers.id"))
 
 
 class Command(Base):
@@ -106,6 +107,9 @@ class Command(Base):
     taken_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     run_id: Mapped[str | None] = mapped_column(String(32))
     refusal: Mapped[str | None] = mapped_column(String(32))
+    # DM-241: why it was refused before a run, as the machine says it
+    # (``cli-refusal.v1``; None -- the agent's own refusal, or none said)
+    refusal_reason: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     # self-update only: the box's machine when the command was asked (DM-221)
     machine_from: Mapped[str | None] = mapped_column(String(64))
 

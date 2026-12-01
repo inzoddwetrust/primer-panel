@@ -16,9 +16,10 @@ import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ActionDialog from '../components/ActionDialog.vue'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
+import ConnectBox from '../components/ConnectBox.vue'
 import InstalledBox from '../components/InstalledBox.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
-import type { FleetServer } from '../fleet'
+import { attentionOf, awaitingFresh, type FleetServer } from '../fleet'
 import { shown, type Passport } from '../passport'
 import type { KeyWait } from '../run'
 import type { Button, RunRow } from '../server'
@@ -27,7 +28,7 @@ import { ago, between, date, dayAndTime, length } from '../when'
 import { codeText } from '../codes'
 import { historyTitle } from '../history'
 import { outcomeOf, type Outcome } from '../outcome'
-import { gigabytes, ringOf, sizeOf, stepKey, verbWord } from '../words'
+import { gigabytes, ringOf, sizeOf, stepWord, verbWord } from '../words'
 
 // A server's card (DM-155). Changed by DM-221: the canvas' board "Сервер".
 // Changed by DM-229: the boards "Сервер — тестовый / боевой: новые действия"
@@ -253,6 +254,20 @@ const instance = computed(() => {
   return product && !('unmeasured' in product) ? (product.instance ?? null) : null
 })
 
+// Who put the instance and when (DM-241: the machine says the run --
+// `instance_set`; the person is the Panel's, by the run's starter).
+const instanceSet = computed((): string | null => {
+  const product = head.value?.components?.product
+  const set = product && !('unmeasured' in product) ? product.instance_set : undefined
+  if (!set) return null
+  const run = runs.value.find((r) => r.run_id === set.run_id)
+  const by = run ? who(run) : t(`comp.instance.via.${set.via}`)
+  return t('comp.instance.set', {
+    who: by,
+    when: dayAndTime(set.at, t, locale.value, new Date(), true),
+  })
+})
+
 const board = computed(() => (known.value ? serverBoard(known.value) : { groups: [] }))
 
 function say(text: Text): string {
@@ -282,8 +297,11 @@ type Look = 'ok' | 'warn' | 'err'
 const state = computed((): { look: Look; key: string } => {
   const found = head.value
   if (found === null) return { look: 'warn', key: 'w.state.unknown' }
+  // DM-241: a server waiting for its box -- nothing is wrong with it
+  if (found.connected === false) return { look: 'warn', key: 'connect.waits' }
   if (found.reasons.includes('no-heartbeat')) return { look: 'err', key: 'w.state.offline' }
-  if (found.reasons.length > 0) return { look: 'warn', key: 'w.state.attention' }
+  // changed by DM-241: an update of the machine is no reason for attention
+  if (attentionOf(found).length > 0) return { look: 'warn', key: 'w.state.attention' }
   if (found.heartbeat_at === null) return { look: 'warn', key: 'w.state.unknown' }
   return { look: 'ok', key: 'w.state.ok' }
 })
@@ -327,7 +345,7 @@ function runSays(run: RunRow): Outcome | null {
     product: head.value?.project.name ?? '',
     when: (moment: string) => dayAndTime(moment, t, locale.value, new Date(), true),
     size: (bytes: number) => sizeOf(bytes, t, locale.value),
-    step: (name: string) => t(stepKey(name)),
+    step: (name: string) => stepWord(name, locale.value),
     code: (code: string, params: Record<string, unknown>) => codeText(locale.value, code, params),
   })
 }
@@ -371,13 +389,16 @@ function sslLine(found: FleetServer): string {
             >{{ t('server.of_project', { project: head.project.name }) }} ·
             {{ t(`w.role.${head.role}`)
             }}<template v-if="instance">
-              · {{ t('comp.instance.now') }} <b data-test="instance">{{ instance }}</b></template
+              · {{ t('comp.instance.now') }} <b data-test="instance">{{ instance }}</b
+              ><span v-if="instanceSet" data-test="instance-set"
+                >, {{ instanceSet }}</span
+              ></template
             ></span
           >
           <!-- DM-238: another instance on a test server -- a bot's edit of the
                passport, after the passport moves to primer-ops (DM-205) -->
           <button
-            v-if="head.role === 'test'"
+            v-if="head.role === 'test' && head.connected !== false"
             type="button"
             class="btn instance"
             disabled
@@ -415,13 +436,15 @@ function sslLine(found: FleetServer): string {
           </div>
         </div>
 
-        <div v-if="head.reasons.length" class="note warn" data-test="reasons">
-          <span v-for="reason in head.reasons" :key="reason">{{ t(`w.reason.${reason}`) }}</span>
+        <div v-if="attentionOf(head).length" class="note warn" data-test="reasons">
+          <span v-for="reason in attentionOf(head)" :key="reason">{{
+            t(`w.reason.${reason}`)
+          }}</span>
         </div>
 
         <KeyWaitNote v-if="keyWait" :wait="keyWait" :server-id="serverId" />
 
-        <dl class="facts" data-test="facts">
+        <dl v-if="head.connected !== false" class="facts" data-test="facts">
           <div class="fact">
             <dt>{{ t('fleet.heartbeat') }}</dt>
             <dd>
@@ -431,7 +454,12 @@ function sslLine(found: FleetServer): string {
           <div class="fact">
             <dt>{{ t('fleet.machine') }}</dt>
             <dd>
-              <template v-if="head.machine_version === null">{{ t('fleet.no_data') }}</template>
+              <template v-if="awaitingFresh(head)">
+                <span data-test="awaiting-fresh">{{ t('fleet.awaiting_fresh') }}</span>
+              </template>
+              <template v-else-if="head.machine_version === null">{{
+                t('fleet.no_data')
+              }}</template>
               <template v-else-if="head.machine_version === head.machine_release"
                 >{{ head.machine_version }} · {{ t('server.latest') }}</template
               >
@@ -476,7 +504,10 @@ function sslLine(found: FleetServer): string {
         </dl>
       </template>
 
-      <div v-if="head" class="cols">
+      <!-- DM-241: a server waiting for its box: its command and the wait, and
+           nothing of what is installed or of actions yet -->
+      <ConnectBox v-if="head && head.connected === false" :server-id="serverId" />
+      <div v-else-if="head" class="cols">
         <InstalledBox v-if="known" :known="known" @open="open = $event" />
         <section class="box">
           <h2>{{ t('server.actions') }}</h2>
@@ -517,7 +548,7 @@ function sslLine(found: FleetServer): string {
         </section>
       </div>
 
-      <section v-if="head" class="box">
+      <section v-if="head && head.connected !== false" class="box">
         <h2>{{ t('server.runs') }}</h2>
         <p v-if="runs.length + pending.length === 0" class="empty" data-test="no-runs">
           {{ t('server.no_runs') }}

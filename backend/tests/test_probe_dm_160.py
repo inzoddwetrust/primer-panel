@@ -91,7 +91,13 @@ def test_probe_DM_160_the_passport_sample_has_no_value() -> None:
         assert asked["primer-panel"][key].endswith("\n"), key
         assert f"    {key}: |\n" in text, key
     params = passport.params
-    assert sorted(params["primer-panel"]) == ["OPS_REPO", "SUPERADMIN_TELEGRAM_ID"]
+    # Changed by DM-241, by the dispatcher's word: the owner's public age key,
+    # a param of the Panel's passport
+    assert sorted(params["primer-panel"]) == [
+        "OPS_OWNER_AGE",
+        "OPS_REPO",
+        "SUPERADMIN_TELEGRAM_ID",
+    ]
     assert params["comms"] == {"TELEGRAM_LINK_HOST": "t.me"}
 
 

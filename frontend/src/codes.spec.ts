@@ -29,6 +29,15 @@ describe('the words of a code', () => {
     )
   })
 
+  it('fill a parameter with !r as the repr of Python, and a double brace as one (DM-241)', () => {
+    expect(codeText('en', 'refused/unknown-verb', { verb: 'dance', verbs: 'a b' })).toBe(
+      "unknown verb 'dance'; verbs: a b",
+    )
+    expect(codeText('en', 'passport/R18.repo-name', { path: 'product.repo' })).toBe(
+      'product.repo: passport rule 18: the name of a repository is ^[a-z0-9][a-z0-9_-]{0,62}$: it names /opt/<stack>',
+    )
+  })
+
   it('are none for a code no catalog knows; a language with no file is English', () => {
     expect(codeText('en', 'no_such:code', {})).toBeNull()
     expect(codeText('de', 'build:no-image', { service: 'a', commit: 'b' })).toBe(

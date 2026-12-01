@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useApi } from '../api/client'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
-import type { FleetServer } from '../fleet'
+import { attentionOf, awaitingFresh, updateDue, type FleetServer } from '../fleet'
 import { useMeStore } from '../stores/me'
 import { ago, date, dayAndTime } from '../when'
 import { verbWord } from '../words'
@@ -44,8 +44,11 @@ type Look = 'ok' | 'warn' | 'err'
 // A server's state as the canvas says it: working; offline (no heartbeat);
 // needing attention (any other reason of the API).
 function stateOf(server: FleetServer): { look: Look; key: string } {
+  // DM-241: a server waiting for its box -- nothing is wrong with it
+  if (server.connected === false) return { look: 'warn', key: 'connect.waits' }
   if (server.reasons.includes('no-heartbeat')) return { look: 'err', key: 'w.state.offline' }
-  if (server.reasons.length > 0) return { look: 'warn', key: 'w.state.attention' }
+  // changed by DM-241: an update of the machine is no reason for attention
+  if (attentionOf(server).length > 0) return { look: 'warn', key: 'w.state.attention' }
   if (server.heartbeat_at === null) return { look: 'warn', key: 'w.state.unknown' }
   return { look: 'ok', key: 'w.state.ok' }
 }
@@ -53,18 +56,20 @@ function stateOf(server: FleetServer): { look: Look; key: string } {
 const summary = computed(() => {
   const all = servers.value ?? []
   const offline = all.filter((s) => s.reasons.includes('no-heartbeat')).length
-  const attention = all.filter((s) => s.reasons.length > 0)
+  // changed by DM-241: a machine behind is "an update", not "not working"
+  const attention = all.filter((s) => attentionOf(s).length > 0)
   // "everywhere" only of what is known: a server with no data is not counted
   // as up to date (DM-221 fix 2)
   const known = all.filter((s) => s.machine_version !== null).length
   const behind = all.filter(
-    (s) => s.machine_version !== null && s.machine_version !== s.machine_release,
+    (s) =>
+      s.machine_version !== null && s.machine_version !== s.machine_release && !awaitingFresh(s),
   ).length
   const ssl = all
     .map((s) => s.ssl)
     .filter((x): x is NonNullable<FleetServer['ssl']> => x !== null)
     .sort((a, b) => a.expires.localeCompare(b.expires))[0]
-  const reasons = [...new Set(attention.flatMap((s) => s.reasons))]
+  const reasons = [...new Set(attention.flatMap((s) => attentionOf(s)))]
   return {
     working: all.length - attention.length,
     total: all.length,
@@ -199,14 +204,21 @@ function lastAction(server: FleetServer): string {
                 <span class="pill" :class="stateOf(server).look"
                   ><i></i>{{ t(stateOf(server).key) }}</span
                 >
-                <div v-if="server.reasons.length > 0" class="mu small">
+                <div v-if="attentionOf(server).length > 0" class="mu small">
                   <span
-                    v-for="reason in server.reasons"
+                    v-for="reason in attentionOf(server)"
                     :key="reason"
                     class="reason"
                     :data-test="`reason-${reason}`"
                     >{{ t(`w.reason.${reason}`) }}</span
                   >
+                </div>
+                <!-- DM-241: an update of the machine, apart from what needs a person -->
+                <div v-if="updateDue(server)" class="mu small" data-test="update-due">
+                  {{ t('fleet.update_due') }}
+                </div>
+                <div v-else-if="awaitingFresh(server)" class="mu small" data-test="awaiting-fresh">
+                  {{ t('fleet.awaiting_fresh') }}
                 </div>
               </td>
               <td data-test="verdict">

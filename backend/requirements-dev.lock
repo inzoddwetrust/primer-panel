@@ -945,8 +945,8 @@ pluggy==1.7.0 \
     --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec \
     --hash=sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8
     # via pytest
-pridem @ https://github.com/inzoddwetrust/primer/releases/download/v0.1.14/pridem-0.1.14-py3-none-any.whl \
-    --hash=sha256:fd9f002cfce1d3f266682221b322e4614e7938231940792efa461b0336297a1d
+pridem @ https://github.com/inzoddwetrust/primer/releases/download/v0.1.15/pridem-0.1.15-py3-none-any.whl \
+    --hash=sha256:fe4d59ec51961918784ab218a2d88420c6e0b3dc4e2dabcf0d230e72835945f6
     # via panel-backend (pyproject.toml)
 pycparser==3.12 \
     --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e \

@@ -59,6 +59,8 @@ params:
   primer-panel:
     SUPERADMIN_TELEGRAM_ID: "<the owner's Telegram id, digits>"
     OPS_REPO: "ssh://git@ssh.github.com:443/<owner>/primer-ops.git"
+    # the owner's public age key: a passport the Panel makes is encrypted for it (DM-241)
+    OPS_OWNER_AGE: "<the owner's public age key, age1...>"
   comms:
     TELEGRAM_LINK_HOST: t.me       # the host of the bot's links
 

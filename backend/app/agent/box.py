@@ -57,9 +57,10 @@ STATUS: dict[str, int] = {
     "token-used": 410,
     "token-expired": 410,
     "name-taken": 409,
-    "product-mismatch": 409,
+    "passport-none": 404,
 }
-"""The status of each refusal of contract 4 (gate DM-153, R15)."""
+"""The status of each refusal of contract 4 (gate DM-153, R15). Changed by
+DM-241: ``passport-none`` -- the box's passport does not open for it yet."""
 
 
 class AgentRefusalError(Exception):
@@ -125,7 +126,12 @@ class BoxSigned(Rule):
         server = await session.scalar(
             select(Server).where(Server.box_id == headers.box)
         )
-        if server is None or server.detached_at is not None:
+        # a server waiting for its box has no box_id: no box is found by it
+        if (
+            server is None
+            or server.detached_at is not None
+            or server.box_key_public is None
+        ):
             raise AgentRefusalError("box-unknown")
         if abs(time.time() - headers.time) > CLOCK_WINDOW_S:
             raise AgentRefusalError("clock-skew")

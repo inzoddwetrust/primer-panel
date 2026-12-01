@@ -43,7 +43,6 @@ export type Passport =
   | Shown
   | { state: 'absent'; panel_key: string }
   | { state: 'not-recipient'; panel_key: string }
-  | { state: 'file' }
   | {
       state: 'damaged'
       reason: 'sops-damaged' | 'not-a-file'

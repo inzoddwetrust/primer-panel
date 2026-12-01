@@ -95,7 +95,8 @@ ALL_BUTTONS = [
 
 # What is not a button, written out (not VERBS of the code): the pinned release
 # (v0.1.12 since DM-218, the same list as v0.1.10) -- the verbs without a
-# verdict, the values of a field that write none and NOT_A_BUTTON (DM-202), as
+# verdict, the values of a field that write none and the verbs the machine does
+# not queue or runs on no box (DM-202; changed by DM-241: Verb.queued), as
 # labels and as commands.
 NOT_BUTTONS = [
     "version",
@@ -308,9 +309,11 @@ def test_a_non_button_does_not_tell_the_permission(world: World) -> None:
 
 def test_a_file_of_the_box_is_no_field_of_a_button(world: World) -> None:
     """A form hides the box's files; the queue refuses them too (DM-202). The
-    pair: a field of the form is queued."""
+    pair: a field of the form is queued. Changed by DM-241: ``--passport`` is
+    the one file of the box left (``--ops`` and ``--server`` are gone from the
+    machine)."""
     target = server(world, "alpha-test")
-    for field in ("passport", "ops", "server"):
+    for field in ("passport",):
         refused = queue(world, target, "update", {field: "/opt/x.yaml"}, expect=422)
         assert isinstance(refused, dict)
         message = refused["error"]["message"]

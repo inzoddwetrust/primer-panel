@@ -169,7 +169,9 @@
       "renews_itself": "renews itself",
       "renew_by_hand": "renewed by hand",
       "known_of": "known on {known} of {total} · {release}"
-    }
+    },
+    "update_due": "a machine update is available",
+    "awaiting_fresh": "updated, waiting for fresh data from the server"
   },
   "server": {
     "stands": "What is installed",
@@ -240,35 +242,7 @@
     }
   },
   "add_server": {
-    "heading": "Connect a server",
-    "link": "Connect a server",
-    "issue": "Get the command",
-    "needs": "The machine v{release} or newer is needed.",
-    "step_machine": "If the server has no machine yet, install it with one command:",
-    "step_product": "Install the product by its passport: pridem install.",
-    "step_register": "Copy the connecting command with the button under it and run it on the server as root.",
-    "warning": "Run the command from a root shell, not through sudo: sudo drops the variable. A space at the start keeps the command out of the history.",
-    "waiting": "Waiting for the server…",
-    "used": "The server connected:",
-    "expired": "The command is out of date — an hour has passed.",
-    "refusals": "Something went wrong? What the server answered",
-    "refusal": {
-      "token-unknown": "The Panel did not know the command — get a new one.",
-      "token-used": "This command has already connected a server — get a new one.",
-      "token-expired": "The command is out of date — an hour has passed. Get a new one.",
-      "name-taken": "A server with this name is already connected — it is in \"Servers\".",
-      "product-mismatch": "The server is of another project — open that project and take its command.",
-      "protocol-too-old": "The server's machine is too old — update it.",
-      "protocol-too-new": "The server's machine is newer than the Panel knows — update the Panel first.",
-      "register:already": "The server is already connected — no need to connect it again."
-    },
-    "heading_of": "Connect a server to the project {project}",
-    "project": "project",
-    "lead": "A server connects by a command on itself. Then updates, restarts and logs are done from here, without a terminal.",
-    "copy": "Copy the command",
-    "left": "works {n} more min · for one server only",
-    "waiting_hint": "The page updates itself when the server connects.",
-    "again": "Get a new command"
+    "link": "Connect a server"
   },
   "passport": {
     "title": "Passport",
@@ -294,7 +268,6 @@
     "absent": "This server has no passport in primer-ops.",
     "not_recipient": "The Panel's key does not open this passport. Add the Panel's age key as a recipient of it in primer-ops:",
     "copy_key": "Copy the key",
-    "file": "To change it from here, it has to be moved once into the Panel's store.",
     "damaged": {
       "sops-damaged": "The passport in primer-ops is not a sops file the Panel decrypts: mend it in primer-ops.",
       "not-a-file": "The passport's path in primer-ops is not a file — a link or a directory: mend it in primer-ops."
@@ -312,7 +285,6 @@
     },
     "heading": "The passport of {name}",
     "lead": "All the server knows of itself: what stands on it, its addresses and settings. Keys are kept encrypted; their values are not shown here.",
-    "file_b": "This server's passport is still kept on the server itself.",
     "on": "on",
     "off": "off",
     "editing": "The new value:",
@@ -505,82 +477,6 @@
       "data": "Data",
       "danger": "Dangerous"
     },
-    "step": {
-      "age_key": "Checked the passport's encryption key",
-      "agent_restart": "Restarted the link to the Panel",
-      "agent_service": "Set up the link to the Panel",
-      "backup_scope": "Chose what to save",
-      "box_key": "Checked the server's key",
-      "build": "Built the new version",
-      "check_lock": "Checked the versions of the dependencies",
-      "daemon_json": "Set up Docker",
-      "data_copy": "Copied the data",
-      "db_dump": "Took a snapshot of the database",
-      "db_migrate": "Updated the database's structure",
-      "db_reset": "Erased the database",
-      "db_restore": "Restored the database",
-      "db_swap": "Swapped in the restored database",
-      "deploy_key": "Checked the access to the repository",
-      "derive_env": "Put the settings together",
-      "egress": "Set up the way out to the internet",
-      "ensure_network": "Prepared the network",
-      "fetch_packages": "Fetched the packages",
-      "fetch_passport": "Read the server's passport",
-      "fetch_root": "Fetched the product's code",
-      "fetch_services": "Fetched the services' code",
-      "final_check": "Checked everything at the end",
-      "finalize": "Wrote down the result",
-      "forget_state": "Forgot the former state",
-      "frontend": "Built the site's pages",
-      "gc": "Cleared what was not needed",
-      "leftover": "Removed the temporary files",
-      "locale": "Set up the system's language",
-      "memory": "Checked the memory",
-      "migrate": "Updated the data's structure",
-      "nginx": "Set up the site's addresses",
-      "ops_key": "Checked the access to the passports' store",
-      "packages": "Installed the packages",
-      "pair_networks": "Linked the services together",
-      "password_login": "Closed the login by password",
-      "preflight": "Checked the server before the start",
-      "project_verb": "Ran the project's command",
-      "provision_host": "Prepared the server",
-      "register": "Connected the server to the Panel",
-      "release": "Checked the release",
-      "remove_files": "Removed the files",
-      "remove_objects": "Removed the containers and volumes",
-      "remove_timers": "Removed the schedule",
-      "render_env": "Wrote the settings",
-      "restore_timers": "Restored the schedule",
-      "schema": "Made sure the new machine reads the server's data",
-      "seams_check": "Checked the links between the parts",
-      "seams_verify": "Made sure the links work",
-      "seed": "Filled with test data",
-      "seed_reset": "Reset the test data",
-      "seeds": "Prepared the test data",
-      "service_restart": "Restarted the services",
-      "service_start": "Started the services",
-      "service_stop": "Stopped the services",
-      "ssl": "Issued the certificate",
-      "ssl_renew": "Renewed the certificate",
-      "start_restored": "Started what was restored",
-      "start_stopped": "Started what was stopped",
-      "stop_for_migrate": "Stopped for the data's update",
-      "stop_for_restore": "Stopped for the restore",
-      "swap": "Set up the swap",
-      "switch": "Switched to the new version",
-      "tests": "Ran the tests",
-      "timers": "Set up the schedule",
-      "tls_files": "Put the certificates in place",
-      "types": "Built the API's description",
-      "up": "Started the new version",
-      "wait_host_quiet": "Waited for the server to be free",
-      "write_key": "Checked the write key",
-      "seed_list": "Listed the test data",
-      "seed_dry_run": "Checked the test data without writing",
-      "ladder": "Prepared the steps"
-    },
-    "step_unknown": "A step of the machine",
     "role": {
       "test": "test",
       "prod": "production",
@@ -1089,7 +985,8 @@
       "keeps": "The product's code and the services stay as they are.",
       "confirm": "Update the brand",
       "note_test": "The brand is the main component. “Update” puts the newest commit of the brand's branch and leaves the product's code and the services.",
-      "note_prod": "The brand is the main component. “Update” puts the brand's version of the passport and leaves the product's code and the services."
+      "note_prod": "The brand is the main component. “Update” puts the brand's version of the passport and leaves the product's code and the services.",
+      "pinned": "the brand is pinned by its version — no update by a branch"
     },
     "product": {
       "title": "Update {name}",
@@ -1118,14 +1015,19 @@
       "update_title": "Try another version of {name}"
     },
     "job": {
-      "line": "One-off jobs: {jobs}",
-      "done": "{job} · done {at}",
-      "never": "{job} · never run yet"
+      "done": "a one-off job · done {at}",
+      "never": "a one-off job · never run yet"
     },
     "instance": {
       "now": "now the instance",
       "put": "Put another instance",
-      "later": "Available once the server's passport moves to the store."
+      "later": "Available once the server's passport moves to the store.",
+      "set": "put by {who} {when}",
+      "via": {
+        "local": "from the console",
+        "panel": "from the Panel",
+        "timer": "automatically"
+      }
     }
   },
   "hist": {
@@ -1139,5 +1041,37 @@
     "restart": "Restart of {name}",
     "stop": "Stop of {name}",
     "start": "Start of {name}"
+  },
+  "connect": {
+    "title": "Connect a server",
+    "lead": "The server's passport first. The Panel checks it, keeps it encrypted with its secrets and gives one command for the new server.",
+    "step_passport": "1 · Passport",
+    "drop": "Drop the server's passport here",
+    "or": "or",
+    "choose": "Choose a file",
+    "file_hint": "The passport's YAML file. The Panel encrypts its secrets at once and never shows them again.",
+    "too_big": "The file is over 1 MiB — no passport.",
+    "refused": "The passport is refused, problems: {n}",
+    "fix": "Mend the file and drop it again.",
+    "rule": "a rule of the passport is broken — its code is in the technical details",
+    "problem": {
+      "product-mismatch": "a passport of another project: its product is not this project's",
+      "name-taken": "the Panel has a server of this name already"
+    },
+    "brand": "brand {name}",
+    "save": "Save the passport and get the command",
+    "run_it": "Run it on a clean Ubuntu 24.04 as root. The command holds until {until}.",
+    "again": "A new command",
+    "again_hint": "The old command stops working.",
+    "waiting": "The server has not connected yet",
+    "waiting_text": "The page updates itself as soon as it comes online.",
+    "registered": "The server connected",
+    "passport_given": "The passport went to the server",
+    "passport_wait": "Giving the passport to the server",
+    "installing": "Installing the product —",
+    "install_run": "the run of the installation",
+    "later": "“What is installed” and “Actions” come once the product stands.",
+    "to_server": "To the server",
+    "waits": "waiting to connect"
   }
 }

@@ -25,6 +25,10 @@ repository off its pinned hosts (``ops_key:host-unpinned``). Its two keys --
 the write key and the Panel's age key -- are files, not variables
 (``app.ops.repo.OpsPlaces``).
 
+``OPS_OWNER_AGE`` -- the owner's public age key (DM-241): a passport the Panel
+makes is encrypted for the Panel's key and this one; the box's key is added
+when it registers.
+
 There is no module-level instance: ``create_app`` builds one and hands it to
 the request through ``app.core.state`` (the owner's decision of 24.11: the
 blank's form, no global singletons).
@@ -37,6 +41,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.editions import EDITIONS
 
+AGE_PUBLIC = r"^age1[02-9ac-hj-np-z]{58}$"
+"""An age public key: ``age1`` and 58 signs of bech32."""
 OPS_ADDRESS = re.compile(
     r"ssh://git@ssh\.github\.com:443/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\.git"
     r"|file:///[^\s]+"
@@ -70,6 +76,7 @@ class Settings(BaseSettings):
         default=None, validation_alias="COMMS_SERVICE_TOKEN"
     )
     ops_repo: str = Field(validation_alias="OPS_REPO", min_length=1)
+    ops_owner_age: str = Field(validation_alias="OPS_OWNER_AGE", pattern=AGE_PUBLIC)
 
     @field_validator("ops_repo")
     @classmethod

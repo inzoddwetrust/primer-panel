@@ -258,13 +258,14 @@ def test_probe_DM_196_signature_by_the_contract(world: World) -> None:
 
 
 def test_contract_4_s_forms_the_panel_gives(world: World) -> None:
+    # changed by DM-241: the token of a server waiting for its box
+    from tests.test_agent import token_for, waiting
+
     box = FakeBox(world.client)
-    path = f"/api/v1/projects/{world.projects['a']}/registration-tokens"
-    made = world.call("super", "POST", path, expect=201)
-    assert isinstance(made, dict)
-    answer = box.register(str(made["token"]), "alpha-test-1", "git@github.com:o/a.git")
+    answer = box.register(token_for(world, waiting(world, "alpha-test-1")))
     form = RegisterResponse.model_validate(answer.json())
     assert (form.heartbeat_s, form.full_state_s, form.poll_s) == (30, 300, 60)
+    assert form.server_name == "alpha-test-1"
     for bad in (
         "http://api.example.test/agent/v1/",
         "https://api.example.test:8443/agent/v1/",

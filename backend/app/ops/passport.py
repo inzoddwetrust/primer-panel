@@ -255,6 +255,85 @@ async def edited(
         return file.read_bytes()
 
 
+MAX_BYTES = 1024 * 1024
+"""The size of a passport the Panel takes and gives a box (DM-241, contract 4:
+``PassportDelivery`` holds at most 1 MiB)."""
+
+
+async def encrypted(places: OpsPlaces, plain: bytes, recipients: list[str]) -> bytes:
+    """A new passport for ``recipients`` (DM-241): the Panel's key and the
+    owner's at its creation, the box's added once it registers. The plain
+    text goes to ``sops`` on stdin -- never to a disk (DM-211)."""
+    ran = await run(
+        [
+            "sops",
+            "--encrypt",
+            "--age",
+            ",".join(recipients),
+            "--input-type",
+            "yaml",
+            "--output-type",
+            "yaml",
+            "/dev/stdin",
+        ],
+        what="sops encrypt",
+        env=_env(places),
+        timeout_s=SOPS_TIMEOUT_S,
+        stdin=plain,
+    )
+    return ran.stdout
+
+
+def recipients_of(content: bytes) -> list[str]:
+    """The age recipients a sops file names (its metadata is plain text)."""
+    with _in_memory(content) as file:
+        try:
+            data = load_yaml_mapping(file)
+        except ContractError as error:
+            raise DamagedError from error
+    meta = data.get("sops")
+    ages = meta.get("age") if isinstance(meta, dict) else None
+    if not isinstance(ages, list):
+        raise DamagedError
+    return [
+        str(a["recipient"]) for a in ages if isinstance(a, dict) and "recipient" in a
+    ]
+
+
+async def with_recipient(
+    places: OpsPlaces, content: bytes, recipient: str
+) -> bytes | None:
+    """The sops file with ``recipient`` added (``sops rotate --add-age``, the
+    Panel decrypting as a recipient); None -- it is one already: sops adds a
+    recipient twice when told to (measured on 3.13.3 at the gate of DM-241)."""
+    if recipient in recipients_of(content):
+        return None
+    with _scratch(places, content) as file:
+        ran = await run(
+            [
+                "sops",
+                "rotate",
+                "--in-place",
+                "--add-age",
+                recipient,
+                "--input-type",
+                "yaml",
+                "--output-type",
+                "yaml",
+                str(file),
+            ],
+            what="sops rotate",
+            env=_env(places),
+            timeout_s=SOPS_TIMEOUT_S,
+            expect=(0, NOT_RECIPIENT, *DAMAGED),
+        )
+        if ran.code == NOT_RECIPIENT:
+            raise NotRecipientError
+        if ran.code in DAMAGED:
+            raise DamagedError
+        return file.read_bytes()
+
+
 _CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 
 

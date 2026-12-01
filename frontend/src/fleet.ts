@@ -3,6 +3,8 @@
 // why it is red, a closed list of the API; the API gives the order.
 
 export interface FleetServer {
+  // DM-241: false -- the server waits for its box
+  connected?: boolean
   id: string
   name: string
   role: string
@@ -32,7 +34,8 @@ export interface FleetServer {
               // DM-238: the entry has a database; null -- unmeasured or unsaid
               database?: boolean | null
               // DM-238: its one-shot jobs, each with its last good end
-              jobs?: { job: string; last?: { result: string; at: string } }[] | null
+              jobs?:
+                { job: string; service: string; last?: { result: string; at: string } }[] | null
             }[]
           | null
       }[]
@@ -71,6 +74,8 @@ export interface Components {
         ref: string
         kind: 'branch' | 'tag'
         instance?: string
+        // DM-241: the run that put the instance on the server
+        instance_set?: { at: string; run_id: string; via: string; command?: string }
         remote: Remote | Unmeasured
       }
     | Unmeasured
@@ -112,4 +117,34 @@ export interface StartedBy {
   kind: 'person' | 'timer' | 'console' | 'panel' | 'unknown'
   user_id?: string | null
   name?: string | null
+}
+
+// A machine behind the Panel's release is an update to make, not a server
+// that does not work (DM-241, the live check of v0.1.5): the reason of the API
+// stays, the page shows it apart -- "есть обновление" -- and counts no such
+// server out of the working ones.
+export const UPDATE_REASON = 'machine-behind'
+
+// The server ran its machine's update green and the box has not measured
+// itself since (its full form is older than the run's end): the version it
+// says is the old one; the page says "обновлено, ждём свежих данных".
+export function awaitingFresh(server: FleetServer): boolean {
+  const update = server.machine_update
+  const verdict = server.verdict
+  if (!update || verdict === null || verdict.run_id !== update.run_id) return false
+  if (verdict.result !== 'green') return false
+  return (
+    server.measured_at === null || Date.parse(server.measured_at) < Date.parse(verdict.finished)
+  )
+}
+
+// The reasons that need a person: every reason but an update of the machine,
+// and none of the machine while its fresh data are awaited.
+export function attentionOf(server: FleetServer): string[] {
+  return server.reasons.filter((reason) => reason !== UPDATE_REASON)
+}
+
+// The machine has a newer release to take, as the page says it.
+export function updateDue(server: FleetServer): boolean {
+  return server.reasons.includes(UPDATE_REASON) && !awaitingFresh(server)
 }

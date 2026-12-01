@@ -92,7 +92,13 @@ function components(role: string) {
           {
             ...shop!.entries[0]!,
             database: true,
-            jobs: [{ job: 'migrate', last: { result: 'ok', at: '2026-11-28T10:00:00Z' } }],
+            jobs: [
+              {
+                job: 'migrate',
+                service: 'migrate',
+                last: { result: 'ok', at: '2026-11-28T10:00:00Z' },
+              },
+            ],
           },
         ],
       },
@@ -106,6 +112,7 @@ function components(role: string) {
         ref: 'dev',
         kind: 'branch',
         instance: 'beta',
+        instance_set: { at: '2026-11-28T09:00:00Z', run_id: 'r-not-in-history', via: 'timer' },
         remote: {
           head: { commit: HEAD, committed_at: '2026-11-29T10:00:00Z' },
           tags: [
@@ -168,7 +175,7 @@ const ALL: Button[] = [
   button('rollback'),
   button('reinstall', { name: 'always' }),
   button('destroy', { name: 'always' }),
-  button('db', { name: 'when' }),
+  button('db', { name: 'when', destructive_options: { action: ['restore', 'reset'] } }),
   button('backup'),
   button('seed', { name: 'when' }),
   button('gc'),
@@ -465,10 +472,37 @@ describe('a server’s card', () => {
     // the product's line names its own version (the live check: not a service's)
     expect(wrapper.get('[data-test="comp-shop"]').text()).toContain('97634c4')
     expect(wrapper.get('[data-test="comp-store"]').text()).toContain('v4.2.0')
-    // its one-off job, until the machine names its container
-    expect(wrapper.get('[data-test="jobs-shop"]').text()).toContain('migrate')
+    // changed by DM-241: a one-off job's container -- said as one, no "Start"
+    const jobbed = components('test')
+    const [shop] = jobbed.stacks
+    const withJob = await card({
+      ...jobbed,
+      stacks: [
+        {
+          ...shop,
+          entries: [
+            {
+              ...shop!.entries[0]!,
+              jobs: [
+                {
+                  job: 'run-once',
+                  service: 'worker',
+                  last: { result: 'ok', at: '2026-11-28T10:00:00Z' },
+                },
+              ],
+            },
+          ],
+        },
+        jobbed.stacks[1],
+      ],
+    })
+    const worker = withJob.wrapper.get('[data-test="container-shop-worker"]')
+    expect(worker.text()).toContain('a one-off job · done')
+    expect(worker.findAll('button')).toHaveLength(0)
     // the instance in the head, and "put another" inactive with its phrase
     expect(wrapper.get('[data-test="instance"]').text()).toBe('beta')
+    // who and when, as the machine says the run (DM-241): not in the history -- by its way
+    expect(wrapper.get('[data-test="instance-set"]').text()).toContain('put by automatically')
     const put = wrapper.get('[data-test="put-instance"]')
     expect((put.element as HTMLButtonElement).disabled).toBe(true)
     expect(put.attributes('title')).toBe(BUILT_IN.en?.comp.instance.later)
@@ -488,6 +522,67 @@ describe('a server’s card', () => {
     // the pair: on prod no "put another", no service update
     const prod = await card(components('prod'))
     expect(prod.wrapper.find('[data-test="put-instance"]').exists()).toBe(false)
+  })
+
+  it('says what the live check of v0.1.5 found, in words (DM-241)', async () => {
+    // a brand pinned by version: the update inactive, its phrase in sight
+    const server = components('test')
+    const pinned = await card({
+      ...server,
+      components: {
+        ...server.components,
+        brand: server.components.brand.map((b) => ({ ...b, kind: 'tag', ref: 'v1.4.2' })),
+      },
+    })
+    const brand = pinned.wrapper.get('[data-test="button-update-brand"]')
+    expect((brand.element as HTMLButtonElement).disabled).toBe(true)
+    expect(pinned.wrapper.get('[data-test="brand-pinned"]').text()).toContain(
+      BUILT_IN.en?.comp.brand.pinned,
+    )
+    // a machine behind: no "needs attention", the state is "working"
+    const behind = await card({ ...server, reasons: ['machine-behind'] })
+    expect(behind.wrapper.find('[data-test="reasons"]').exists()).toBe(false)
+    // a machine updated green, before the fresh measure: awaited, not behind
+    const updated = await card({
+      ...server,
+      machine_version: '0.1.12',
+      reasons: ['machine-behind'],
+      measured_at: '2026-11-28T23:19:00Z',
+      verdict: {
+        run_id: '2026-11-28T23:18:57Z-a1b2',
+        verb: 'self-update',
+        result: 'green',
+        finished: '2026-11-28T23:19:55Z',
+        verified: true,
+      },
+      machine_update: { from: '0.1.12', to: '0.1.13', run_id: '2026-11-28T23:18:57Z-a1b2' },
+    })
+    expect(updated.wrapper.get('[data-test="awaiting-fresh"]').text()).toBe(
+      BUILT_IN.en?.fleet.awaiting_fresh,
+    )
+  })
+
+  it('shows a server waiting for its box as such: its command, nothing else (DM-241)', async () => {
+    const waiting = { ...head('test'), connected: false }
+    const { wrapper } = await card(waiting, {
+      'GET /api/v1/servers/s1/connect': {
+        server: { id: 's1', name: 'alpha-test', role: 'test' },
+        state: 'waiting',
+        command: null,
+        expires_at: '2099-01-01T00:00:00Z',
+        registered_at: null,
+        install: null,
+      },
+    })
+    expect(wrapper.get('.head .pill').text()).toBe(BUILT_IN.en?.connect.waits)
+    expect(wrapper.find('[data-test="connect-box"]').exists()).toBe(true)
+    for (const gone of ['installed', 'buttons', 'facts', 'runs', 'put-instance']) {
+      expect(wrapper.find(`[data-test="${gone}"]`).exists(), gone).toBe(false)
+    }
+    // the pair: a connected server shows its card
+    const connected = await card()
+    expect(connected.wrapper.find('[data-test="connect-box"]').exists()).toBe(false)
+    expect(connected.wrapper.find('[data-test="installed"]').exists()).toBe(true)
   })
 
   it('copies each chosen database, one command each, all chosen at first (DM-238)', async () => {

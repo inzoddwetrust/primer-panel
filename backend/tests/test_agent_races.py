@@ -17,7 +17,14 @@ from tests.conftest import FRONTEND, execute, query_scalar
 from tests.failing import inner_app
 from tests.fake_box import AGENT, FakeBox, header_line, log_line
 from tests.people import World, access_app
-from tests.test_agent import envelope, queue_command, registered, server_of, token_for
+from tests.test_agent import (
+    envelope,
+    queue_command,
+    registered,
+    server_of,
+    token_for,
+    waiting,
+)
 
 Call = tuple[str, str, bytes, dict[str, str]]
 
@@ -90,19 +97,19 @@ def test_two_polls_of_one_server(
 def test_two_registrations_by_one_token(
     world: World, migrated_db: str, redis_url: str
 ) -> None:
+    # changed by DM-241: a token of one server waiting for its box; two boxes
+    # race for it -- one takes the server, the other hears token-used
     for round_ in range(5):
-        token = token_for(world)
+        token = token_for(world, waiting(world, f"r{round_}"))
         calls: list[Call] = []
-        for name in (f"r{round_}-a", f"r{round_}-b"):
+        for _ in range(2):
             box = FakeBox(world.client)
             body = json.dumps(
                 {
                     "token": token,
-                    "server_name": name,
-                    "role": "test",
-                    "product_repo": "git@github.com:o/a.git",
                     "machine_version": "0.1.8",
                     "box_key_public": box.public,
+                    "age_key_public": box.age_public,
                 }
             ).encode()
             calls.append(

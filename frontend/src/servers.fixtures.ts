@@ -43,7 +43,14 @@ export const EVERY = [
   'seed',
   'gc',
   'ssl',
-].map((verb) => button(verb))
+].map((verb) =>
+  // the machine's marks of destruction, as the API gives them (DM-241)
+  verb === 'reinstall' || verb === 'destroy'
+    ? button(verb, { name: 'always' })
+    : verb === 'db'
+      ? button(verb, { name: 'when', destructive_options: { action: ['restore', 'reset'] } })
+      : button(verb),
+)
 
 export function server(extra: Partial<FleetServer> = {}): FleetServer {
   return {

@@ -10,11 +10,9 @@
   the pinned machine's loader refuses, with its findings -- paths and codes,
   no values: an edit whose result passes mends it), ``absent`` (no such file in
   ``primer-ops``), ``not-recipient`` (the Panel's age key does not open it --
-  its public key is shown, for the owner to add), ``file`` (the server reads
-  its passport from a file on the box: an edit here would not reach it -- the
-  box of the Panel, R-25, and every box without an ops directory). ``file`` is
-  the fact of the box, the newest verified verdict whose ``fetch_passport``
-  says ``source: file``; an edit and "apply" answer it 409. ``damaged``
+  its public key is shown, for the owner to add). Changed by DM-241: no
+  ``file`` -- every server of the fleet has its passport in the Panel (the
+  owner's word of 30.11; the Panel's own box, R-25, is in no fleet). ``damaged``
   (changed by DM-158 B): the file is no sops file the Panel decrypts
   (``reason: sops-damaged``) or the path is no file (``not-a-file``) -- what
   lies in primer-ops is wrong, not the request; an edit and "apply" answer it
@@ -108,10 +106,6 @@ OPS_WAIT_S = 10.0
 OPS_POLL_S = 0.2
 
 PUSH_TRIES = 3
-FILE = (
-    "the passport of this server is a file on the box: an edit in the Panel "
-    "would not reach it"
-)
 CHANGED = "the passport has changed since {base}: read it again"
 NAME = "server.name is the server's name: the box reads its passport by it"
 ROLE = (
@@ -282,10 +276,6 @@ async def _facts(found: ServerScope, wanted: dict[str, object]) -> dict[str, obj
     return {}
 
 
-async def _is_file(found: ServerScope) -> bool:
-    return (await _facts(found, {})).get("source") == "file"
-
-
 async def _panel_key(repo: OpsRepo) -> str:
     return age_public_key(await asyncio.to_thread(repo.places.age_key.read_text))
 
@@ -308,7 +298,8 @@ def _needs_passport(found: ServerScope, action: Action) -> None:
 async def _applied_fact(found: ServerScope) -> dict[str, object]:
     return await _facts(
         found,
-        {"result": "green", "steps": [{"verify": {"source": "ops"}}]},
+        # changed by DM-241: the box takes its passport from the Panel
+        {"result": "green", "steps": [{"verify": {"source": "panel"}}]},
     )
 
 
@@ -359,8 +350,6 @@ async def _seen(repo: OpsRepo, server: str) -> Seen:
 
 @router.get("")
 async def read_passport(found: Reading, core: CoreOf) -> dict[str, object]:
-    if await _is_file(found):
-        return {"state": "file"}
     fact = await _applied_fact(found)
     server = found.server.name
     # no connection held over primer-ops; a rollback expires what it loaded
@@ -397,8 +386,6 @@ async def _edit(
     value: JsonValue,
 ) -> EditOut:
     _needs_passport(found, Action.PASSPORT_EDIT)
-    if await _is_file(found):
-        raise PanelError(ErrorClass.CONFLICT, FILE)
     session = found.scope.session
     await session.commit()  # the project's row and the connection let go
     repo = core.ops
@@ -493,8 +480,6 @@ async def edit_secret(body: SecretIn, found: Writing, core: CoreOf) -> EditOut:
 @router.post("/apply", status_code=201)
 async def apply_passport(body: ApplyIn, found: Writing, core: CoreOf) -> CommandOut:
     _needs_passport(found, Action.PASSPORT_APPLY)
-    if await _is_file(found):
-        raise PanelError(ErrorClass.CONFLICT, FILE)
     await found.scope.session.commit()  # no lock of the project over primer-ops
     try:
         async with ops_lock(core):

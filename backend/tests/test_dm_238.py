@@ -55,9 +55,14 @@ def new_machine() -> dict[str, object]:
     assert isinstance(stacks, list)
     entry = stacks[0]["entries"][0]
     entry["database"] = True
+    # changed by DM-241: a job names the compose service it runs as
     entry["jobs"] = [
-        {"job": "migrate", "last": {"result": "ok", "at": "2026-11-28T10:00:00Z"}},
-        {"job": "seed"},
+        {
+            "job": "migrate",
+            "service": "migrate",
+            "last": {"result": "ok", "at": "2026-11-28T10:00:00Z"},
+        },
+        {"job": "seed", "service": "seed"},
     ]
     return {**state, "components": COMPONENTS, "machine_parts": PARTS}
 
@@ -73,8 +78,12 @@ def test_the_card_has_the_components_and_parts_as_the_machine_says(
     [entry] = card["stacks"][0]["entries"]
     assert entry["database"] is True
     assert entry["jobs"] == [
-        {"job": "migrate", "last": {"result": "ok", "at": "2026-11-28T10:00:00Z"}},
-        {"job": "seed"},
+        {
+            "job": "migrate",
+            "service": "migrate",
+            "last": {"result": "ok", "at": "2026-11-28T10:00:00Z"},
+        },
+        {"job": "seed", "service": "seed"},
     ]
 
 

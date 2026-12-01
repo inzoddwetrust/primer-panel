@@ -91,6 +91,67 @@ describe('the fleet', () => {
     )
   })
 
+  it('counts a server whose machine is behind as working, with an update apart (DM-241)', async () => {
+    // the live check of v0.1.5: "0 of 2 working" when only the machines were behind
+    const behind = (name: string) =>
+      server(name, { machine_version: '0.1.8', reasons: ['machine-behind'] })
+    const { wrapper } = await page(FleetView, {}, ME, {
+      'GET /api/v1/servers': [behind('b1'), behind('b2')],
+    })
+    expect(wrapper.get('[data-test="sum-working"] b').text()).toBe('2 of 2')
+    expect(wrapper.get('[data-test="server-b1"] [data-test="reasons"] .pill').text()).toBe(
+      BUILT_IN.en?.w.state.ok,
+    )
+    expect(wrapper.get('[data-test="server-b1"] [data-test="update-due"]').text()).toBe(
+      BUILT_IN.en?.fleet.update_due,
+    )
+    expect(wrapper.find('[data-test="reason-machine-behind"]').exists()).toBe(false)
+    // the pair: another reason still takes a server out of the working ones
+    const red = await page(FleetView, {}, ME, {
+      'GET /api/v1/servers': [behind('b1'), server('r', { reasons: ['verdict-red'] })],
+    })
+    expect(red.wrapper.get('[data-test="sum-working"] b').text()).toBe('1 of 2')
+  })
+
+  it('says a machine updated green, before its fresh data, as awaited (DM-241)', async () => {
+    const updated = server('u', {
+      machine_version: '0.1.8',
+      reasons: ['machine-behind'],
+      measured_at: '2026-11-24T10:59:00Z',
+      verdict: {
+        run_id: 'r9',
+        verb: 'self-update',
+        result: 'green',
+        finished: '2026-11-24T11:00:00Z',
+        verified: true,
+      },
+      machine_update: { from: '0.1.8', to: '0.1.9', run_id: 'r9' },
+    })
+    const { wrapper } = await page(FleetView, {}, ME, { 'GET /api/v1/servers': [updated] })
+    expect(wrapper.get('[data-test="awaiting-fresh"]').text()).toBe(
+      BUILT_IN.en?.fleet.awaiting_fresh,
+    )
+    expect(wrapper.find('[data-test="update-due"]').exists()).toBe(false)
+    // the pair: a fresh measure after the run -- the machine is behind again
+    const measured = await page(FleetView, {}, ME, {
+      'GET /api/v1/servers': [{ ...updated, measured_at: '2026-11-24T11:01:00Z' }],
+    })
+    expect(measured.wrapper.find('[data-test="awaiting-fresh"]').exists()).toBe(false)
+    expect(measured.wrapper.find('[data-test="update-due"]').exists()).toBe(true)
+    // and a red update made nothing new: the machine is behind, said so
+    const red = await page(FleetView, {}, ME, {
+      'GET /api/v1/servers': [
+        {
+          ...updated,
+          verdict: { ...updated.verdict!, result: 'red' },
+          reasons: ['machine-behind', 'verdict-red'],
+        },
+      ],
+    })
+    expect(red.wrapper.find('[data-test="awaiting-fresh"]').exists()).toBe(false)
+    expect(red.wrapper.find('[data-test="update-due"]').exists()).toBe(true)
+  })
+
   it('says a verdict whose signature does not hold', async () => {
     const forged = server('forged', {
       verdict: {

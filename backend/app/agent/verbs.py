@@ -7,7 +7,9 @@ page holds none (R-18, R-19).
   "repeat" of a run's page ask it. A button is a verb of the pinned release's
   registry (``VERBS``) whose run ends with a verdict -- the machine's own
   marks, ``Verb.verdict`` and the values of a field that write none
-  (``Verb.no_verdict``, DM-198) -- and not of ``NOT_A_BUTTON``; its
+  (``Verb.no_verdict``, DM-198) -- and one the machine queues and runs on a
+  box (``Verb.queued``, ``Verb.on_box``; changed by DM-241: the Panel keeps
+  no list of such verbs); its
   arguments are the fields of its form, what it presets and ``confirm``, a
   field with choices one of them. The buttons come in the machine's groups
   (``pridem.verbs.GROUPS``, the registry's order inside one) and only when
@@ -45,21 +47,12 @@ from app.access.actions import Action, permission_for
 from app.access.permissions import Permission
 from app.projects.models import ServerRole
 
-BOX_PATHS = frozenset({"passport", "ops", "server"})
-"""Arguments that are files of the box (``--passport``, ``--ops``,
-``--server``): never in the Panel's forms."""
+BOX_PATHS = frozenset({"passport"})
+"""Arguments that are files of the box (``--passport``, on the Panel's own
+server alone): never in the Panel's forms. Changed by DM-241: ``--ops`` and
+``--server`` are gone from the machine with the passport of primer-ops."""
 
 CONFIRM = "confirm"
-
-NOT_A_BUTTON: Mapping[str, str] = {
-    "check": "it reads a repository at a path, not a box",
-    "register": "its one-time token is in the box's environment",
-}
-"""Verbs of the machine a command of the queue cannot run (changed by DM-196):
-``check`` reads a repository at a path, not a box; ``register`` takes its
-one-time token from the box's environment (``PRIDEM_REGISTER_TOKEN``, DM-139),
-which no command of the queue carries. With a verdict both, so the agent
-would run them: the Panel is the only bar (DM-202)."""
 
 HIDDEN: Mapping[str, frozenset[str]] = {"self-update": frozenset({"source"})}
 """Fields of a verb no button has: ``self-update``'s ``source`` (``--from``) is
@@ -68,7 +61,7 @@ box's of the Panel."""
 
 SELF_UPDATE = "self-update"
 TAG = "tag"
-MACHINE_RELEASES: tuple[str, ...] = ("v0.1.12", "v0.1.13", "v0.1.14")
+MACHINE_RELEASES: tuple[str, ...] = ("v0.1.12", "v0.1.13", "v0.1.14", "v0.1.15")
 """The releases of the machine a box can be updated to from the Panel
 (DM-218): those that have ``self-update``, from the first, ``v0.1.12``
 (DM-163), to the Panel's own pin, which is the last -- a box below the first
@@ -198,8 +191,11 @@ def not_a_button(verb: str, args: Mapping[str, object]) -> str | None:
     ``confirm`` the verb does not take is refused there), before the
     permission: what is not a button does not tell which permission a button
     would need."""
-    if verb in NOT_A_BUTTON:
-        return f"{verb} is no button: {NOT_A_BUTTON[verb]}"
+    spec = VERBS[verb]
+    if not spec.queued:  # the machine's mark (DM-241): register
+        return f"{verb} is no button: the machine queues it never"
+    if not spec.on_box:  # check reads a repository at a path, not a box
+        return f"{verb} is no button: it runs on no box"
     silent = VERBS[verb].without_verdict(args)  # the machine's mark (DM-198)
     if silent is not None:
         return f"{silent} is no button: it writes no verdict"

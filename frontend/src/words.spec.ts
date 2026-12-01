@@ -14,9 +14,8 @@ import {
   RESULTS,
   ROLES,
   RUN_VERBS,
-  STEPS,
   VERBS,
-  stepKey,
+  stepWord,
   verbWord,
 } from './words'
 
@@ -92,18 +91,19 @@ describe('the dictionary (DM-221)', () => {
     expect(verbWord('ssl renew', 'done', t, te)).toBe('Обновление сертификата')
     expect(verbWord('agent install', 'done', t, te)).toBe('Установка связи с Панелью')
     expect(verbWord('migrate-legacy', 'done', t, te)).toBe('Команда проекта «migrate-legacy»')
-    expect(t(stepKey('seed_list'))).toBe('Составили список тестовых данных')
   })
 
-  it('has a phrase for each of the 73 steps of the machine, and one for another', () => {
-    // changed by DM-221 fix 2: seed_list, seed_dry_run and ladder -- steps a
-    // plan names, not a class of step
-    expect(STEPS).toHaveLength(73)
-    for (const language of ['ru', 'en'] as const) {
-      for (const step of STEPS) expect(value(language, `w.step.${step}`), step).toBeTruthy()
-    }
-    expect(stepKey('release')).toBe('w.step.release')
-    expect(stepKey('no_such_step')).toBe('w.step_unknown')
+  it('says a step by the pinned machine own title, in the person language (DM-241)', () => {
+    // changed by DM-241 (the live check of v0.1.5): the Panel keeps no list of
+    // steps -- the words are the machine's titles, exported to texts/codes;
+    // a step that is new to the machine (the dump before a migration)
+    // is said too, and one the pinned machine does not name -- by its name
+    expect(stepWord('build', 'ru')).toBe('Собрали новую версию')
+    expect(stepWord('dump_before_migrate', 'ru')).toBe('Сняли копию базы перед миграцией')
+    expect(stepWord('dump_before_migrate', 'en')).toBe('Dump the database before its migration')
+    // changed by DM-241: the machine's release 0.1.15 has no stand any more
+    expect(stepWord('stand', 'en')).toBe('stand')
+    expect(stepWord('no_such_step', 'ru')).toBe('no_such_step')
   })
 
   it('has the words of every right of a project, its title, hint and short name', () => {

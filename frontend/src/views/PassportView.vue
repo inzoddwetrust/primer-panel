@@ -268,11 +268,6 @@ function changeable(field: Field): boolean {
         <p v-if="passport.state === 'absent'" class="hint-note" data-test="state-absent">
           {{ t('passport.absent') }}
         </p>
-        <p v-else-if="passport.state === 'file'" class="hint-note" data-test="state-file">
-          <span
-            ><b>{{ t('passport.file_b') }}</b> {{ t('passport.file') }}</span
-          >
-        </p>
         <p v-else-if="passport.state === 'damaged'" class="hint-note err" data-test="state-damaged">
           {{ t(`passport.damaged.${passport.reason}`) }}
         </p>

@@ -31,6 +31,9 @@ from pridem.protocol import (
 from pydantic import BaseModel
 
 AGENT = "/agent/v1"
+# DM-241: the age key a box registers with -- a public key, no secret of
+# anyone; a test whose box decrypts its passport gives its own (ops_side)
+BOX_AGE = "age1szz6rye67mfdkkcjwxrwugk45tx6rn9v98xss4lj52nuadz5kp7q8pm3hl"
 
 # A run of the box, as its journal and history/ hold it (contract 2, DM-137).
 RUN_ID = "2026-11-24T12:00:00Z-ab12"
@@ -108,6 +111,7 @@ class FakeBox:
     client: TestClient
     key: Ed25519PrivateKey = field(default_factory=Ed25519PrivateKey.generate)
     box_id: str | None = None
+    age_public: str = BOX_AGE
 
     @property
     def public(self) -> str:
@@ -117,16 +121,15 @@ class FakeBox:
     def sign(self, message: bytes) -> str:
         return base64.b64encode(self.key.sign(message)).decode()
 
-    def register(
-        self, token: str, name: str, repo: str, protocol: str = "1"
-    ) -> httpx.Response:
+    def register(self, token: str, protocol: str = "1") -> httpx.Response:
+        """Changed by DM-241, by the dispatcher's word: the token is of one
+        server, made by its passport -- the box names no server, role nor
+        repository; it brings its age key."""
         body = {
             "token": token,
-            "server_name": name,
-            "role": "test",
-            "product_repo": repo,
             "machine_version": "0.1.8",
             "box_key_public": self.public,
+            "age_key_public": self.age_public,
         }
         response = self.request(
             "POST",

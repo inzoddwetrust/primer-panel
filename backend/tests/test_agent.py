@@ -63,19 +63,36 @@ def short_poll(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(queue, "POLL_PAUSE_S", 0.05)
 
 
-def token_for(world: World, project: str = "a", who: str = "super") -> str:
-    path = f"{API}/projects/{world.projects[project]}/registration-tokens"
-    made = world.call(who, "POST", path, expect=201)
+def waiting(
+    world: World, name: str = "alpha-test-1", project: str = "a", role: str = "test"
+) -> uuid.UUID:
+    """A server of ``project`` waiting for its box, as its passport made it
+    (DM-241): the row alone -- a test of the passport's way is in
+    test_connect.py."""
+    server_id = uuid.uuid4()
+    execute(
+        world.url,
+        "INSERT INTO servers (id, project_id, name, role) VALUES "
+        f"('{server_id}', '{world.projects[project]}', '{name}', '{role}')",
+    )
+    return server_id
+
+
+def token_for(world: World, server: uuid.UUID, who: str = "super") -> str:
+    """The one-time token of a server waiting for its box (changed by DM-241:
+    of the server, not of its project)."""
+    made = world.call(who, "POST", f"{API}/servers/{server}/connect", expect=201)
     assert isinstance(made, dict)
-    token: str = made["token"]
-    return token
+    command: str = made["command"]
+    return command.split("PRIDEM_REGISTER_TOKEN=")[1].split()[0]
 
 
 def registered(world: World, name: str = "alpha-test-1", project: str = "a") -> FakeBox:
+    """A box registered to the server its passport made (changed by DM-241,
+    by the dispatcher's word: a box registers to the server its passport
+    made)."""
     box = FakeBox(world.client)
-    answer = box.register(
-        token_for(world, project), name, f"git@github.com:o/{project}.git"
-    )
+    answer = box.register(token_for(world, waiting(world, name, project)))
     assert answer.status_code == 201, answer.text
     return box
 
@@ -128,19 +145,26 @@ def envelope(
 
 
 def test_a_box_registers_by_its_token(world: World) -> None:
+    """Changed by DM-241: the token is of a server waiting for its box; the
+    box takes that server -- its name comes back -- and brings its keys."""
+    server = waiting(world, "alpha-test-1")
     box = FakeBox(world.client)
-    answer = box.register(token_for(world), "alpha-test-1", "git@github.com:o/a.git")
+    answer = box.register(token_for(world, server))
     assert answer.status_code == 201
     body = answer.json()
     assert body["agent_url"] == f"https://{API_HOST}/agent/v1/"
     assert (body["heartbeat_s"], body["full_state_s"], body["poll_s"]) == (30, 300, 60)
+    assert body["server_name"] == "alpha-test-1"
     assert (
         query_scalar(
             world.url,
-            f"SELECT project_id FROM servers WHERE box_id = '{box.box_id}'",
+            f"SELECT id FROM servers WHERE box_id = '{box.box_id}'",
         )
-        == world.projects["a"]
+        == server
     )
+    assert query_scalar(
+        world.url, f"SELECT age_key_public FROM servers WHERE id = '{server}'"
+    ) == (box.age_public)
     assert (
         query_scalar(
             world.url, "SELECT count(*) FROM audit WHERE action = 'server.register'"
@@ -150,59 +174,63 @@ def test_a_box_registers_by_its_token(world: World) -> None:
 
 
 def test_registration_refusals(world: World) -> None:
+    """Changed by DM-241: no ``name-taken`` nor ``product-mismatch`` -- the
+    token is of one server; a second box on it is ``token-used``."""
     box = FakeBox(world.client)
-    repo = "git@github.com:o/a.git"
     # Changed by DM-196: a token of contract 4 is at least 16 characters long
     unknown = "no-such-token-0123456789"
-    refused(box.register(unknown, "x1", repo), "token-unknown", 404)
-    assert box.register("short", "x1", repo).status_code == 422
-    token = token_for(world)
-    refused(box.register(token, "x1", repo, protocol="2"), "protocol-too-new", 400)
-    refused(box.register(token, "x1", repo, protocol=""), "protocol-too-old", 400)
-    refused(
-        box.register(token, "x1", "git@github.com:o/b.git"), "product-mismatch", 409
-    )
-    assert box.register(token, "x1", repo).status_code == 201
-    refused(FakeBox(world.client).register(token, "x2", repo), "token-used", 410)
-    refused(
-        FakeBox(world.client).register(token_for(world), "x1", repo), "name-taken", 409
-    )
-    late = token_for(world)
+    refused(box.register(unknown), "token-unknown", 404)
+    assert box.register("short").status_code == 422
+    token = token_for(world, waiting(world, "x1"))
+    refused(box.register(token, protocol="2"), "protocol-too-new", 400)
+    refused(box.register(token, protocol=""), "protocol-too-old", 400)
+    assert box.register(token).status_code == 201
+    refused(FakeBox(world.client).register(token), "token-used", 410)
+    late = token_for(world, waiting(world, "x3"))
     execute(
         world.url,
         "UPDATE registration_tokens SET expires_at = now() - interval '1 second' "
         "WHERE used_at IS NULL",
     )
-    refused(FakeBox(world.client).register(late, "x3", repo), "token-expired", 410)
+    refused(FakeBox(world.client).register(late), "token-expired", 410)
 
 
 def test_a_key_not_of_its_form_is_invalid(world: World) -> None:
     box = FakeBox(world.client)
-    body = {
-        "token": token_for(world),
-        "server_name": "x1",
-        "role": "test",
-        "product_repo": "git@github.com:o/a.git",
+    token = token_for(world, waiting(world, "x1"))
+    good = {
+        "token": token,
         "machine_version": "0.1.8",
-        "box_key_public": base64.b64encode(b"short").decode(),
+        "box_key_public": box.public,
+        "age_key_public": box.age_public,
     }
-    answer = box.request(
-        "POST",
-        "/agent/v1/register",
-        json.dumps(body).encode(),
-        {"X-Primer-Protocol": "1", "Content-Type": "application/json"},
-    )
-    assert answer.status_code == 422
+    for bad in (
+        {"box_key_public": base64.b64encode(b"short").decode()},
+        {"age_key_public": "age1short"},
+        {"server_name": "x1"},  # no field of the old form (DM-241)
+    ):
+        answer = box.request(
+            "POST",
+            "/agent/v1/register",
+            json.dumps({**good, **bad}).encode(),
+            {"X-Primer-Protocol": "1", "Content-Type": "application/json"},
+        )
+        assert answer.status_code == 422, bad
+    # the pair: the good one registers
+    assert box.register(token).status_code == 201
 
 
-def test_only_servers_permission_makes_a_token(world: World) -> None:
-    path = f"{API}/projects/{world.projects['a']}/registration-tokens"
+def test_only_servers_permission_makes_a_command(world: World) -> None:
+    """Changed by DM-241: a command (its token) is of a server waiting for
+    its box -- the permission ``servers`` makes it."""
+    mine = waiting(world, "x1")
+    path = f"{API}/servers/{mine}/connect"
     world.call("staff_a", "POST", path, expect=403)
     world.call("admin_a", "POST", path, expect=403)  # admin_a holds no servers
     world.call(
         "admin_s",
         "POST",
-        f"{API}/projects/{world.projects['s']}/registration-tokens",
+        f"{API}/servers/{waiting(world, 'x2', 's')}/connect",
         expect=201,
     )
 
@@ -563,17 +591,18 @@ def test_probe_DM_153_foreign_project_server_not_found(world: World) -> None:
     """A server of a project the person does not see is "not found" on every
     route of people about servers. The pair: the project's own member sees it.
 
-    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral.
+
+    Changed by DM-241, by the dispatcher's word: a box registers to the server
+    its passport made -- the command (token) of a server is asked on the
+    server, and a server of another project is "not found" there too."""
     server = server_of(world, registered(world, "alpha-test-1", project="a"))
     world.call("admin_b", "GET", f"{API}/servers/{server}/commands", expect=404)
     queue_command(world, server, "status", who="admin_b", expect=404)
     queue_command(world, server, "status", who="admin_s", expect=404)
-    world.call(
-        "admin_b",
-        "POST",
-        f"{API}/projects/{world.projects['a']}/registration-tokens",
-        expect=404,
-    )
+    other = waiting(world, "alpha-test-2", project="a")
+    world.call("admin_b", "POST", f"{API}/servers/{other}/connect", expect=404)
+    world.call("admin_b", "GET", f"{API}/servers/{other}/connect", expect=404)
     world.call("staff_a", "GET", f"{API}/servers/{server}/commands", expect=200)
     world.call("staff_a", "GET", f"{API}/servers/{uuid.uuid4()}/commands", expect=404)
 

@@ -17,7 +17,7 @@ from pridem.protocol import verdict_bytes
 from pridem.stacks.passport import load_passport
 from starlette.routing import BaseRoute
 
-from tests.conftest import query_scalar
+from tests.conftest import execute, query_scalar
 from tests.failing import inner_app
 from tests.fake_box import RUN_ID, verdict
 from tests.ops import PASSPORT, SERVER, OpsSide
@@ -185,7 +185,11 @@ def test_probe_DM_158_apply_is_an_update_on_the_edit_commit(
                 "phase": "main",
                 "order": 3,
                 "status": "ok",
-                "verify": {"source": "ops", "server": SERVER, "ops_commit": ops_commit},
+                "verify": {
+                    "source": "panel",
+                    "server": SERVER,
+                    "ops_commit": ops_commit,
+                },
             }
         ]
         envelope = {
@@ -200,6 +204,15 @@ def test_probe_DM_158_apply_is_an_update_on_the_edit_commit(
     send("2026-11-26T10:00:00Z-aa01", before, None)
     assert read(ops_world, sid)["apply"] == {"commit": before, "state": "pending"}
 
+    # Changed by DM-241, by the dispatcher's word: the box takes its passport
+    # from the Panel (``source: panel``); a box registers to the server its
+    # passport made, and the Panel queues its first ``install`` --
+    # done here, so the next command of the queue is the apply's
+    execute(
+        ops_world.url,
+        f"UPDATE commands SET state = 'done' WHERE server_id = '{sid}' "  # noqa: S608
+        "AND verb = 'install'",
+    )
     made = apply(ops_world, sid)
     command = box.send("GET", "/commands/next").json()
     assert (command["id"], command["verb"], command["args"]) == (

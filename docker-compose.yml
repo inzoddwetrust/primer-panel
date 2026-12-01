@@ -15,6 +15,7 @@ services:
       DOMAIN_FRONTEND: ${DOMAIN_FRONTEND:?}
       DOMAIN_API: ${DOMAIN_API:?}
       OPS_REPO: ${OPS_REPO:?}
+      OPS_OWNER_AGE: ${OPS_OWNER_AGE:?}
       COMMS_API_URL: ${COMMS_API_URL:?}
       COMMS_SERVICE_TOKEN: ${COMMS_SERVICE_TOKEN:?}
     depends_on:

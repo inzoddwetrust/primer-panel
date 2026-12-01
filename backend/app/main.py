@@ -23,6 +23,7 @@ from app.access.login import router as login_router
 from app.access.router import router as access_router
 from app.access.startup import check_at_start
 from app.agent.box import install_agent_refusals
+from app.agent.connect import router as connect_router
 from app.agent.people import router as servers_router
 from app.agent.router import router as agent_router
 from app.config import Settings
@@ -130,6 +131,7 @@ def create_app(
     app.include_router(access_router)
     app.include_router(login_router)
     app.include_router(servers_router)
+    app.include_router(connect_router)  # DM-241
     app.include_router(agent_router)
     app.include_router(fleet_router)
     app.include_router(runs_router)

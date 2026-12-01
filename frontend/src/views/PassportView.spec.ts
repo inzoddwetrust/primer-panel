@@ -111,7 +111,7 @@ describe('the page of a passport', () => {
   it.each([
     [{ state: 'absent', panel_key: KEY }, 'state-absent', 'no passport'],
     // changed by DM-221: the canvas' words of a passport kept on the box
-    [{ state: 'file' }, 'state-file', 'kept on the server itself'],
+    // changed by DM-241: no passport is a file on its box any more
     [
       { state: 'damaged', reason: 'sops-damaged', base: BASE, panel_key: KEY },
       'state-damaged',
@@ -126,7 +126,7 @@ describe('the page of a passport', () => {
   ])('a state without fields: %o', async (answer, test, said) => {
     const { wrapper } = await open({ [PASSPORT]: answer })
     expect(wrapper.get(`[data-test="${test}"]`).text()).toContain(said)
-    for (const other of ['state-absent', 'state-file', 'state-damaged', 'state-not-recipient']) {
+    for (const other of ['state-absent', 'state-damaged', 'state-not-recipient']) {
       if (other !== test) expect(wrapper.find(`[data-test="${other}"]`).exists()).toBe(false)
     }
     expect(wrapper.find('[data-test="fields"]').exists()).toBe(false)

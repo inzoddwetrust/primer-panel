@@ -1,4 +1,5 @@
 import { BUILT_IN } from '../texts'
+import { CODES } from '../codes'
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -105,7 +106,8 @@ describe('a run', () => {
     streams[0]?.send('line', step('step_finished', 3, { status: 'ok', duration_s: 41 }))
     await flushPromises()
     const row = wrapper.get('[data-step="build"]')
-    expect(row.get('.n').text()).toBe(BUILT_IN.en?.w.step.build)
+    // changed by DM-241: the words of a step are the machine's title
+    expect(row.get('.n').text()).toBe(CODES['en']?.['step:build'])
     expect(row.text()).not.toContain('build ')
     expect(wrapper.get('[data-test="technical"] [data-test="step-build"]').text()).toContain('ok')
   })

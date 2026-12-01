@@ -86,6 +86,14 @@ describe('the updates of the components', () => {
     })
     expect(brandAct(at('prod'))?.dialog.lines[0]?.key).toBe('comp.brand.what_passport')
     expect(brandAct(at('test', { brand: [] }))).toBeNull()
+    // DM-241 (the live check of v0.1.5): a brand the passport pins by version
+    // has no branch to update by -- inactive with its phrase on test; prod
+    // goes by its passport
+    const tagged = components().brand.map((b) => ({ ...b, kind: 'tag' as const, ref: 'v1.4.2' }))
+    expect(brandAct(at('test', { brand: tagged }))?.off?.key).toBe('comp.brand.pinned')
+    expect(brandAct(at('preview', { brand: tagged }))?.off?.key).toBe('comp.brand.pinned')
+    expect(brandAct(at('prod', { brand: tagged }))?.off).toBeNull()
+    expect(brandAct(at('test'))?.off).toBeNull()
   })
 
   it('the product: update <product> on test and preview, a release tag on prod', () => {

@@ -7,22 +7,44 @@ person's language. A new code of a new pinned machine reddens the export
 until it is in every language (the owner's rule: everything through i18n).
 
 Exported: every key but the renderers' own (``@...``), except the few the
-Panel presents parameters with -- ``@at``, ``@empty``, ``@null:<name>``."""
+Panel presents parameters with -- ``@at``, ``@empty``, ``@null:<name>``.
+
+Changed by DM-241 (the live check of v0.1.5): and the name of every step of
+the pinned machine for a person (``Step.title``), as ``step:<name>`` -- the
+Panel keeps no list of steps of its own; a new step of a new machine comes
+with its words."""
 
 import json
 import re
 from pathlib import Path
 
+import pridem.plan
 import pridem.verbs  # noqa: F401 -- every step registers its codes
+from pridem.steps.base import Step
 from pridem.verbs.report import machine_catalog
 
 CODES = Path(__file__).resolve().parents[2] / "frontend" / "src" / "texts" / "codes"
 KEPT = re.compile(r"^@(at|empty|null:[a-z_]+)$")
-PARAM = re.compile(r"\{([a-z_]+)\}")
+PARAM = re.compile(r"\{([a-z_]+)(?:![rs])?\}")
+"""A parameter of a template, ``{name}`` or ``{name!r}`` (``str.format``)."""
+
+
+def step_titles() -> dict[str, str]:
+    """``step:<name>`` -> the step's title, for every step class of the machine
+    that names itself (a step named by its instance has no name of its class)."""
+    found: dict[str, str] = {}
+    pending: list[type[Step]] = list(Step.__subclasses__())
+    while pending:
+        cls = pending.pop()
+        pending.extend(cls.__subclasses__())
+        name = cls.__dict__.get("name")
+        if isinstance(name, str) and cls.title:
+            found[f"step:{name}"] = cls.title
+    return found
 
 
 def exported() -> dict[str, str]:
-    catalog = machine_catalog()
+    catalog = {**machine_catalog(), **step_titles()}
     return {
         key: catalog[key]
         for key in sorted(catalog)

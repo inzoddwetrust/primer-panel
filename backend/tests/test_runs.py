@@ -29,6 +29,7 @@ from tests.conftest import (
     BACKEND,
     COMMIT,
     OPS_NOWHERE,
+    OWNER_AGE,
     RELEASE,
     execute,
     query_scalar,
@@ -400,6 +401,7 @@ def test_probe_DM_156_sse_by_parts_over_tcp(
         DOMAIN_FRONTEND="panel.example.test",
         DOMAIN_API=API_HOST,
         OPS_REPO=OPS_NOWHERE,
+        OPS_OWNER_AGE=OWNER_AGE,  # DM-241
         PRIMER_RELEASE=RELEASE,
         PRIMER_COMMIT=COMMIT,
     )

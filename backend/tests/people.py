@@ -24,7 +24,7 @@ from app.access.actor import Identity, current_identity
 from app.core.errors import ErrorClass, PanelError
 from app.main import create_app
 from app.ops.repo import OpsPlaces
-from tests.conftest import SUPERADMIN_ID, execute, settings_for
+from tests.conftest import OWNER_AGE, SUPERADMIN_ID, execute, settings_for
 from tests.failing import inner_app
 
 AS = "X-As"
@@ -44,13 +44,16 @@ def access_app(
     superadmin: int = SUPERADMIN_ID,
     *,
     ops: tuple[str, OpsPlaces] | None = None,
+    owner_age: str = OWNER_AGE,
 ) -> ASGIApp:
     """The Panel with the stand-in sign-in. Changed by DM-158: with ``ops``,
     the address of a primer-ops of the test and the Panel's places."""
     if ops is None:
         served = create_app(settings_for(database_url, redis_url, superadmin))
     else:
-        settings = settings_for(database_url, redis_url, superadmin, ops=ops[0])
+        settings = settings_for(
+            database_url, redis_url, superadmin, ops=ops[0], owner_age=owner_age
+        )
         served = create_app(settings, ops_places=ops[1])
     inner_app(served).dependency_overrides[current_identity] = identity_from_header
     return served

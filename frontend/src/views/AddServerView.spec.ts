@@ -1,5 +1,5 @@
 import { BUILT_IN } from '../texts'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
@@ -10,23 +10,40 @@ import { createPanelI18n } from '../i18n'
 import { createPanelRouter } from '../router'
 import { fakeApi, type Answer } from '../testing'
 
+// A new server by its passport (DM-157; changed by DM-241, board "Подключить
+// сервер"): the file dropped, checked by the machine, kept, one command.
+
+const en = BUILT_IN.en
 const TOKEN = 'tok-0123456789abcdef0123456789abcdef'
-const ISSUED = {
-  id: 't1',
-  token: TOKEN,
-  expires_at: '2099-01-01T00:00:00Z',
-  release: '0.1.10',
-  install_url: 'https://github.com/inzoddwetrust/primer/releases/download/v0.1.10/install.sh',
-  box_refusals: ['token-used', 'token-expired', 'register:already', 'from-the-future'],
+const SID = '00000000-0000-0000-0000-0000000000b1'
+const COMMAND =
+  ' curl -fsSLO https://github.com/inzoddwetrust/primer/releases/download/v0.1.15/install.sh' +
+  ` && PRIDEM_REGISTER_TOKEN=${TOKEN} PRIDEM_PANEL=https://api.example.com bash install.sh`
+const CHECK = 'POST /api/v1/projects/pa/servers/check'
+const CREATE = 'POST /api/v1/projects/pa/servers'
+const GOOD = {
+  problems: [],
+  name: 'alpha-test-1',
+  role: 'test',
+  domains: { frontend: 'test.alpha.example', api: 'api-test.alpha.example' },
+  packages: ['look'],
 }
-const STATE = 'GET /api/v1/projects/pa/registration-tokens/t1'
+const MADE = {
+  server: { id: SID, name: 'alpha-test-1', role: 'test' },
+  state: 'waiting',
+  command: COMMAND,
+  expires_at: '2099-01-01T00:00:00Z',
+  registered_at: null,
+  install: null,
+}
+const PASSPORT = 'schema: 1\nserver:\n  name: alpha-test-1\n'
 
 async function view(answers: Record<string, Answer>) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const router = createPanelRouter(createMemoryHistory())
   await router.push('/projects')
-  const api = fakeApi({ 'POST /api/v1/projects/pa/registration-tokens': ISSUED, ...answers })
+  const api = fakeApi(answers)
   const wrapper = mount(AddServerView, {
     props: { projectId: 'pa' },
     global: {
@@ -41,112 +58,109 @@ async function view(answers: Record<string, Answer>) {
       },
     },
   })
-  await wrapper.get('[data-test="issue"]').trigger('click')
-  await flushPromises()
   return { wrapper, asked: api.asked }
 }
 
-afterEach(() => {
-  vi.useRealTimers()
-})
+async function drop(wrapper: Awaited<ReturnType<typeof view>>['wrapper'], text = PASSPORT) {
+  const file = new File([text], 'passport.yaml', { type: 'application/yaml' })
+  await wrapper.get('[data-test="drop"]').trigger('drop', { dataTransfer: { files: [file] } })
+  await flushPromises()
+}
 
-describe('a new server', () => {
+describe('a new server by its passport', () => {
   it('test_probe_DM_157_command_has_release_and_token', async () => {
     // Changed by DM-229, by the dispatcher's word: names of the data are neutral.
-    // The command carries the token in the environment, never as an argument;
-    // the screen carries the machine's release and its install.sh.
+    // Changed by DM-241, by the dispatcher's word: the command comes once the
+    // passport is kept -- the same claim: the token is in the environment,
+    // never an argument; the command is the pinned release's install.sh; it
+    // starts with a space (out of root's bash history).
     const { wrapper } = await view({
-      [STATE]: { used_at: null, expires_at: ISSUED.expires_at, server: null },
+      [CHECK]: GOOD,
+      [CREATE]: MADE,
+      [`GET /api/v1/servers/${SID}/connect`]: { ...MADE, command: null },
     })
-    const command = wrapper.get('[data-test="command"]').text()
-    expect(wrapper.get('[data-test="command"]').element.textContent).toBe(
-      ` PRIDEM_REGISTER_TOKEN=${TOKEN} pridem register --panel https://api.example.com`,
-    )
+    await drop(wrapper)
+    await wrapper.get('[data-test="save"]').trigger('click')
+    await flushPromises()
+    const command = wrapper.get('[data-test="command"]').element.textContent ?? ''
+    expect(command).toBe(COMMAND)
+    expect(command.startsWith(' ')).toBe(true)
+    expect(command).toContain(`PRIDEM_REGISTER_TOKEN=${TOKEN} `)
     expect(command).not.toMatch(/--token/)
-    expect(wrapper.get('[data-test="needs"]').text()).toContain('v0.1.10')
-    expect(wrapper.get('[data-test="install"]').text()).toBe(
-      `curl -fsSLO ${ISSUED.install_url} && bash install.sh`,
-    )
-    expect(wrapper.get('[data-test="warning"]').text()).toContain('sudo drops the variable')
+    expect(command).toContain('/releases/download/v0.1.15/install.sh')
+    wrapper.unmount()
   })
 
-  it('waits for the box and stops when it registered', async () => {
-    vi.useFakeTimers()
-    let state: unknown = { used_at: null, expires_at: ISSUED.expires_at, server: null }
-    const { wrapper, asked } = await view({ [STATE]: () => new Response(JSON.stringify(state)) })
-    const polls = () => asked.filter((a) => a.path.endsWith('/registration-tokens/t1')).length
-    expect(wrapper.find('[data-test="waiting"]').exists()).toBe(true)
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(polls()).toBe(1)
-    state = {
-      used_at: '2026-11-24T12:00:00Z',
-      expires_at: ISSUED.expires_at,
-      server: { id: 's9', name: 'alpha-dev' },
-    }
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(wrapper.get('[data-test="registered"]').text()).toContain('alpha-dev')
-    // DM-221 fix 2: a space after the colon, a check -- not an empty ring
-    expect(wrapper.get('[data-test="registered"]').text()).toContain(
-      `${BUILT_IN.en?.add_server.used} alpha-dev`,
+  it('checks the dropped passport and says the server it makes', async () => {
+    const { wrapper, asked } = await view({ [CHECK]: GOOD })
+    await drop(wrapper)
+    expect(asked.filter((a) => a.method === 'POST').map((a) => a.body)).toEqual([
+      { passport: PASSPORT },
+    ])
+    expect(wrapper.get('[data-test="good-name"]').text()).toBe('alpha-test-1 · test')
+    expect(wrapper.get('[data-test="good-facts"]').text()).toBe(
+      'test.alpha.example · api-test.alpha.example · brand look',
     )
-    expect(wrapper.find('[data-test="registered"] .ic').exists()).toBe(true)
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(polls()).toBe(2)
+    // nothing kept until "save"
+    expect(asked.some((a) => a.path.endsWith('/servers') && a.method === 'POST')).toBe(false)
   })
 
-  it('stops when the token expired', async () => {
-    vi.useFakeTimers()
+  it('says the problems in words, keeps nothing, takes the file again', async () => {
     const { wrapper, asked } = await view({
-      [STATE]: { used_at: null, expires_at: '2000-01-01T00:00:00Z', server: null },
-    })
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(wrapper.find('[data-test="expired"]').exists()).toBe(true)
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(asked.filter((a) => a.path.endsWith('/registration-tokens/t1')).length).toBe(1)
-  })
-
-  it('says what a box may answer, from the API', async () => {
-    const { wrapper } = await view({})
-    const text = wrapper.get('[data-test="refusals"]').text()
-    // changed by DM-221: a phrase for a person, then the code the server
-    // printed; an unknown code -- the code alone
-    expect(text).toContain('token-used')
-    expect(text).toContain(BUILT_IN.en?.add_server.refusal['token-used'])
-    expect(text).toContain('register:already')
-    expect(text).toContain('from-the-future')
-  })
-
-  it('shows a refusal of the API to issue', async () => {
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    const router = createPanelRouter(createMemoryHistory())
-    await router.push('/projects')
-    const api = fakeApi({
-      'POST /api/v1/projects/pa/registration-tokens': () =>
-        new Response(
-          '{"error":{"class":"forbidden","message":"The permission servers is needed"}}',
-          {
-            status: 403,
-          },
-        ),
-    })
-    const wrapper = mount(AddServerView, {
-      props: { projectId: 'pa' },
-      global: {
-        plugins: [pinia, router, createPanelI18n('en')],
-        provide: {
-          [API_CLIENT as symbol]: api.client,
-          [RUNTIME_CONFIG as symbol]: {
-            apiOrigin: 'https://api.example.com',
-            languages: ['en'],
-            defaultLanguage: 'en',
-          },
-        },
+      [CHECK]: {
+        ...GOOD,
+        problems: [
+          { path: 'product.repo', code: 'product-mismatch' },
+          { path: 'server.name', code: 'no-such-rule-yet' },
+          { path: 'product.ref', code: 'R4.ref-tag' },
+        ],
       },
     })
-    await wrapper.get('[data-test="issue"]').trigger('click')
+    await drop(wrapper)
+    const problems = wrapper.get('[data-test="problems"]').text()
+    expect(problems).toContain(en?.connect.problem['product-mismatch'])
+    expect(problems).toContain(en?.connect.rule)
+    // a rule of the machine: its own words, the field named by them (DM-241)
+    expect(problems).toContain(
+      'product.ref: passport rule 4: on roles prod and preview product.ref is a release tag vX.Y.Z',
+    )
+    expect(wrapper.find('[data-test="save"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="drop"]').exists()).toBe(true)
+    expect(asked.filter((a) => a.method === 'POST')).toHaveLength(1)
+  })
+
+  it('takes no file over 1 MiB', async () => {
+    const { wrapper, asked } = await view({ [CHECK]: GOOD })
+    await drop(wrapper, 'x'.repeat(1024 * 1024 + 1))
+    expect(wrapper.find('[data-test="too-big"]').exists()).toBe(true)
+    expect(asked.filter((a) => a.method === 'POST')).toHaveLength(0)
+  })
+
+  it('waits for the box, and shows its steps once it registered', async () => {
+    const { wrapper } = await view({
+      [CHECK]: GOOD,
+      [CREATE]: MADE,
+      [`GET /api/v1/servers/${SID}/connect`]: {
+        ...MADE,
+        command: null,
+        state: 'registered',
+        registered_at: '2026-12-01T10:00:00Z',
+        install: '00000000-0000-0000-0000-0000000000c1',
+      },
+      [`GET /api/v1/servers/${SID}/commands/00000000-0000-0000-0000-0000000000c1`]: {
+        state: 'taken',
+        run_id: '2026-12-01T10:00:05Z-ab12',
+      },
+    })
+    await drop(wrapper)
+    await wrapper.get('[data-test="save"]').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[data-test="error-class"]').text()).toBe('forbidden')
-    expect(wrapper.find('[data-test="command"]').exists()).toBe(false)
+    await flushPromises()
+    expect(wrapper.get('[data-test="step-registered"]').text()).toBe(en?.connect.registered)
+    expect(wrapper.get('[data-test="step-passport"]').text()).toBe(en?.connect.passport_given)
+    expect(wrapper.get('[data-test="install-run"]').attributes('href')).toBe(
+      `/servers/${SID}/runs/2026-12-01T10:00:05Z-ab12`,
+    )
+    wrapper.unmount()
   })
 })

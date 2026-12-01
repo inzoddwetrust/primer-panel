@@ -506,39 +506,6 @@ def test_a_push_past_the_panel_of_the_same_file_is_refused(
 # --- a passport from a file ----------------------------------------------------------
 
 
-def test_a_server_on_a_passport_file(ops_world: World, ops_side: OpsSide) -> None:
-    sid = server(ops_world)
-    verdict_row(ops_world, sid, "2026-11-26T10:00:00Z-aa01", {"source": "ops"})
-    verdict_row(ops_world, sid, "2026-11-26T11:00:00Z-aa02", {"source": "file"})
-    assert read(ops_world, sid) == {"state": "file"}
-    base = ops_side.head()
-    refused = put_field(
-        ops_world, sid, base, ["domains", "api"], "a.example", expect=409
-    )
-    assert "a file on the box" in refused["error"]["message"]  # type: ignore[index]
-    apply(ops_world, sid, expect=409)
-    assert ops_side.head() == base
-    # the pair: the newest fact says ops again
-    verdict_row(ops_world, sid, "2026-11-26T12:00:00Z-aa03", {"source": "ops"})
-    assert read(ops_world, sid)["state"] == "ready"
-
-
-def test_no_permission_is_told_before_the_file(
-    ops_world: World, ops_side: OpsSide
-) -> None:
-    """Without ``passport`` the refusal is 403 before anything that tells the
-    server's state: not the 409 of a passport from a file. The pair: with it,
-    the 409."""
-    sid = server(ops_world)
-    verdict_row(ops_world, sid, "2026-11-26T11:00:00Z-aa02", {"source": "file"})
-    base = ops_side.head()
-    put_field(ops_world, sid, base, ["domains", "api"], "a.example", "staff_a", 403)
-    apply(ops_world, sid, "staff_a", expect=403)
-    who = passer(ops_world)
-    put_field(ops_world, sid, base, ["domains", "api"], "a.example", who, 409)
-    apply(ops_world, sid, who, expect=409)
-
-
 def test_an_unverified_fact_of_a_file_counts_nothing(
     ops_world: World, ops_side: OpsSide
 ) -> None:
@@ -582,11 +549,11 @@ def test_the_state_of_apply(ops_world: World, ops_side: OpsSide) -> None:
         ops_world,
         sid,
         "2026-11-26T10:00:00Z-aa01",
-        {"source": "ops", "ops_commit": old},
+        {"source": "panel", "ops_commit": old},
     )
     assert read(ops_world, sid)["apply"] == {"commit": old, "state": "pending"}
     # a red verdict and an unverified one do not apply it
-    fact = {"source": "ops", "ops_commit": new}
+    fact = {"source": "panel", "ops_commit": new}
     verdict_row(ops_world, sid, "2026-11-26T11:00:00Z-aa02", fact, result="red")
     verdict_row(ops_world, sid, "2026-11-26T11:30:00Z-aa03", fact, verified=False)
     assert read(ops_world, sid)["apply"] == {"commit": old, "state": "pending"}

@@ -41,8 +41,20 @@ function present(catalog: Catalog, name: string, value: unknown): string {
   return String(value)
 }
 
+// The template filled as Python's `str.format` fills it (the machine's own
+// form): `{name}`, `{name!r}` -- the value as Python's repr of a string
+// (in quotes) -- and `{{` `}}` for a brace itself.
 function fill(template: string, value: (name: string) => string): string {
-  return template.replace(/\{([a-z_]+)\}/g, (_whole, name: string) => value(name))
+  return template.replace(
+    /\{\{|\}\}|\{([a-z_]+)(!r)?\}/g,
+    (whole, name?: string, repr?: string) => {
+      if (whole === '{{') return '{'
+      if (whole === '}}') return '}'
+      const said = value(name ?? '')
+      if (!repr) return said
+      return said.includes("'") && !said.includes('"') ? '"' + said + '"' : "'" + said + "'"
+    },
+  )
 }
 
 // The words of `code` with its parameters in `language` (or English, when a

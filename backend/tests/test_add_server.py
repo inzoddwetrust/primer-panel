@@ -1,63 +1,55 @@
-"""A new server (DM-157): the token of the screen, what it says, and where a
-box it registers lands.
+"""A new server (DM-157; changed by DM-241): the command of a server waiting
+for its box, what it says, and where a box it registers lands. The way of the
+passport itself (check, store, the box's key, ``install``) -- test_connect.py.
 
 The SQL of these tests carries the tests' own values only."""
 # ruff: noqa: S608
 
 import uuid
 
-from tests.conftest import execute, query_scalar
+from tests.conftest import API_HOST, execute, query_scalar
 from tests.fake_box import FakeBox
 from tests.people import World
+from tests.test_agent import waiting
 
-API = "/api/v1/projects"
-# What a box may hear from `pridem register`, written out.
-BOX_REFUSALS = [
-    "token-unknown",
-    "token-used",
-    "token-expired",
-    "name-taken",
-    "product-mismatch",
-    "protocol-too-old",
-    "protocol-too-new",
-    "register:already",
-]
+API = "/api/v1/servers"
 
 
-def issue(world: World, project: str = "a", who: str = "super") -> dict[str, object]:
-    made = world.call(
-        who, "POST", f"{API}/{world.projects[project]}/registration-tokens", expect=201
-    )
+def issue(world: World, server: uuid.UUID, who: str = "super") -> dict[str, object]:
+    made = world.call(who, "POST", f"{API}/{server}/connect", expect=201)
     assert isinstance(made, dict)
     return made
 
 
+def token_of(made: dict[str, object]) -> str:
+    return str(made["command"]).split("PRIDEM_REGISTER_TOKEN=")[1].split()[0]
+
+
 def state(
-    world: World, project: str, token_id: object, who: str = "super", expect: int = 200
+    world: World, server: uuid.UUID, who: str = "super", expect: int = 200
 ) -> object:
-    return world.call(
-        who,
-        "GET",
-        f"{API}/{world.projects[project]}/registration-tokens/{token_id}",
-        expect=expect,
-    )
+    return world.call(who, "GET", f"{API}/{server}/connect", expect=expect)
 
 
-def test_a_token_comes_with_the_release_and_its_install(world: World) -> None:
-    made = issue(world)
-    # changed by DM-226: the pin; changed by DM-238: the pin is v0.1.14
-    assert made["release"] == "0.1.14"
-    assert made["install_url"] == (
-        "https://github.com/inzoddwetrust/primer/releases/download/v0.1.14/install.sh"
+def test_a_command_is_the_pinned_install_with_the_token_and_the_panel(
+    world: World,
+) -> None:
+    """Changed by DM-241: one command, made by the Panel -- the pinned
+    release's install.sh, the server's one-time token, the Panel's address."""
+    server = waiting(world, "alpha-test-1")
+    made = issue(world, server)
+    token = token_of(made)
+    assert len(token) >= 16
+    assert made["command"] == (
+        " curl -fsSLO https://github.com/inzoddwetrust/primer/releases/download/"
+        f"v0.1.15/install.sh && PRIDEM_REGISTER_TOKEN={token} "
+        f"PRIDEM_PANEL=https://{API_HOST} bash install.sh"
     )
-    assert made["box_refusals"] == BOX_REFUSALS
-    assert len(str(made["token"])) >= 16
+    assert made["state"] == "waiting" and made["registered_at"] is None
     rows = query_scalar(
-        world.url,
-        "SELECT count(*) FROM audit WHERE action = 'registration_token.create'",
+        world.url, "SELECT count(*) FROM audit WHERE action = 'server.connect'"
     )
     assert rows == 1
-    token = str(made["token"])
     assert (
         query_scalar(
             world.url,
@@ -77,62 +69,106 @@ def test_probe_DM_157_registered_box_is_in_its_project_only(world: World) -> Non
     no rule that sends every box to one project (the first, the last created,
     the least id) can put both where they belong.
 
-    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
-    boxes = {
-        "b": ("alpha-dev", "git@github.com:o/b.git"),
-        "s": ("gamma-dev", "git@github.com:o/s.git"),
-    }
-    tokens: dict[str, dict[str, object]] = {}
-    for project, (name, repo) in boxes.items():
-        made = issue(world, project)
-        tokens[project] = made
-        waiting = state(world, project, made["id"])
-        assert waiting == {
-            "id": made["id"],
-            "expires_at": made["expires_at"],
-            "used_at": None,
-            "server": None,
-        }
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral.
+
+    Changed by DM-241, by the dispatcher's word: a box registers to the server
+    its passport made -- the token is of a server waiting for its box in its
+    project; the claim is the same."""
+    names = {"b": "alpha-dev", "s": "gamma-dev"}
+    servers: dict[str, uuid.UUID] = {}
+    tokens: dict[str, str] = {}
+    for project, name in names.items():
+        servers[project] = waiting(world, name, project)
+        made = issue(world, servers[project])
+        tokens[project] = token_of(made)
+        before = state(world, servers[project])
+        assert isinstance(before, dict) and before["state"] == "waiting"
+        assert before["registered_at"] is None
         box = FakeBox(world.client)
-        assert box.register(str(made["token"]), name, repo).status_code == 201
-    for project, (name, _) in boxes.items():
-        used = state(world, project, tokens[project]["id"])
-        assert isinstance(used, dict)
-        assert set(used) == {"id", "expires_at", "used_at", "server"}
-        assert used["used_at"] is not None
-        assert isinstance(used["server"], dict) and used["server"]["name"] == name
+        assert box.register(tokens[project]).status_code == 201
+    for project, name in names.items():
+        after = state(world, servers[project])
+        assert isinstance(after, dict) and after["state"] == "registered"
+        assert after["registered_at"] is not None
         where = query_scalar(
             world.url, f"SELECT project_id FROM servers WHERE name = '{name}'"
         )
         assert where == world.projects[project], (name, project)
 
-    def names(who: str) -> set[str]:
+    def seen(who: str) -> set[str]:
         rows = world.call(who, "GET", "/api/v1/servers", expect=200)
         assert isinstance(rows, list)
         return {str(row["name"]) for row in rows}
 
-    assert names("admin_b") == {"alpha-dev"}
-    assert names("admin_s") == {"gamma-dev"}
-    assert names("admin_a") == set()
-    again = FakeBox(world.client).register(
-        str(tokens["b"]["token"]), "alpha-dev-2", "git@github.com:o/b.git"
-    )
+    assert seen("admin_b") == {"alpha-dev"}
+    assert seen("admin_s") == {"gamma-dev"}
+    assert seen("admin_a") == set()
+    again = FakeBox(world.client).register(tokens["b"])
     assert (again.status_code, again.json()) == (410, {"code": "token-used"})
-    late = issue(world, "b")
+    late_server = waiting(world, "alpha-dev-3", "b")
+    late = token_of(issue(world, late_server))
     execute(
         world.url,
         "UPDATE registration_tokens SET expires_at = now() - interval '1 second' "
-        f"WHERE id = '{late['id']}'",
+        f"WHERE server_id = '{late_server}'",
     )
-    gone = FakeBox(world.client).register(
-        str(late["token"]), "alpha-dev-3", "git@github.com:o/b.git"
-    )
+    gone = FakeBox(world.client).register(late)
     assert (gone.status_code, gone.json()) == (410, {"code": "token-expired"})
 
 
-def test_a_token_s_state_is_its_project_s(world: World) -> None:
-    made = issue(world, "a")
-    state(world, "b", made["id"], who="super", expect=404)  # another project's path
-    state(world, "a", made["id"], who="admin_b", expect=404)
-    state(world, "a", uuid.uuid4(), expect=404)
-    state(world, "a", made["id"], who="staff_a", expect=403)  # no servers
+def test_a_command_again_spends_the_old_one(world: World) -> None:
+    server = waiting(world, "alpha-test-1")
+    first = token_of(issue(world, server))
+    second = token_of(issue(world, server))
+    old = FakeBox(world.client).register(first)
+    assert (old.status_code, old.json()) == (410, {"code": "token-expired"})
+    assert FakeBox(world.client).register(second).status_code == 201
+    # a connected server gets no new command
+    world.call("super", "POST", f"{API}/{server}/connect", expect=409)
+
+
+def test_the_connection_of_a_server_is_its_project_s(world: World) -> None:
+    server = waiting(world, "alpha-test-1", "a")
+    state(world, server, who="admin_b", expect=404)
+    world.call("admin_b", "POST", f"{API}/{server}/connect", expect=404)
+    world.call("staff_a", "POST", f"{API}/{server}/connect", expect=403)  # no servers
+    state(world, server, who="staff_a")  # a member reads it
+    state(world, uuid.uuid4(), expect=404)
+
+
+def test_a_server_waiting_for_its_box_takes_no_command_and_is_not_red(
+    world: World,
+) -> None:
+    server = waiting(world, "alpha-test-1")
+    world.call(
+        "super",
+        "POST",
+        f"{API}/{server}/commands",
+        {"verb": "doctor", "args": {}},
+        expect=409,
+    )
+    rows = world.call("super", "GET", "/api/v1/servers", expect=200)
+    assert isinstance(rows, list)
+    [row] = [r for r in rows if r["name"] == "alpha-test-1"]
+    assert row["connected"] is False and row["reasons"] == []
+
+
+def test_a_token_takes_its_own_server_of_many_waiting(world: World) -> None:
+    """Two servers wait for their boxes; the token of the second registers
+    the second -- not the first waiting, not the last made."""
+    first = waiting(world, "alpha-test-1", "a")
+    second = waiting(world, "alpha-test-2", "b")
+    token_of(issue(world, first))
+    late = token_of(issue(world, second))
+    box = FakeBox(world.client)
+    assert box.register(late).status_code == 201
+    assert (
+        query_scalar(world.url, f"SELECT box_id FROM servers WHERE id = '{second}'")
+        == box.box_id
+    )
+    assert (
+        query_scalar(
+            world.url, f"SELECT box_id IS NULL FROM servers WHERE id = '{first}'"
+        )
+        is True
+    )

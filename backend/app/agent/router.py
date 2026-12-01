@@ -14,7 +14,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Path, Request, Response
 from fastapi.responses import JSONResponse
 from pridem.protocol import (
     Command as CommandMessage,
@@ -26,6 +26,7 @@ from pridem.protocol import (
     Heartbeat,
     HistoryAccepted,
     HistoryBatch,
+    PassportDelivery,
     RegisterRequest,
     RegisterResponse,
     VerdictEnvelope,
@@ -34,12 +35,12 @@ from pridem.report.schema import RUN_ID
 from pydantic import BaseModel
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.access.rules import Public
 from app.agent import queue, runs
 from app.agent.box import AgentRefusalError, BoxRequest, BoxSigned, protocol_of
+from app.agent.connect import after_register, connect_box
 from app.agent.models import Command, CommandState, RegistrationToken, ServerState
 from app.agent.signature import KeyFormError, public_key
 from app.audit.models import ActorKind
@@ -49,7 +50,8 @@ from app.core.database import get_db_session
 from app.core.errors import ErrorClass, PanelError
 from app.core.ratelimit import rate_limit
 from app.core.state import Core, get_core, get_settings
-from app.projects.models import Project, Server
+from app.ops.passport import passport_path, recipients_of
+from app.projects.models import Server
 
 router = APIRouter(prefix="/agent/v1")
 
@@ -104,7 +106,14 @@ async def register(
     _: Anybody,
     session: Writer,
     settings: Annotated[Settings, Depends(get_settings)],
+    core: Annotated[Core, Depends(get_core)],
+    tasks: BackgroundTasks,
 ) -> RegisterResponse:
+    """A box takes the server its passport made (changed by DM-241): the token
+    is the token of one server, waiting for its box; the box brings its keys
+    -- the one its requests are signed with and its age key, which the Panel
+    puts among its passport's recipients once this is answered
+    (``app.agent.connect``), then queues ``install``."""
     protocol_of(request)
     asked = _parsed(RegisterRequest, await request.body())
     try:
@@ -124,47 +133,57 @@ async def register(
         raise AgentRefusalError("token-used")
     if token.expires_at <= datetime.now(UTC):
         raise AgentRefusalError("token-expired")
-    taken = await session.scalar(
-        select(Server.id).where(Server.name == asked.server_name)
+    # the token's row, then the server's: one order of locks (DM-241 gate)
+    server = await session.scalar(
+        select(Server).where(Server.id == token.server_id).with_for_update()
     )
-    if taken is not None:
-        raise AgentRefusalError("name-taken")
-    project = await session.get_one(Project, token.project_id)
-    if asked.product_repo != project.repo:
-        raise AgentRefusalError("product-mismatch")
-    server = Server(
-        project_id=project.id,
-        name=asked.server_name,
-        role=asked.role,
-        box_id=str(uuid.uuid4()),
-        box_key_public=asked.box_key_public,
-    )
-    session.add(server)
-    try:
-        async with session.begin_nested():
-            await session.flush()
-    except IntegrityError as error:
-        # the name was taken by another registration at the same moment
-        raise AgentRefusalError("name-taken") from error
+    if server is None or server.box_id is not None:
+        raise AgentRefusalError("token-used")
+    server.box_id = str(uuid.uuid4())
+    server.box_key_public = asked.box_key_public
+    server.age_key_public = asked.age_key_public
+    server.registered_at = datetime.now(UTC)
     token.used_at = datetime.now(UTC)
-    token.server_id = server.id
     record(
         session,
         actor_kind=ActorKind.BOX,
         actor_id=server.id,
-        project_id=project.id,
+        project_id=server.project_id,
         action="server.register",
         object_kind="server",
         object_id=str(server.id),
         details={"name": server.name, "role": server.role},
     )
+    await session.flush()
+    after_register(tasks, core, server.id)
     return RegisterResponse(
         box_id=server.box_id,
         agent_url=f"{settings.api_origin}/agent/v1/",
         heartbeat_s=HEARTBEAT_S,
         full_state_s=FULL_STATE_S,
         poll_s=POLL_S,
+        server_name=server.name,
     )
+
+
+@router.get("/passport", response_model=PassportDelivery)
+async def passport(box: Box, core: Annotated[Core, Depends(get_core)]) -> Response:
+    """The box's passport (DM-241): the file of primer-ops as sops wrote it,
+    once the box's age key is among its recipients -- put there now if it is
+    not yet (what failed after the registration is done here);
+    ``passport-none`` until then."""
+    server_id = box.server.id
+    name = box.server.name
+    key = box.server.age_key_public
+    await box.session.commit()  # the box's row let go: primer-ops may take time
+    if key is None or not await connect_box(core, server_id):
+        raise AgentRefusalError("passport-none")
+    head = await core.ops.head()
+    found = None if head is None else await core.ops.file(head, passport_path(name))
+    if found is None or key not in recipients_of(found.content):
+        raise AgentRefusalError("passport-none")
+    delivery = PassportDelivery(passport=found.content.decode())
+    return JSONResponse(delivery.model_dump(mode="json"))
 
 
 @router.post("/heartbeat", status_code=204)
@@ -232,7 +251,14 @@ async def refuse_command(command_id: uuid.UUID, box: Box) -> Response:
     await box.session.execute(
         update(Command)
         .where(Command.id == command_id, Command.state == CommandState.TAKEN.value)
-        .values(state=CommandState.REFUSED.value, refusal=refusal.code)
+        # DM-241: why, as the machine says it (``cli-refusal.v1``)
+        .values(
+            state=CommandState.REFUSED.value,
+            refusal=refusal.code,
+            refusal_reason=None
+            if refusal.reason is None
+            else refusal.reason.model_dump(mode="json"),
+        )
     )
     return Response(status_code=204)
 

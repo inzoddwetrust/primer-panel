@@ -50,6 +50,8 @@ env:
   # primer-ops, the passports of the boxes (DM-158): its address, the write
   # key and the Panel's age key -- the two keys files, never variables
   OPS_REPO:          { source: param }                             # ssh://git@ssh.github.com:443/<owner>/<repo>.git
+  # the owner's public age key: a passport the Panel makes is encrypted for it (DM-241)
+  OPS_OWNER_AGE:     { source: param }                             # age1...
   OPS_WRITE_KEY:     { source: asked, file: { path: /run/panel/ops-write.key } }
   # comms' sign-in module (DM-160): the address of its API and the token the
   # Panel presents -- seams of comms; app/seams.py names them (TAKES)

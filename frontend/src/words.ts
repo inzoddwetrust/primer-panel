@@ -1,3 +1,5 @@
+import { codeText } from './codes'
+
 // The one dictionary of the page (DM-221): every internal name the API gives
 // -> the key of its word in texts/<language>.json (`w.*`). A person reads no
 // internal code: a code shows only under "Technical details". The tests hold
@@ -65,87 +67,13 @@ export function isKnownVerb(verb: string): boolean {
   return (VERBS as readonly string[]).includes(verb)
 }
 
-// The steps of the machine v0.1.13 with a phrase (`w.step.<name>`); another
-// step reads `w.step_unknown`, its name under the technical details.
-export const STEPS = [
-  'age_key',
-  'agent_restart',
-  'agent_service',
-  'backup_scope',
-  'box_key',
-  'build',
-  'check_lock',
-  'daemon_json',
-  'data_copy',
-  'db_dump',
-  'db_migrate',
-  'db_reset',
-  'db_restore',
-  'db_swap',
-  'deploy_key',
-  'derive_env',
-  'egress',
-  'ensure_network',
-  'fetch_packages',
-  'fetch_passport',
-  'fetch_root',
-  'fetch_services',
-  'final_check',
-  'finalize',
-  'forget_state',
-  'frontend',
-  'gc',
-  'leftover',
-  'locale',
-  'memory',
-  'migrate',
-  'nginx',
-  'ops_key',
-  'packages',
-  'pair_networks',
-  'password_login',
-  'preflight',
-  'project_verb',
-  'provision_host',
-  'register',
-  'release',
-  'remove_files',
-  'remove_objects',
-  'remove_timers',
-  'render_env',
-  'restore_timers',
-  'schema',
-  'seams_check',
-  'seams_verify',
-  'seed',
-  'seed_reset',
-  'seeds',
-  'service_restart',
-  'service_start',
-  'service_stop',
-  'ssl',
-  'ssl_renew',
-  'start_restored',
-  'start_stopped',
-  'stop_for_migrate',
-  'stop_for_restore',
-  'swap',
-  'switch',
-  'tests',
-  'timers',
-  'tls_files',
-  'types',
-  'up',
-  'wait_host_quiet',
-  'write_key',
-  // DM-221 fix 2: named by a plan, not by a class of step
-  'seed_list',
-  'seed_dry_run',
-  'ladder',
-] as const
-
-export function stepKey(name: string): string {
-  return (STEPS as readonly string[]).includes(name) ? `w.step.${name}` : 'w.step_unknown'
+// The words of a step of the machine (changed by DM-241, the live check of
+// v0.1.5): its title as the pinned machine names it for a person
+// (`Step.title`, exported to texts/codes as `step:<name>` and said in every
+// language there); the Panel keeps no list of steps of its own. A step the
+// pinned machine does not name (a newer machine's) -- its own name.
+export function stepWord(name: string, locale: string): string {
+  return codeText(locale, `step:${name}`, {}) ?? name
 }
 
 export const ROLES = ['test', 'prod', 'preview'] as const

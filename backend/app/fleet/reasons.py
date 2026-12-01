@@ -118,14 +118,19 @@ def ssl_due(snapshot: BoxSnapshot | None, now: datetime) -> bool:
 
 def reasons(
     *,
+    connected: bool = True,
     heartbeat_at: datetime | None,
     machine_version: str | None,
     verdict: LastVerdict | None,
     snapshot: BoxSnapshot | None,
     now: datetime,
 ) -> list[RedReason]:
-    """Every reason the server is red, in the order of seniority."""
+    """Every reason the server is red, in the order of seniority. A server
+    waiting for its box (DM-241) has none: nothing of it is measured yet, and
+    nothing is wrong."""
     found: set[RedReason] = set()
+    if not connected:
+        return []
     if heartbeat_at is None or now - heartbeat_at > HEARTBEAT_SILENCE:
         found.add(RedReason.NO_HEARTBEAT)
     if verdict is not None and not verdict.verified:

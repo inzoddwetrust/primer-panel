@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { button, COPY, known, server } from './servers.fixtures'
+import { button, COPY, EVERY, known, server } from './servers.fixtures'
 import {
   certificateDue,
   compareVersions,
@@ -120,6 +120,18 @@ describe('the actions of a server', () => {
     ).toEqual(['e0', 'e1'])
     // none has one: inactive, saying so
     expect(dump(known({ server: entries([false, false]) })).off?.key).toBe('act.off.no_bases')
+  })
+
+  it('make a window dangerous by the machine mark its button carries (DM-241)', () => {
+    // the API gives the mark (`name`, `destructive_options`); the page keeps none
+    const marked = known()
+    expect(act(marked, 'reinstall').dialog.dangerous).toBe(true)
+    expect(act(marked, 'db-restore').dialog.dangerous).toBe(true)
+    expect(act(marked, 'db-dump').dialog.dangerous).toBe(false)
+    const unmarked = known({ buttons: EVERY.map((b) => ({ ...b, name: 'never' })) })
+    expect(act(unmarked, 'reinstall').dialog.dangerous).toBe(false)
+    expect(act(unmarked, 'destroy').dialog.dangerous).toBe(false)
+    expect(act(unmarked, 'db-restore').dialog.dangerous).toBe(false)
   })
 
   it('say what a reinstall loses and keeps, by the entries', () => {

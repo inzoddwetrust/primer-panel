@@ -53,6 +53,22 @@ describe('a command waiting for its server', () => {
     expect(router.currentRoute.value.name).not.toBe('run')
   })
 
+  it('says the machine reason of a refusal before a run, in words (DM-241)', async () => {
+    const { wrapper } = await screen(
+      command('refused', {
+        refusal: 'refused-before-run',
+        refusal_reason: {
+          schema: 'cli-refusal.v1',
+          refused: 'no-database-url',
+          params: { verb: 'db dump', entry: 'store' },
+        },
+      }),
+    )
+    expect(wrapper.get('[data-test="command-reason"]').text()).toBe(
+      'db dump: store has no DATABASE_URL in its app',
+    )
+  })
+
   it('says a refusal before a run in words (DM-238)', async () => {
     const { wrapper } = await screen(command('refused', { refusal: 'refused-before-run' }))
     expect(wrapper.get('[data-test="command-says"]').text()).toContain(
@@ -61,11 +77,13 @@ describe('a command waiting for its server', () => {
   })
 
   it('gives a taken command its time to begin a run: 10 minutes (DM-238)', async () => {
-    const taken = '2026-11-29T12:00:00Z'
-    const { wrapper } = await screen(command('taken', { taken_at: taken }))
-    const deadline = wrapper.get('[data-test="command-deadline"]').text()
-    const at = new Date(Date.parse(taken) + 600_000)
-    expect(deadline).toContain(`:${String(at.getMinutes()).padStart(2, '0')}`)
+    // changed by DM-241: the moment is the test's own now -- a fixed date made
+    // the test's colour the calendar's (red from 1.12)
+    const taken = new Date()
+    const { wrapper } = await screen(command('taken', { taken_at: taken.toISOString() }))
+    const at = new Date(taken.getTime() + 600_000)
+    const clock = new Intl.DateTimeFormat('en', { hour: '2-digit', minute: '2-digit' }).format(at)
+    expect(wrapper.get('[data-test="command-deadline"]').text()).toContain(clock)
     wrapper.unmount()
     // queued: no time yet
     const queued = await screen(command('queued'))

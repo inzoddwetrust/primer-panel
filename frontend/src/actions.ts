@@ -137,6 +137,20 @@ export const raw = (v: string): Text => ({ key: 'common.raw', params: { v } })
 export const text = (key: string, params?: Record<string, string | number>): Text =>
   params === undefined ? { key } : { key, params }
 
+// Whether a run of `verb` with `args` destroys -- the machine's mark of the
+// verb (`Verb.destroys`, DM-198), which the API gives with its button
+// (`name`: always, or when an argument has one of `destructive_options`).
+// Changed by DM-241: the Panel keeps no list of destructive verbs of its own.
+export function destroys(known: Known, verb: string, args: Record<string, unknown>): boolean {
+  const button = known.buttons.find((b) => b.verb === verb)
+  if (!button) return false
+  if (button.name === 'always') return true
+  if (button.name !== 'when') return false
+  return Object.entries(button.destructive_options).some(([field, values]) =>
+    values.includes(args[field]),
+  )
+}
+
 export function can(known: Known, verb: string): boolean {
   return known.buttons.some((b) => b.verb === verb)
 }
@@ -469,7 +483,7 @@ function dataActs(known: Known, installed: boolean | null): Act[] {
           : []
       },
       warn: null,
-      dangerous: true,
+      dangerous: destroys(known, 'db', { action: 'restore' }),
       confirm: (path) => {
         const copy = byPath.get(path ?? '')
         return text('act.dialog.restore.confirm', { date: copy ? known.when(copy.at) : '' })
@@ -505,7 +519,7 @@ function dangerActs(known: Known, installed: boolean | null): Act[] {
         {
           title: text('act.dialog.reinstall.title', { product }),
           lines: [text('act.dialog.reinstall.what', { product }), ...loss],
-          dangerous: true,
+          dangerous: destroys(known, 'reinstall', {}),
           confirm: () => text('act.dialog.reinstall.confirm'),
           args: () => ({ confirm: server.name }),
         },
@@ -523,7 +537,7 @@ function dangerActs(known: Known, installed: boolean | null): Act[] {
         {
           title: text('act.dialog.destroy.title', { product }),
           lines: [text('act.dialog.destroy.what', { product }), ...loss],
-          dangerous: true,
+          dangerous: destroys(known, 'destroy', {}),
           confirm: () => text('act.dialog.destroy.confirm', { product }),
           args: () => ({ confirm: server.name }),
         },

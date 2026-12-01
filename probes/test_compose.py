@@ -25,6 +25,8 @@ STACK_ENV = {
     "DOMAIN_FRONTEND": "panel.probe.test",
     "DOMAIN_API": "api.panel.probe.test",
     "OPS_REPO": "file:///nonexistent/primer-ops-of-the-probe",
+    # DM-241: the owner's public age key -- a public key of no one
+    "OPS_OWNER_AGE": "age1uw5krlxxh9tyjsqd3tgyj929s5uj8jpuf3acthefty3n9ltlgsnsxqegkz",
     "COMMS_API_URL": "http://comms-comms-app:8000",
     "COMMS_SERVICE_TOKEN": "stand-in-service-token-of-the-probe",
 }

@@ -136,9 +136,9 @@ async def keep_verdict(
     run.outcome = run.outcome or verdict.result
     if verdict.command is not None:
         await queue.link(session, server.id, run, verdict.command)
-    verified = verdict_holds(
-        public_key(server.box_key_public), envelope.signature, signed
-    )
+    # a box that sends a verdict is registered: its key is there (DM-241)
+    key = server.box_key_public or ""
+    verified = bool(key) and verdict_holds(public_key(key), envelope.signature, signed)
     await session.execute(
         insert(Verdict)
         .values(

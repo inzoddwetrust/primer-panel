@@ -1,81 +1,93 @@
 <script setup lang="ts">
-import LiveButton from '../components/LiveButton.vue'
-import CopyButton from '../components/CopyButton.vue'
-import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
-import { useRuntimeConfig } from '../config-key'
-import { useMeStore } from '../stores/me'
+import ConnectBox from '../components/ConnectBox.vue'
+import LiveButton from '../components/LiveButton.vue'
+import { codeText } from '../codes'
+import type { Connection } from '../connect'
 
-// A new server of a project (DM-157): a one-time registration token -- shown
-// once, here, never again -- the command a box registers with, and the wait
-// for it. The token goes into the box's environment, never its arguments
-// (DM-139); the command starts with a space, which keeps it out of bash's
-// history for root on Ubuntu (ignorespace) -- the screen promises no more.
-// What a box may answer and the release are the API's.
-interface Issued {
-  id: string
-  token: string
-  expires_at: string
-  release: string
-  install_url: string
-  box_refusals: string[]
+// A new server (DM-157; changed by DM-241, board "Подключить сервер"): its
+// passport first. The person drops the passport's file -- or chooses it --
+// and the Panel checks it with the pinned machine's loader: the problems in
+// words, nothing kept; a passport that passes says the server it makes, and
+// "save" keeps it in primer-ops encrypted and gives the one command of the
+// new server (ConnectBox), then waits for the box.
+
+interface Problem {
+  path: string
+  code: string
 }
-interface State {
-  used_at: string | null
-  expires_at: string
-  server: { id: string; name: string } | null
+interface Checked {
+  problems: Problem[]
+  name: string | null
+  role: string | null
+  domains: Record<string, string>
+  packages: string[]
 }
 
 const props = defineProps<{ projectId: string }>()
-const POLL_MS = 5_000
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const api = useApi()
-const config = useRuntimeConfig()
-const issued = ref<Issued | null>(null)
-const state = ref<State | null>(null)
-const expired = ref(false)
+
+const MAX_BYTES = 1024 * 1024
+
+const text = ref<string | null>(null)
+const checked = ref<Checked | null>(null)
+const made = ref<Connection | null>(null)
 const error = ref<unknown>(null)
-let timer: ReturnType<typeof setInterval> | undefined
+const tooBig = ref(false)
+const over = ref(false)
+const picker = ref<HTMLInputElement | null>(null)
+let reading = 0
 
-const command = computed(() =>
-  issued.value
-    ? ` PRIDEM_REGISTER_TOKEN=${issued.value.token} pridem register --panel ${config.apiOrigin}`
-    : '',
-)
+const base = () => apiPath`/api/v1/projects/${props.projectId}/servers`
 
-function stop(): void {
-  clearInterval(timer)
-  timer = undefined
+// A problem in words: the Panel's own (another project's product, a name
+// taken), or the pinned machine's rule -- `passport/<code>` of its catalog,
+// which names the field itself (its parameter `path`).
+function said(problem: Problem): string {
+  const own = `connect.problem.${problem.code}`
+  if (te(own)) return `${problem.path}: ${t(own)}`
+  const rule = codeText(locale.value, 'passport/' + problem.code, { path: problem.path })
+  return rule ?? `${problem.path}: ${t('connect.rule')}`
 }
 
-async function poll(): Promise<void> {
-  if (!issued.value) return
+async function take(file: File | undefined): Promise<void> {
+  if (!file) return
+  const mine = ++reading
+  error.value = null
+  checked.value = null
+  tooBig.value = file.size > MAX_BYTES
+  if (tooBig.value) return
+  const read = await file.text()
+  if (mine !== reading) return
+  text.value = read
   try {
-    state.value = await api.get<State>(
-      apiPath`/api/v1/projects/${props.projectId}/registration-tokens/${issued.value.id}`,
-    )
-    expired.value = !state.value.used_at && new Date(state.value.expires_at) <= new Date()
-    if (state.value.used_at || expired.value) stop()
+    checked.value = await api.post<Checked>(apiPath`${base()}/check`, { passport: read })
   } catch (failure: unknown) {
     error.value = failure
-    stop()
   }
 }
 
-async function issue(): Promise<boolean> {
-  stop()
+function dropped(event: DragEvent): void {
+  over.value = false
+  void take(event.dataTransfer?.files[0])
+}
+
+function picked(event: Event): void {
+  const input = event.target as HTMLInputElement
+  void take(input.files?.[0])
+  input.value = ''
+}
+
+async function save(): Promise<boolean> {
+  if (text.value === null) return false
   error.value = null
-  state.value = null
-  expired.value = false
   try {
-    issued.value = await api.post<Issued>(
-      apiPath`/api/v1/projects/${props.projectId}/registration-tokens`,
-    )
-    timer = setInterval(() => void poll(), POLL_MS)
+    made.value = await api.post<Connection>(base(), { passport: text.value })
     return true
   } catch (failure: unknown) {
     error.value = failure
@@ -83,136 +95,131 @@ async function issue(): Promise<boolean> {
   }
 }
 
-onBeforeUnmount(stop)
+const good = computed(() => checked.value !== null && checked.value.problems.length === 0)
 
-// The canvas' board "Подключить сервер" (DM-221): the steps, the command in
-// its frame with "copy", the wait, "something went wrong?" -- with today's
-// way to connect (DM-157; one command alone is DM-219).
-const { me } = storeToRefs(useMeStore())
-const projectName = computed(
-  () =>
-    me.value?.projects.find((access) => access.project.id === props.projectId)?.project.name ?? '',
+const facts = computed(() =>
+  checked.value === null
+    ? ''
+    : [
+        ...Object.values(checked.value.domains),
+        ...checked.value.packages.map((name) => t('connect.brand', { name })),
+      ].join(' · '),
 )
-const minutesLeft = computed(() => {
-  if (!issued.value) return 0
-  const left = new Date(issued.value.expires_at).getTime() - Date.now()
-  return Math.max(0, Math.round(left / 60000))
+
+const details = computed(() =>
+  (checked.value?.problems ?? []).map((p) => p.path + ' [' + p.code + ']').join('\n'),
+)
+
+onBeforeUnmount(() => {
+  reading += 1
 })
 </script>
 
 <template>
-  <main class="wrap narrow add-server">
+  <main class="wrap mid connect">
     <div class="crumb">
-      <RouterLink :to="{ name: 'projects' }">{{ t('menu.projects') }}</RouterLink> /
-      <RouterLink :to="{ name: 'project', params: { projectId } }">{{
-        projectName || t('add_server.project')
-      }}</RouterLink>
-      / {{ t('add_server.link') }}
+      <RouterLink :to="{ name: 'fleet' }">{{ t('menu.fleet') }}</RouterLink>
+      / {{ t('connect.title') }}
     </div>
-    <h1>
-      {{
-        projectName ? t('add_server.heading_of', { project: projectName }) : t('add_server.heading')
-      }}
-    </h1>
-    <p class="lead">{{ t('add_server.lead') }}</p>
-    <ApiErrorNote v-if="error" :error="error" />
-    <div v-if="!issued" class="line">
-      <LiveButton look="main" :act="issue" test-id="issue">
-        {{ t('add_server.issue') }}
-      </LiveButton>
-    </div>
-    <template v-else>
-      <ol class="steps">
-        <li>
-          <span class="num">1</span>
-          <span
-            ><b>{{ t('add_server.step_machine', { release: issued.release }) }}</b> <br /><span
-              class="mu"
-              data-test="needs"
-            >
-              {{ t('add_server.needs', { release: issued.release }) }}</span
-            ></span
-          >
-        </li>
-      </ol>
-      <div class="cmd">
-        <pre data-test="install">curl -fsSLO {{ issued.install_url }} && bash install.sh</pre>
+    <h1>{{ t('connect.title') }}</h1>
+    <p class="lead">{{ t('connect.lead') }}</p>
+
+    <template v-if="made === null">
+      <p class="step-label">{{ t('connect.step_passport') }}</p>
+      <div
+        class="drop"
+        :class="{ over }"
+        data-test="drop"
+        @dragover.prevent="over = true"
+        @dragleave="over = false"
+        @drop.prevent="dropped"
+      >
+        <b>{{ t('connect.drop') }}</b>
+        <span class="mu">{{ t('connect.or') }}</span>
+        <button type="button" class="btn" data-test="choose" @click="picker?.click()">
+          {{ t('connect.choose') }}
+        </button>
+        <input
+          ref="picker"
+          type="file"
+          accept=".yaml,.yml,text/yaml,application/yaml"
+          class="hidden"
+          :aria-label="t('connect.choose')"
+          data-test="file"
+          @change="picked"
+        />
+        <span class="mu small">{{ t('connect.file_hint') }}</span>
       </div>
-      <ol class="steps" start="2">
-        <li>
-          <span class="num">2</span
-          ><span
-            ><b>{{ t('add_server.step_product') }}</b></span
-          >
-        </li>
-        <li>
-          <span class="num">3</span
-          ><span
-            ><b>{{ t('add_server.step_register') }}</b></span
-          >
-        </li>
-      </ol>
-      <div class="cmd">
-        <pre id="connect-command" data-test="command">{{ command }}</pre>
-        <div class="bar">
-          <CopyButton
-            :text="command.trim()"
-            target="connect-command"
-            :label="t('add_server.copy')"
-            test-id="copy-command"
-          />
-          <span data-test="once">{{ t('add_server.left', { n: minutesLeft }) }}</span>
-        </div>
-      </div>
-      <p class="cap" data-test="warning">{{ t('add_server.warning') }}</p>
-      <div v-if="state?.server" class="wait" data-test="registered">
-        <span class="ic" aria-hidden="true"></span>
+      <p v-if="tooBig" class="note err" data-test="too-big">{{ t('connect.too_big') }}</p>
+      <ApiErrorNote v-if="error" :error="error" />
+
+      <div v-if="checked && !good" class="res bad" data-test="problems">
         <div>
-          <b>{{ t('add_server.used') }}</b
-          >{{ ' '
-          }}<RouterLink :to="{ name: 'server', params: { serverId: state.server.id } }">
-            {{ state.server.name }}
-          </RouterLink>
+          <b>{{ t('connect.refused', { n: checked.problems.length }) }}</b>
+          <ul>
+            <li v-for="problem in checked.problems" :key="problem.path + problem.code">
+              {{ said(problem) }}
+            </li>
+          </ul>
+          <span class="mu">{{ t('connect.fix') }}</span>
+          <details class="tech">
+            <summary>{{ t('config_details') }}</summary>
+            <pre>{{ details }}</pre>
+          </details>
         </div>
       </div>
-      <div v-else-if="expired" class="wait" data-test="expired">
-        <span class="st bad"></span>
+
+      <div v-if="checked && good" class="res ok made" data-test="good">
         <div>
-          <b>{{ t('add_server.expired') }}</b>
-          <LiveButton :act="issue" test-id="again">{{ t('add_server.again') }}</LiveButton>
+          <b data-test="good-name">{{ checked.name }} · {{ t(`w.role.${checked.role}`) }}</b>
+          <span class="mu" data-test="good-facts">{{ facts }}</span>
         </div>
+        <LiveButton look="main" :act="save" test-id="save">
+          {{ t('connect.save') }}
+        </LiveButton>
       </div>
-      <div v-else class="wait" data-test="waiting">
-        <span class="spin"></span>
-        <div>
-          <b>{{ t('add_server.waiting') }}</b
-          ><br />
-          <span>{{ t('add_server.waiting_hint') }}</span>
-        </div>
-      </div>
-      <details>
-        <summary>{{ t('add_server.refusals') }}</summary>
-        <ul data-test="refusals">
-          <li v-for="code in issued.box_refusals" :key="code">
-            {{ te(`add_server.refusal.${code}`) ? t(`add_server.refusal.${code}`) : code }}
-            <!-- the code the server prints in its terminal, to match it here -->
-            <code class="mono mu">{{ code }}</code>
-          </li>
-        </ul>
-      </details>
     </template>
+
+    <ConnectBox v-else :server-id="made.server.id" :connection="made" />
   </main>
 </template>
 
 <style scoped>
-.narrow h1 {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 600;
-  color: var(--hi);
+.step-label {
+  color: var(--mu);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 16px 0 8px;
 }
-.steps + .cmd,
-.cmd + .steps {
-  margin-top: -6px;
+.drop {
+  border: 1px dashed var(--bd);
+  border-radius: 8px;
+  padding: 32px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.drop.over {
+  border-color: var(--ac);
+  background: var(--ac-bg);
+}
+.hidden {
+  display: none;
+}
+.small {
+  font-size: 12px;
+}
+.made {
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.res ul {
+  margin: 8px 0;
+  padding-left: 18px;
 }
 </style>

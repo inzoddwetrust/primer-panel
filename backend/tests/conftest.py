@@ -206,6 +206,9 @@ FRONTEND_ORIGIN = f"https://{FRONTEND_HOST}"
 # What the frontend's requests carry (DM-151).
 FRONTEND = {"Origin": FRONTEND_ORIGIN}
 COMMS_URL = "http://comms.test"
+# DM-241: the owner's public age key of a test's Panel -- a public key, no
+# secret of anyone; a test that decrypts as the owner makes a key of its own
+OWNER_AGE = "age1uw5krlxxh9tyjsqd3tgyj929s5uj8jpuf3acthefty3n9ltlgsnsxqegkz"
 
 
 def settings_for(
@@ -215,6 +218,7 @@ def settings_for(
     *,
     comms: bool = False,
     ops: str = OPS_NOWHERE,
+    owner_age: str = OWNER_AGE,
 ) -> Settings:
     """Settings of a test app on the given database and Redis.
 
@@ -236,6 +240,7 @@ def settings_for(
         "DOMAIN_FRONTEND": FRONTEND_HOST,
         "DOMAIN_API": API_HOST,
         "OPS_REPO": ops,
+        "OPS_OWNER_AGE": owner_age,  # DM-241
     }
     if comms:
         values["COMMS_API_URL"] = COMMS_URL
@@ -350,7 +355,12 @@ def ops_world(
     Added by DM-158."""
     from tests.people import access_app, build_world
 
-    app = access_app(migrated_db, redis_url, ops=(ops_side.url, ops_side.places))
+    app = access_app(
+        migrated_db,
+        redis_url,
+        ops=(ops_side.url, ops_side.places),
+        owner_age=ops_side.owner_public,  # DM-241
+    )
     for client in client_for(app):
         yield build_world(client, migrated_db)
 

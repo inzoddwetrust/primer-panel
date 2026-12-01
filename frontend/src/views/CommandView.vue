@@ -10,7 +10,7 @@ import { useRouter } from 'vue-router'
 import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
-import { dayAndTime } from '../when'
+import { codeText } from '../codes'
 import { verbWord } from '../words'
 
 const props = defineProps<{ serverId: string; commandId: string }>()
@@ -21,6 +21,8 @@ interface CommandOut {
   verb: string
   state: string
   refusal: string | null
+  // DM-241: why, as the machine said it (cli-refusal.v1: its code, its params)
+  refusal_reason?: { refused?: string; params?: Record<string, unknown> } | null
   run_id: string | null
   taken_at: string | null
 }
@@ -87,17 +89,22 @@ const look = computed(() => {
   return 'wait'
 })
 
-// DM-238: a command the server took and began no run of yet has its time.
+// DM-238: a command the server took and began no run of yet has its time --
+// minutes from now, said by the clock (changed by DM-241: a time alone, not
+// "today at"; the day of a moment ten minutes away needs no word).
 const deadline = computed(() => {
   const taken = command.value?.taken_at
   if (command.value?.state !== 'taken' || !taken) return null
-  return dayAndTime(
-    new Date(Date.parse(taken) + TAKEN_FOR_MS).toISOString(),
-    t,
-    locale.value,
-    new Date(),
-    true,
-  )
+  const at = new Date(Date.parse(taken) + TAKEN_FOR_MS)
+  return new Intl.DateTimeFormat(locale.value, { hour: '2-digit', minute: '2-digit' }).format(at)
+})
+
+// The machine's own reason of a refusal before a run (DM-241), in the
+// person's language: `refused/<code>` of its catalog with its parameters.
+const reason = computed(() => {
+  const given = command.value?.refusal_reason
+  if (!given?.refused) return null
+  return codeText(locale.value, 'refused/' + given.refused, given.params ?? {})
 })
 
 const refusal = computed(() => {
@@ -144,6 +151,7 @@ const refusal = computed(() => {
             <template v-else-if="command.state === 'refused'">
               <b>{{ t('cmd.refused.title') }}</b>
               <span v-if="refusal">{{ refusal }}</span>
+              <span v-if="reason" data-test="command-reason">{{ ' ' }}{{ reason }}</span>
             </template>
             <template v-else-if="command.state === 'expired'">
               <b>{{ t('cmd.expired.title') }}</b>
