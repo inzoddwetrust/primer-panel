@@ -36,12 +36,21 @@ CONNECTED = (
 
 
 OLD = "SELECT id FROM servers WHERE age_key_public IS NULL"
+# a run names a command of its own server only: the Panel refuses a run of
+# another server's command (DM-196, run-foreign)
+OLD_RUNS = f"SELECT run_id FROM runs WHERE server_id IN ({OLD})"
 OLD_FORM_GOES = (
+    # the history goes leaves first -- by the foreign keys of the schema at
+    # 0005, read from it (fix of DM-241: the commands went before the runs
+    # that name them, runs_command_id_fkey refused):
+    #   events.run_id, verdicts.run_id -> runs.run_id
+    #   runs.command_id -> commands.id
+    #   commands, runs, verdicts, server_states, registration_tokens,
+    #   memberships, invites .server_id -> servers.id
+    f"DELETE FROM events WHERE run_id IN ({OLD_RUNS})",
+    f"DELETE FROM verdicts WHERE run_id IN ({OLD_RUNS}) OR server_id IN ({OLD})",
+    f"DELETE FROM runs WHERE run_id IN ({OLD_RUNS})",
     f"DELETE FROM commands WHERE server_id IN ({OLD})",
-    "DELETE FROM events WHERE run_id IN "
-    f"(SELECT run_id FROM runs WHERE server_id IN ({OLD}))",
-    f"DELETE FROM verdicts WHERE server_id IN ({OLD})",
-    f"DELETE FROM runs WHERE server_id IN ({OLD})",
     f"DELETE FROM server_states WHERE server_id IN ({OLD})",
     f"DELETE FROM registration_tokens WHERE server_id IN ({OLD})",
     # an access given to one of these servers only goes with it -- kept, it

@@ -202,19 +202,24 @@ def test_a_refusal_keeps_the_machine_s_reason(world: World) -> None:
 
 def test_a_server_before_its_box_goes_down_and_up(migrated_db: str) -> None:
     """The migration of DM-241 goes down -- a server that never had its box
-    goes with it, a token of no server is no token -- and up again."""
+    goes with it, a token of no server is no token -- and up again; on the
+    way up a server of the old form goes with its whole history.
+
+    Changed by DM-241 fix: the old server has the history a live Panel has --
+    a command, a run of it, its events and verdict, its state, a token, an
+    access and an invite to it alone; every row goes, the live one did not
+    (runs_command_id_fkey refused the commands going before their runs)."""
     from alembic import command
 
     from tests.conftest import alembic_config, execute
 
+    project = "00000000-0000-0000-0000-0000000000a1"
     execute(
         migrated_db,
         "INSERT INTO projects (id, slug, name, kind, repo) VALUES "
-        "('00000000-0000-0000-0000-0000000000a1', 'p', 'P', 'product', "
-        "'git@github.com:o/p.git')",
+        f"('{project}', 'p', 'P', 'product', 'git@github.com:o/p.git')",
         "INSERT INTO servers (id, project_id, name, role) VALUES "
-        "('00000000-0000-0000-0000-0000000000b1', "
-        "'00000000-0000-0000-0000-0000000000a1', 'waits', 'test')",
+        f"('00000000-0000-0000-0000-0000000000b1', '{project}', 'waits', 'test')",
     )
     command.downgrade(alembic_config(), "0005")
     assert query_scalar(migrated_db, "SELECT count(*) FROM servers") == 0
@@ -226,15 +231,37 @@ def test_a_server_before_its_box_goes_down_and_up(migrated_db: str) -> None:
         )
         == 0
     )
-    # a server of the old form -- a box that named itself, no age key -- with
-    # its history; the upgrade takes it away with that history (01.12)
+    old = "00000000-0000-0000-0000-0000000000b2"
+    user = "00000000-0000-0000-0000-0000000000c1"
+    cmd = "00000000-0000-0000-0000-0000000000d1"
+    run = "2026-11-24T12:00:00Z-ab12"
     execute(
         migrated_db,
+        f"INSERT INTO users (id, telegram_id) VALUES ('{user}', 1)",
         "INSERT INTO servers (id, project_id, name, role, box_id, box_key_public) "
-        "VALUES ('00000000-0000-0000-0000-0000000000b2', "
-        "'00000000-0000-0000-0000-0000000000a1', 'old', 'test', 'box-old', 'key')",
-        "INSERT INTO runs (run_id, server_id) VALUES "
-        "('2026-11-24T12:00:00Z-ab12', '00000000-0000-0000-0000-0000000000b2')",
+        f"VALUES ('{old}', '{project}', 'old', 'test', 'box-old', 'key')",
+        "INSERT INTO commands (id, server_id, verb, args, requested_by, state) VALUES "
+        f"('{cmd}', '{old}', 'doctor', '{{}}'::jsonb, '{user}', 'done')",
+        "INSERT INTO runs (run_id, server_id, command_id) VALUES "
+        f"('{run}', '{old}', '{cmd}')",
+        f"UPDATE commands SET run_id = '{run}' WHERE id = '{cmd}'",
+        "INSERT INTO events (run_id, seq, at, body) VALUES "
+        f"('{run}', 1, '2026-11-24T12:00:01Z', '{{}}'::jsonb)",
+        "INSERT INTO verdicts (run_id, server_id, body, envelope_signature, "
+        "verified, signed_on_send, report_llm) VALUES "
+        f"('{run}', '{old}', '{{}}'::jsonb, 'sig', true, true, 'r')",
+        "INSERT INTO server_states (server_id, last_heartbeat_at, measured_at, "
+        "machine_version, protocol_version, lock_open_by, journals_without_verdict) "
+        f"VALUES ('{old}', now(), 'x', '0.1.14', 1, '{{}}'::jsonb, '[]'::jsonb)",
+        "INSERT INTO registration_tokens (id, token_hash, project_id, created_by, "
+        "expires_at, server_id) VALUES ('00000000-0000-0000-0000-0000000000e1', "
+        f"'h', '{project}', '{user}', now(), '{old}')",
+        "INSERT INTO memberships (id, user_id, project_id, is_admin, granted_by, "
+        "server_id) VALUES ('00000000-0000-0000-0000-0000000000f1', "
+        f"'{user}', '{project}', false, '{user}', '{old}')",
+        "INSERT INTO invites (id, token_hash, project_id, is_admin, created_by, "
+        "expires_at, server_id) VALUES ('00000000-0000-0000-0000-0000000000f2', "
+        f"'i', '{project}', false, '{user}', now(), '{old}')",
     )
     command.upgrade(alembic_config(), "head")
     assert (
@@ -245,8 +272,77 @@ def test_a_server_before_its_box_goes_down_and_up(migrated_db: str) -> None:
         )
         == "YES"
     )
-    for table in ("servers", "runs"):
+    for table in (
+        "servers",
+        "commands",
+        "runs",
+        "events",
+        "verdicts",
+        "server_states",
+        "registration_tokens",
+        "memberships",
+        "invites",
+    ):
         assert query_scalar(migrated_db, f"SELECT count(*) FROM {table}") == 0, table
+    # the person and the project stay: only the server's history goes
+    assert query_scalar(migrated_db, "SELECT count(*) FROM users") == 1
+    assert query_scalar(migrated_db, "SELECT count(*) FROM projects") == 1
+    command.downgrade(alembic_config(), "0005")
+    command.upgrade(alembic_config(), "head")
+
+
+def test_the_old_form_goes_leaves_first_by_every_foreign_key(migrated_db: str) -> None:
+    """The class, not the case (fix of DM-241): every foreign key of the
+    schema at 0005 into a table the migration empties -- read from the
+    database, not from memory -- is emptied on its referencing side first."""
+    import asyncio
+    import importlib.util
+    import re
+    from pathlib import Path
+
+    from alembic import command
+    from sqlalchemy import text
+
+    from app.core.database import make_engine
+    from tests.conftest import alembic_config
+
+    where = Path(__file__).resolve().parents[1] / "migrations" / "versions"
+    spec = importlib.util.spec_from_file_location(
+        "migration_0006", where / "2026_12_01_0006_server_before_its_box.py"
+    )
+    assert spec is not None and spec.loader is not None
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+
+    async def foreign_keys() -> list[tuple[str, str]]:
+        engine = make_engine(migrated_db)
+        try:
+            async with engine.connect() as conn:
+                rows = await conn.execute(
+                    text(
+                        "SELECT conrelid::regclass::text, confrelid::regclass::text "
+                        "FROM pg_constraint WHERE contype = 'f'"
+                    )
+                )
+                return [(str(a), str(b)) for a, b in rows]
+        finally:
+            await engine.dispose()
+
+    command.downgrade(alembic_config(), "0005")
+    keys = asyncio.run(foreign_keys())
+    command.upgrade(alembic_config(), "head")
+    order = [
+        re.match(r"DELETE FROM (\w+)", statement).group(1)  # type: ignore[union-attr]
+        for statement in migration.OLD_FORM_GOES
+    ]
+    emptied = set(order)
+    checked = 0
+    for child, parent in keys:
+        if parent in emptied and child != parent:
+            assert child in emptied, (child, parent)
+            assert order.index(child) < order.index(parent), (child, parent)
+            checked += 1
+    assert checked >= 9  # the pair: the keys are there to check
 
 
 def test_a_passport_is_given_only_when_the_box_s_key_opens_it(
