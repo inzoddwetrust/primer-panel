@@ -345,7 +345,8 @@ def test_a_secret_goes_to_sops_by_stdin(
     put_secret(
         ops_world, sid, ops_side.head(), value, stack="comms", key="TELEGRAM_BOT_TOKEN"
     )
-    sets = [(argv, stdin) for argv, stdin in seen if argv[1] == "set"]
+    # changed by DM-244 fix: sops' configuration comes first (SOPS)
+    sets = [(argv, stdin) for argv, stdin in seen if "set" in argv]
     assert sets, "sops set ran"
     assert all(value not in " ".join(argv) for argv, _ in seen)
     assert json.dumps(value).encode() in [stdin for _, stdin in sets]

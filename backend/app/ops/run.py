@@ -87,15 +87,32 @@ class Ran:
     stdout: bytes
 
 
-class OpsCommandError(Exception):
-    """A command of ``git`` or ``sops`` that ended otherwise than expected."""
+SAID_MAX = 400
+"""The most of a tool's own words a failure carries (its stderr's end)."""
 
-    def __init__(self, what: str, code: int | None, reason: str) -> None:
-        said = "timed out" if code is None else f"exit code {code}"
-        super().__init__(f"{what}: {said} ({reason})")
+
+def said_of(stderr: bytes) -> str:
+    """What the tool said, one line, its end -- of ``sops`` only, which says
+    no plain text of a file it reads (DM-244 fix: ``other`` alone named no
+    cause); ``git`` and ``ssh`` keep to their class (DM-211)."""
+    text = " ".join(stderr.decode("utf-8", "replace").split())
+    return text[-SAID_MAX:]
+
+
+class OpsCommandError(Exception):
+    """A command of ``git`` or ``sops`` that ended otherwise than expected;
+    ``said`` -- the end of what it said."""
+
+    def __init__(
+        self, what: str, code: int | None, reason: str, said: str = ""
+    ) -> None:
+        ended = "timed out" if code is None else f"exit code {code}"
+        tail = f": {said}" if said else ""
+        super().__init__(f"{what}: {ended} ({reason}){tail}")
         self.what = what
         self.code = code
         self.reason = reason
+        self.said = said
 
 
 async def run(
@@ -127,7 +144,10 @@ async def run(
         raise
     code = process.returncode
     if code is None or code not in expect:
-        raise OpsCommandError(what, code, reason_of(err))
+        # sops' own words (DM-244 fix: they hold no plain text of a file it
+        # reads); git and ssh -- their class only (DM-211)
+        said = said_of(err) if what.startswith("sops") else ""
+        raise OpsCommandError(what, code, reason_of(err), said)
     return Ran(code, out)
 
 

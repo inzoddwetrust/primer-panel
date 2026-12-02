@@ -23,6 +23,7 @@ WHERE AN ERROR COMES FROM, and the handler for each:
   (``primer_report.logs``).
 """
 
+import logging
 from collections.abc import Mapping
 from enum import StrEnum
 
@@ -30,6 +31,9 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from primer_report import FAILED_EVENT
 
 
 class ErrorClass(StrEnum):
@@ -45,7 +49,11 @@ class ErrorClass(StrEnum):
     TOO_MANY_REQUESTS = "too_many_requests"
     UNAVAILABLE = "unavailable"
     INTERNAL = "internal"
+    # DM-244 fix: sops refused to encrypt or open the passport -- its words
+    ENCRYPTION = "encryption"
 
+
+logger = logging.getLogger("primer_report.logs")
 
 STATUS: dict[ErrorClass, int] = {
     ErrorClass.BAD_REQUEST: 400,
@@ -58,6 +66,7 @@ STATUS: dict[ErrorClass, int] = {
     ErrorClass.TOO_MANY_REQUESTS: 429,
     ErrorClass.UNAVAILABLE: 503,
     ErrorClass.INTERNAL: 500,
+    ErrorClass.ENCRYPTION: 503,
 }
 
 PHRASE: dict[ErrorClass, str] = {
@@ -71,6 +80,7 @@ PHRASE: dict[ErrorClass, str] = {
     ErrorClass.TOO_MANY_REQUESTS: "Too many requests",
     ErrorClass.UNAVAILABLE: "Temporarily unavailable",
     ErrorClass.INTERNAL: "Internal server error",
+    ErrorClass.ENCRYPTION: "The Panel could not encrypt the passport",
 }
 """The fixed phrase of each class, for errors that carry no message of ours."""
 
@@ -162,6 +172,45 @@ async def _http(_: Request, exc: Exception) -> JSONResponse:
 
 async def _unhandled(_: Request, __: Exception) -> JSONResponse:
     return error_response(ErrorClass.INTERNAL, PHRASE[ErrorClass.INTERNAL])
+
+
+class Unhandled:
+    """Every error no handler answered, answered inside CORS (DM-244 fix):
+    Starlette answers it outside every middleware -- a 500 without CORS's
+    headers, which the browser hides from the page, so the page said "no
+    connection" for a failure of the Panel. A pure ASGI layer (an answer
+    that began streaming is not taken over); the log's own layer, inside it,
+    has written the failure's line already (DM-74)."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started: list[bool] = []  # the answer began: not taken over
+
+        async def sending(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                started.append(True)
+            await send(message)
+
+        try:
+            await self.app(scope, receive, sending)
+        except Exception:
+            if started:
+                raise
+            # the one failure line of DM-74, inside the request (its id bound
+            # by the outer layer): this layer keeps the error from it now
+            logger.exception(
+                "%s %s failed",
+                scope.get("method", ""),
+                scope.get("path", ""),
+                extra={"event": FAILED_EVENT},
+            )
+            response = error_response(ErrorClass.INTERNAL, PHRASE[ErrorClass.INTERNAL])
+            await response(scope, receive, send)
 
 
 def install_error_handlers(app: FastAPI) -> None:

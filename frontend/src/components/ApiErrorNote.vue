@@ -17,6 +17,8 @@ const phrase = computed(() => {
   const error = props.error
   if (error instanceof ApiError) {
     if (error.status === 0) return error.message
+    // DM-244 fix: sops' own words say why -- they hold no secret of a file
+    if (error.errorClass === 'encryption') return t('w.error.encryption', { said: error.message })
     const key = `w.error.${error.errorClass}`
     return te(key) ? t(key) : t('w.error.other')
   }

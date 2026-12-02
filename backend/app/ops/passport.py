@@ -39,6 +39,13 @@ from app.ops.run import run
 
 PASSPORTS = "passports"
 SWITCHED_OFF = "primer-switched-off"
+
+SOPS = ("sops", "--config", "/dev/null")
+"""Every call of ``sops`` in the Panel (the fix of DM-244, as a class): with
+its configuration given -- none -- sops looks for no ``.sops.yaml`` up from
+the directory it runs in or the file's: the creation rules of primer-ops (or
+of any directory above) never choose the recipients nor refuse the file; the
+recipients are the Panel's own, given to each call."""
 SOPS_TIMEOUT_S = 30.0
 NOT_RECIPIENT = 128
 DAMAGED = (1, 25)
@@ -110,7 +117,7 @@ async def decrypted(places: OpsPlaces, content: bytes) -> bytes:
     with _scratch(places, content) as file:
         ran = await run(
             [
-                "sops",
+                *SOPS,
                 "--decrypt",
                 "--input-type",
                 "yaml",
@@ -263,7 +270,7 @@ async def edited(
         for path, value in changes:
             await run(
                 [
-                    "sops",
+                    *SOPS,
                     "set",
                     "--value-stdin",
                     "--input-type",
@@ -292,15 +299,20 @@ async def encrypted(places: OpsPlaces, plain: bytes, recipients: list[str]) -> b
     text goes to ``sops`` on stdin -- never to a disk (DM-211)."""
     ran = await run(
         [
-            "sops",
-            "--encrypt",
+            *SOPS,
+            "encrypt",
             "--age",
             ",".join(recipients),
             "--input-type",
             "yaml",
             "--output-type",
             "yaml",
-            "/dev/stdin",
+            # sops reads the plain text from its stdin itself: no path is
+            # opened for it (/dev/stdin is /proc/self/fd/0 -- refused to a
+            # process that may not open its own descriptors by path, sops'
+            # exit code 2 on primer.team, the fix of DM-244)
+            "--filename-override",
+            "passport.yaml",
         ],
         what="sops encrypt",
         env=_env(places),
@@ -337,7 +349,7 @@ async def with_recipient(
     with _scratch(places, content) as file:
         ran = await run(
             [
-                "sops",
+                *SOPS,
                 "rotate",
                 "--in-place",
                 "--add-age",

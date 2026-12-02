@@ -237,16 +237,20 @@ def _unreachable(error: Exception) -> PanelError:
     ``ssh`` or ``sops`` said (DM-211); a fault of the container itself (a
     full ``/tmp``, a key file missing) is ``other``."""
     if isinstance(error, OpsCommandError):
-        what, code, reason = error.what, error.code, error.reason
+        what, code, reason, said = error.what, error.code, error.reason, error.said
     else:
-        what, code, reason = type(error).__name__, None, "other"
+        what, code, reason, said = type(error).__name__, None, "other", str(error)
     logger.warning(
         "primer-ops cannot be reached",
         extra={
             "event": "ops.unreachable",
-            "ctx": {"what": what, "code": code, "reason": reason},
+            "ctx": {"what": what, "code": code, "reason": reason, "said": said},
         },
     )
+    if what.startswith("sops"):
+        # changed by DM-244 fix: sops' own words, which hold no plain text of
+        # the passport -- the page says the Panel could not encrypt it, and why
+        return PanelError(ErrorClass.ENCRYPTION, f"{what}: {said or reason}")
     return PanelError(
         ErrorClass.UNAVAILABLE, f"primer-ops cannot be reached now ({reason})"
     )

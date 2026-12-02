@@ -24,6 +24,8 @@ CLASSES = {
     "too_many_requests": 429,
     "unavailable": 503,
     "internal": 500,
+    # changed by DM-244 fix: sops refused the passport -- its words
+    "encryption": 503,
 }
 FAILURE_DETAIL = "invented-detail-of-a-failure-0001"
 

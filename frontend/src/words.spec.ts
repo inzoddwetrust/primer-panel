@@ -193,6 +193,25 @@ describe('an error of the API on the screen', () => {
     })
     expect(other.get('[data-test="error-phrase"]').text()).toBe(value('ru', 'w.error.other'))
   })
+
+  it("says a failure of encryption with the words of sops, a 500 as the Panel's (DM-244 fix)", () => {
+    const said = 'sops encrypt: exit code 2 (other): Error reading file: permission denied'
+    const encryption = mount(ApiErrorNote, {
+      props: { error: new ApiError(503, 'encryption', said, 'req-1') },
+      global: { plugins: [createPanelI18n('ru')] },
+    })
+    expect(encryption.get('[data-test="error-phrase"]').text()).toBe(
+      `Панель не смогла зашифровать паспорт: ${said}`,
+    )
+    const internal = mount(ApiErrorNote, {
+      props: { error: new ApiError(500, 'internal', 'Internal server error', 'req-2') },
+      global: { plugins: [createPanelI18n('ru')] },
+    })
+    expect(internal.get('[data-test="error-phrase"]').text()).toBe(value('ru', 'w.error.internal'))
+    expect(internal.get('[data-test="error-phrase"]').text()).not.toBe(
+      value('ru', 'w.error.network'),
+    )
+  })
 })
 
 describe('the theme', () => {

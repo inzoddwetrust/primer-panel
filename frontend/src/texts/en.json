@@ -550,7 +550,9 @@
       "timeout": "The Panel did not answer in time. Try again.",
       "path": "This address is not the Panel's.",
       "details": "Technical details",
-      "request": "Request"
+      "request": "Request",
+      "encryption": "The Panel could not encrypt the passport: {said}",
+      "internal": "The Panel could not do the request: an internal error. The details are in the Panel's log."
     },
     "field": {
       "action": "What to do",

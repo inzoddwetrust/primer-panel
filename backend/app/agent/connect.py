@@ -60,7 +60,7 @@ from app.ops.passport import (
     with_recipient,
 )
 from app.ops.repo import OpsPlaces
-from app.ops.router import PUSH_TRIES, ops_lock
+from app.ops.router import PUSH_TRIES, _unreachable, ops_lock
 from app.ops.run import OpsCommandError
 from app.projects.models import Server
 
@@ -280,9 +280,13 @@ async def create_server(
         commit = await _put_passport(
             core, settings, checked_.name, body.passport.encode(), body.secrets
         )
-    except BaseException:
+    except BaseException as error:
         await scope.session.execute(delete(Server).where(Server.id == server.id))
         await scope.session.commit()
+        if isinstance(error, (OpsCommandError, OSError)):
+            # changed by DM-244 fix: a refusal of git or sops in words, by its
+            # class -- not a 500 the page reads as "no connection"
+            raise _unreachable(error) from error
         raise
     token, row = _token(server, scope)
     record(
