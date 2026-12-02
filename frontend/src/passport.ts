@@ -37,6 +37,8 @@ export interface Shown {
   problems: string[]
   apply: Applied
   panel_key: string
+  // DM-244: secrets the machine found missing, as <stack>.<KEY>
+  missing?: string[]
 }
 
 export type Passport =

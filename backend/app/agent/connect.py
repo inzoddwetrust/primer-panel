@@ -29,6 +29,7 @@ import asyncio
 import hashlib
 import secrets
 import uuid
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
@@ -51,10 +52,14 @@ from app.ops.passport import (
     NotRecipientError,
     age_public_key,
     checked,
+    decrypted,
+    edited,
     encrypted,
     passport_path,
+    template,
     with_recipient,
 )
+from app.ops.repo import OpsPlaces
 from app.ops.router import PUSH_TRIES, ops_lock
 from app.ops.run import OpsCommandError
 from app.projects.models import Server
@@ -73,11 +78,14 @@ SettingsOf = Annotated[Settings, Depends(get_settings)]
 
 
 class PassportIn(BaseModel):
-    """The passport's file as the person dropped it: its text."""
+    """The passport's file as the person dropped it: its text; and the values
+    of its secrets typed in the Panel (DM-244), by ``<stack>.<KEY>`` -- the
+    file's own values in ``asked`` are never taken (the owner's word)."""
 
     model_config = ConfigDict(extra="forbid")
 
     passport: str = Field(min_length=1, max_length=MAX_BYTES)
+    secrets: dict[str, Annotated[str, Field(min_length=1)]] = {}
 
 
 class Problem(BaseModel):
@@ -97,6 +105,9 @@ class Checked(BaseModel):
     domains: dict[str, str]
     # the passport's packages (the brand's slots), by their repositories' names
     packages: list[str]
+    # DM-244: its secrets -- every key of asked but a switched-off one; each is
+    # typed in the Panel, whatever the file writes there
+    secrets: list[str]
 
 
 class Connection(BaseModel):
@@ -111,13 +122,20 @@ class Connection(BaseModel):
     install: uuid.UUID | None
 
 
-def _problems(text: bytes) -> tuple[list[Problem], dict[str, object]]:
-    plain = checked(text)
-    found = []
-    for problem in plain.problems:
+def _as_problems(found: list[str]) -> list[Problem]:
+    problems = []
+    for problem in found:
         where, _, rest = problem.partition(" [")
-        found.append(Problem(path=where, code=rest.rstrip("]")))
-    return found, plain.data
+        problems.append(Problem(path=where, code=rest.rstrip("]")))
+    return problems
+
+
+def _problems(text: bytes) -> tuple[list[Problem], dict[str, object], list[str]]:
+    """The rules the passport breaks as it is dropped in -- every rule but
+    the values of ``asked`` (the pinned machine's ``template_problems``) --
+    its mapping and its secrets (DM-244)."""
+    plain, secrets = template(text)
+    return _as_problems(plain.problems), plain.data, secrets
 
 
 def _domains(data: dict[str, object]) -> dict[str, str]:
@@ -188,7 +206,7 @@ def _token(server: Server, scope: Scope) -> tuple[str, RegistrationToken]:
 async def check_passport(body: PassportIn, scope: Writes) -> Checked:
     """The passport through the pinned machine's loader: the server it makes,
     or the rules it breaks. Nothing is kept."""
-    problems, data = _problems(body.passport.encode())
+    problems, data, secrets = _problems(body.passport.encode())
     repo = _repo_of(data)
     if not problems and repo != scope.project.repo:
         problems.append(Problem(path="product.repo", code="product-mismatch"))
@@ -203,7 +221,42 @@ async def check_passport(body: PassportIn, scope: Writes) -> Checked:
         role=role,
         domains=_domains(data),
         packages=_packages(data),
+        secrets=secrets,
     )
+
+
+def secrets_given(asked: list[str], given: Mapping[str, str]) -> None:
+    """Every secret of the passport typed, and nothing else (DM-244): the
+    passport is not kept while one is missing."""
+    missing = [path for path in asked if path not in given]
+    extra = sorted(set(given) - set(asked))
+    if missing:
+        raise PanelError(ErrorClass.INVALID, f"secrets not given: {', '.join(missing)}")
+    if extra:
+        raise PanelError(
+            ErrorClass.INVALID, f"no secrets of the passport: {', '.join(extra)}"
+        )
+
+
+async def refuse_unless_whole(places: OpsPlaces, content: bytes) -> None:
+    """The file to be kept, decrypted in memory, through every rule of the
+    pinned machine's loader -- the typed secrets' length, and no placeholder
+    left (``R12.secret-placeholder``): refused by path and rule, never a
+    value; nothing is kept."""
+    plain = checked(await decrypted(places, content))
+    if plain.problems:
+        raise PanelError(
+            ErrorClass.INVALID, "the passport is refused: " + "; ".join(plain.problems)
+        )
+
+
+def secret_changes(values: Mapping[str, str]) -> list[tuple[tuple[str, ...], object]]:
+    """``sops set`` of each secret at ``asked.<stack>.<KEY>``."""
+    changes: list[tuple[tuple[str, ...], object]] = []
+    for path, value in values.items():
+        stack, _, key = path.partition(".")
+        changes.append((("asked", stack, key), value))
+    return changes
 
 
 @router.post("/projects/{project_id}/servers", status_code=201)
@@ -215,6 +268,7 @@ async def create_server(
     checked_ = await check_passport(body, scope)
     if checked_.problems or checked_.name is None or checked_.role is None:
         raise PanelError(ErrorClass.INVALID, "the passport is refused: check it first")
+    secrets_given(checked_.secrets, body.secrets)
     server = Server(project_id=scope.project.id, name=checked_.name, role=checked_.role)
     scope.session.add(server)
     await scope.session.flush()
@@ -224,7 +278,7 @@ async def create_server(
     await scope.session.commit()
     try:
         commit = await _put_passport(
-            core, settings, checked_.name, body.passport.encode()
+            core, settings, checked_.name, body.passport.encode(), body.secrets
         )
     except BaseException:
         await scope.session.execute(delete(Server).where(Server.id == server.id))
@@ -252,12 +306,20 @@ async def create_server(
     )
 
 
-async def _put_passport(core: Core, settings: Settings, name: str, plain: bytes) -> str:
+async def _put_passport(
+    core: Core, settings: Settings, name: str, plain: bytes, secrets: Mapping[str, str]
+) -> str:
+    """The passport encrypted as the person wrote it, then each secret set by
+    ``sops set`` with its value on stdin (DM-244): the file's own values of
+    ``asked`` never stay, and no value is on a disk or in an argument."""
     repo = core.ops
     where = passport_path(name)
     async with ops_lock(core):
         panel = age_public_key(await asyncio.to_thread(repo.places.age_key.read_text))
         content = await encrypted(repo.places, plain, [panel, settings.ops_owner_age])
+        if secrets:
+            content = await edited(repo.places, content, secret_changes(secrets))
+        await refuse_unless_whole(repo.places, content)
         message = f"passport {name}: made by the Panel\n"
         for _ in range(PUSH_TRIES):
             head = await repo.head()

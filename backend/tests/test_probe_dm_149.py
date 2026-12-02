@@ -19,6 +19,7 @@ from app.agent.connect import router as connect_router
 from app.agent.people import router as servers_router
 from app.agent.router import router as agent_router
 from app.fleet.router import router as fleet_router
+from app.ops.replace import router as replace_router
 from app.ops.router import router as passport_router
 from app.runs.router import router as runs_router
 from tests.conftest import SUPERADMIN_ID, client_for, query_scalar
@@ -231,7 +232,9 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
     the two routes of a registration token of the servers' router go, the
     four of the connection (check, create, a command again, its state) come
     on a router of their own, and the box's passport on the agent's; the
-    counts are by router, in the order of ``every``."""
+    counts are by router, in the order of ``every``. Changed by DM-244, by the
+    dispatcher's word: the replacement of a passport (two routes of a router of
+    its own)."""
     # The machine's verbs are actions, each with its permission or READ.
     assert {action.value for action in MACHINE_VERBS} == set(VERBS)
     assert set(ACTION_PERMISSION) == set(Action)
@@ -256,10 +259,12 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
         *runs_router.routes,
         *passport_router.routes,
         *connect_router.routes,
+        *replace_router.routes,
     ]
     counted = _rules_of(every)
-    # login 3, servers 7, agent 8, fleet 2, runs 3, passport 4, connect 4
-    assert len(counted) == len(_routes()) + 3 + 7 + 8 + 2 + 3 + 4 + 4
+    # login 3, servers 7, agent 8, fleet 2, runs 3, passport 4, connect 4,
+    # replace 2
+    assert len(counted) == len(_routes()) + 3 + 7 + 8 + 2 + 3 + 4 + 4 + 2
     assert set(counted.values()) == {1}, counted
     for route in every:
         assert isinstance(route, APIRoute)

@@ -348,9 +348,43 @@ async def _seen(repo: OpsRepo, server: str) -> Seen:
     return Seen(state, head, current, plain)
 
 
+MISSING = ("missing", "missing-panel")
+"""The machine's refusals of a passport that lacks a field (``fetch_passport``,
+``render_env``): its ``fields`` -- ``asked.<stack>.<KEY>`` for a secret."""
+
+
+async def _missing_secrets(found: ServerScope) -> list[str]:
+    """The secrets the machine found missing in the server's newest verified
+    verdict (DM-244, P3): its product asks them, the passport has none --
+    as ``<stack>.<KEY>``. The Panel asks them on the passport's screen."""
+    bodies = await found.scope.session.scalars(
+        select(Verdict.body)
+        .where(Verdict.server_id == found.server.id, Verdict.verified.is_(True))
+        .order_by(Verdict.run_id.desc())
+        .limit(1)
+    )
+    missing: list[str] = []
+    for body in bodies:
+        steps = body.get("steps")
+        for step in steps if isinstance(steps, list) else []:
+            reason = step.get("reason") if isinstance(step, dict) else None
+            if not isinstance(reason, dict) or step.get("status") != "failed":
+                continue
+            code = str(reason.get("code", "")).rsplit(":", 1)[-1]
+            fields = reason.get("fields")
+            if code not in MISSING or not isinstance(fields, list):
+                continue
+            for field in fields:
+                parts = str(field).split(".")
+                if len(parts) == 3 and parts[0] == "asked":
+                    missing.append(f"{parts[1]}.{parts[2]}")
+    return missing
+
+
 @router.get("")
 async def read_passport(found: Reading, core: CoreOf) -> dict[str, object]:
     fact = await _applied_fact(found)
+    missing = await _missing_secrets(found)
     server = found.server.name
     # no connection held over primer-ops; a rollback expires what it loaded
     await found.scope.session.rollback()
@@ -375,7 +409,16 @@ async def read_passport(found: Reading, core: CoreOf) -> dict[str, object]:
         "problems": seen.plain.problems,
         "apply": applied,
         "panel_key": panel_key,
+        # DM-244: what the machine found missing and the passport has not yet
+        "missing": [path for path in missing if not _has_secret(seen.plain.data, path)],
     }
+
+
+def _has_secret(data: dict[str, object], path: str) -> bool:
+    stack, _, key = path.partition(".")
+    asked = data.get("asked")
+    keys = asked.get(stack) if isinstance(asked, dict) else None
+    return isinstance(keys, dict) and key in keys
 
 
 async def _edit(

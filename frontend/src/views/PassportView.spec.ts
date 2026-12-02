@@ -83,6 +83,64 @@ async function open(answers: Record<string, unknown>, who: Me = me(['passport'])
   return page(PassportView, { serverId: 's1' }, who, { [SERVER]: head('test'), ...answers })
 }
 
+describe('a passport replaced, and the secrets the machine lacked (DM-244)', () => {
+  const CHECK = 'POST /api/v1/servers/s1/passport/file/check'
+  const REPLACE = 'PUT /api/v1/servers/s1/passport/file'
+
+  it('asks only the new secrets, says the known, saves with every new one typed', async () => {
+    const { wrapper, asked } = await open({
+      [PASSPORT]: ready(),
+      [CHECK]: {
+        problems: [],
+        secrets: ['comms.ZOOM_SECRET'],
+        known: ['comms.TELEGRAM_BOT_TOKEN'],
+      },
+      [REPLACE]: { commit: '2'.repeat(40), version: 8 },
+    })
+    await wrapper.get('[data-test="replace-passport"]').trigger('click')
+    const file = new File(['schema: 1\n'], 'passport.yaml')
+    await wrapper
+      .get('[data-test="replace-drop"]')
+      .trigger('drop', { dataTransfer: { files: [file] } })
+    await flushPromises()
+    expect(wrapper.find('[data-test="known-comms.TELEGRAM_BOT_TOKEN"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="ask-comms.TELEGRAM_BOT_TOKEN"]').exists()).toBe(false)
+    const save = () => wrapper.get('[data-test="replace-save"]').element as HTMLButtonElement
+    expect(save().disabled).toBe(true)
+    await wrapper.get('[data-test="ask-comms.ZOOM_SECRET"] input').setValue('typed-zoom-0123456789')
+    expect(save().disabled).toBe(false)
+    await wrapper.get('[data-test="replace-save"]').trigger('click')
+    await flushPromises()
+    expect(asked.filter((a) => a.method === 'PUT').map((a) => a.body)).toEqual([
+      { passport: 'schema: 1\n', secrets: { 'comms.ZOOM_SECRET': 'typed-zoom-0123456789' } },
+    ])
+    expect(wrapper.find('[data-test="replace-box"]').exists()).toBe(false)
+  })
+
+  it('asks what the machine found missing, each saved on the commit of the last', async () => {
+    const { wrapper, asked } = await open({
+      [PASSPORT]: { ...ready(), missing: ['comms.ZOOM_SECRET', 'comms.ZOOM_KEY'] },
+      [SECRET_PUT]: { commit: '3'.repeat(40), version: 8 },
+    })
+    expect(wrapper.get('[data-test="missing"]').text()).toContain(
+      BUILT_IN.en?.passport.missing_title,
+    )
+    await wrapper.get('[data-test="ask-comms.ZOOM_SECRET"] input').setValue('z'.repeat(20))
+    await wrapper.get('[data-test="ask-comms.ZOOM_KEY"] input').setValue('k'.repeat(20))
+    await wrapper.get('[data-test="missing-save"]').trigger('click')
+    await flushPromises()
+    expect(asked.filter((a) => a.method === 'PUT').map((a) => a.body)).toEqual([
+      { base: BASE, stack: 'comms', key: 'ZOOM_SECRET', value: 'z'.repeat(20) },
+      { base: '3'.repeat(40), stack: 'comms', key: 'ZOOM_KEY', value: 'k'.repeat(20) },
+    ])
+  })
+
+  it('offers no replacement to one who may not edit the passport', async () => {
+    const { wrapper } = await open({ [PASSPORT]: ready() }, me([]))
+    expect(wrapper.find('[data-test="replace-passport"]').exists()).toBe(false)
+  })
+})
+
 describe('the page of a passport', () => {
   it('shows the fields, the rules and the secrets by name and state', async () => {
     const { wrapper } = await open({ [PASSPORT]: ready() })

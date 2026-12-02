@@ -40,6 +40,7 @@ from app.core.redis import REDIS, make_redis, ping
 from app.core.state import Core, install
 from app.editions import EDITIONS
 from app.fleet.router import router as fleet_router
+from app.ops.replace import router as replace_router
 from app.ops.repo import OpsPlaces, OpsRepo
 from app.ops.router import router as passport_router
 from app.runs.router import router as runs_router
@@ -132,6 +133,7 @@ def create_app(
     app.include_router(login_router)
     app.include_router(servers_router)
     app.include_router(connect_router)  # DM-241
+    app.include_router(replace_router)  # DM-244
     app.include_router(agent_router)
     app.include_router(fleet_router)
     app.include_router(runs_router)

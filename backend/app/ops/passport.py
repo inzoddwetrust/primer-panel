@@ -32,7 +32,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from pridem.stacks.loader import ContractError, load_yaml_mapping
-from pridem.stacks.passport import load_passport
+from pridem.stacks.passport import load_passport, template_problems
 
 from app.ops.repo import OpsPlaces
 from app.ops.run import run
@@ -184,6 +184,32 @@ def checked(text: bytes) -> Plain:
         except ContractError as error:
             return Plain(data, _problems(error))
         return Plain(data, [])
+
+
+def template(text: bytes) -> tuple[Plain, list[str]]:
+    """A passport as it is dropped into the Panel (DM-244): the pinned
+    machine's ``template_problems`` -- every rule but the values of ``asked``,
+    whose keys the Panel asks -- and its secrets, as ``<stack>.<KEY>``: every
+    key of ``asked`` but one the file switches off (``primer-switched-off``,
+    the owner's word). Whatever the file writes in ``asked`` (``SECRET`` by
+    agreement) is never taken as a value. Read from memory, as ``checked``."""
+    with _in_memory(text) as file:
+        try:
+            data = load_yaml_mapping(file)
+        except ContractError as error:
+            return Plain({}, _problems(error)), []
+    paths, problems = template_problems(data)
+    if problems:
+        return Plain(data, [f"{p.path or '<root>'} [{p.code}]" for p in problems]), []
+    asked = data.get("asked")
+    secrets: list[str] = []
+    for path in paths:
+        _, stack, key = path.split(".", 2)
+        keys = asked.get(stack) if isinstance(asked, dict) else None
+        if isinstance(keys, dict) and keys.get(key) == SWITCHED_OFF:
+            continue
+        secrets.append(f"{stack}.{key}")
+    return Plain(data, []), secrets
 
 
 def _leaves(node: object, prefix: Path_) -> list[tuple[Path_, object]]:

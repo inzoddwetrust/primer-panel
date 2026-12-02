@@ -61,7 +61,13 @@ box's of the Panel."""
 
 SELF_UPDATE = "self-update"
 TAG = "tag"
-MACHINE_RELEASES: tuple[str, ...] = ("v0.1.12", "v0.1.13", "v0.1.14", "v0.1.15")
+MACHINE_RELEASES: tuple[str, ...] = (
+    "v0.1.12",
+    "v0.1.13",
+    "v0.1.14",
+    "v0.1.15",
+    "v0.1.16",
+)
 """The releases of the machine a box can be updated to from the Panel
 (DM-218): those that have ``self-update``, from the first, ``v0.1.12``
 (DM-163), to the Panel's own pin, which is the last -- a box below the first

@@ -17,7 +17,7 @@ const en = BUILT_IN.en
 const TOKEN = 'tok-0123456789abcdef0123456789abcdef'
 const SID = '00000000-0000-0000-0000-0000000000b1'
 const COMMAND =
-  ' curl -fsSLO https://github.com/inzoddwetrust/primer/releases/download/v0.1.15/install.sh' +
+  ' curl -fsSLO https://github.com/inzoddwetrust/primer/releases/download/v0.1.16/install.sh' +
   ` && PRIDEM_REGISTER_TOKEN=${TOKEN} PRIDEM_PANEL=https://api.example.com bash install.sh`
 const CHECK = 'POST /api/v1/projects/pa/servers/check'
 const CREATE = 'POST /api/v1/projects/pa/servers'
@@ -27,6 +27,8 @@ const GOOD = {
   role: 'test',
   domains: { frontend: 'test.alpha.example', api: 'api-test.alpha.example' },
   packages: ['look'],
+  // changed by DM-244: the passport's secrets, none in this one
+  secrets: [],
 }
 const MADE = {
   server: { id: SID, name: 'alpha-test-1', role: 'test' },
@@ -87,7 +89,7 @@ describe('a new server by its passport', () => {
     expect(command.startsWith(' ')).toBe(true)
     expect(command).toContain(`PRIDEM_REGISTER_TOKEN=${TOKEN} `)
     expect(command).not.toMatch(/--token/)
-    expect(command).toContain('/releases/download/v0.1.15/install.sh')
+    expect(command).toContain('/releases/download/v0.1.16/install.sh')
     wrapper.unmount()
   })
 
@@ -127,6 +129,36 @@ describe('a new server by its passport', () => {
     expect(wrapper.find('[data-test="save"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="drop"]').exists()).toBe(true)
     expect(asked.filter((a) => a.method === 'POST')).toHaveLength(1)
+  })
+
+  it('asks every secret of asked, saves only with all typed, sends them (DM-244)', async () => {
+    const { wrapper, asked } = await view({
+      [CHECK]: { ...GOOD, secrets: ['comms.TELEGRAM_BOT_TOKEN', 'comms.ZOOM_SECRET'] },
+      [CREATE]: MADE,
+      [`GET /api/v1/servers/${SID}/connect`]: { ...MADE, command: null },
+    })
+    await drop(wrapper)
+    const save = () => wrapper.get('[data-test="save"]').element as HTMLButtonElement
+    expect(save().disabled).toBe(true)
+    expect(wrapper.get('[data-test="secrets-left"]').text()).toBe('Left to type: 2')
+    const field = (path: string) => wrapper.get(`[data-test="ask-${path}"] input`)
+    expect(field('comms.TELEGRAM_BOT_TOKEN').attributes('type')).toBe('password')
+    await field('comms.TELEGRAM_BOT_TOKEN').setValue('typed-telegram-token-0123')
+    expect(save().disabled).toBe(true)
+    await field('comms.ZOOM_SECRET').setValue('typed-zoom-secret-0123456')
+    expect(save().disabled).toBe(false)
+    await wrapper.get('[data-test="save"]').trigger('click')
+    await flushPromises()
+    expect(asked.filter((a) => a.method === 'POST').map((a) => a.body)[1]).toEqual({
+      passport: PASSPORT,
+      secrets: {
+        'comms.TELEGRAM_BOT_TOKEN': 'typed-telegram-token-0123',
+        'comms.ZOOM_SECRET': 'typed-zoom-secret-0123456',
+      },
+    })
+    // no value left anywhere on the screen
+    expect(wrapper.html()).not.toContain('typed-zoom-secret-0123456')
+    wrapper.unmount()
   })
 
   it('takes no file over 1 MiB', async () => {

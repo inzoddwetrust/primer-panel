@@ -24,9 +24,20 @@ def check(world: World, text: str, who: str = "super", expect: int = 200) -> obj
     return world.call(who, "POST", path, {"passport": text}, expect=expect)
 
 
-def create(world: World, text: str, expect: int = 201) -> dict[str, object]:
+# DM-244: the secret typed in the Panel -- the file's own asked value is never
+# taken (the passport of the tests writes a stand-in there)
+TYPED = {"comms.TELEGRAM_BOT_TOKEN": "typed-in-the-panel-0123456789"}
+
+
+def create(
+    world: World,
+    text: str,
+    expect: int = 201,
+    secrets: dict[str, str] | None = None,
+) -> dict[str, object]:
     path = f"{PROJECTS}/{world.projects['a']}/servers"
-    made = world.call("super", "POST", path, {"passport": text}, expect=expect)
+    body = {"passport": text, "secrets": TYPED if secrets is None else secrets}
+    made = world.call("super", "POST", path, body, expect=expect)
     assert isinstance(made, dict)
     return made
 
@@ -51,6 +62,8 @@ def test_a_passport_is_checked_by_the_machine_and_nothing_kept(
         "role": "test",
         "domains": {"frontend": "test.alpha.example", "api": "api-test.alpha.example"},
         "packages": [],
+        # DM-244: every key of asked but the switched-off one (MAILGUN_API_KEY)
+        "secrets": ["comms.TELEGRAM_BOT_TOKEN"],
     }
     # a rule broken: its path and its code, from the machine's loader
     broken = (
@@ -93,11 +106,12 @@ def test_a_server_is_made_waiting_its_passport_for_the_panel_and_the_owner(
     assert sorted(recipients(content)) == sorted(
         [ops_side.panel_public, ops_side.owner_public]
     )
-    # the owner opens it, the box not yet; no secret in the clear
-    assert "stand-in-telegram-token-of-the-tests" in ops_side.opened(
-        content, ops_side.owner_key
-    )
-    assert b"stand-in-telegram-token-of-the-tests" not in content
+    # the owner opens it, the box not yet; the secret is the one typed in the
+    # Panel, the file's own value is gone (DM-244); no secret in the clear
+    opened = ops_side.opened(content, ops_side.owner_key)
+    assert "typed-in-the-panel-0123456789" in opened
+    assert "stand-in-telegram-token-of-the-tests" not in opened
+    assert b"typed-in-the-panel-0123456789" not in content
     # the same name again: refused, nothing more
     head = ops_side.head()
     create(ops_world, PASSPORT.format(name=NEW), expect=422)
@@ -137,7 +151,7 @@ def test_the_box_registers_its_key_goes_in_once_install_queued_once(
     # after the answer: the box's key among the recipients, install queued
     content = ops_side.raw(NEW)
     assert recipients(content).count(ops_side.box_public) == 1
-    assert "stand-in-telegram-token-of-the-tests" in ops_side.as_box(NEW)
+    assert "typed-in-the-panel-0123456789" in ops_side.as_box(NEW)
     server = server_id(ops_world, NEW)
     installs = (
         f"SELECT count(*) FROM commands WHERE server_id = '{server}' "
@@ -368,3 +382,37 @@ def test_a_passport_is_given_only_when_the_box_s_key_opens_it(
     assert box.register(token_of(made)).status_code == 201
     got = box.send("GET", "/passport")
     assert (got.status_code, got.json()) == (404, {"code": "passport-none"})
+
+
+def test_the_secrets_are_asked_every_one_and_nothing_kept_without_them(
+    ops_world: World, ops_side: OpsSide
+) -> None:
+    """DM-244: the passport is kept only with every secret of asked typed;
+    a secret not of the passport, or one the machine's rule 12 refuses, is
+    refused too -- by its path and rule, never its value."""
+    text = PASSPORT.format(name=NEW).replace(
+        "stand-in-telegram-token-of-the-tests", "SECRET"
+    )
+    # SECRET in the file passes the check -- the secrets are typed later
+    said = check(ops_world, text)
+    assert isinstance(said, dict)
+    assert said["problems"] == [] and said["secrets"] == ["comms.TELEGRAM_BOT_TOKEN"]
+    head = ops_side.head()
+    for secrets, words in (
+        ({}, "secrets not given: comms.TELEGRAM_BOT_TOKEN"),
+        ({**TYPED, "comms.OTHER": "x" * 20}, "no secrets of the passport: comms.OTHER"),
+        (
+            {"comms.TELEGRAM_BOT_TOKEN": "short"},
+            "asked.comms.TELEGRAM_BOT_TOKEN [R12.secret-length]",
+        ),
+    ):
+        refused = create(ops_world, text, expect=422, secrets=secrets)
+        message = refused["error"]["message"]  # type: ignore[index]
+        assert words in message
+        assert "short" not in message.replace("[R12.secret-length]", "")
+    assert ops_side.head() == head
+    assert query_scalar(ops_world.url, "SELECT count(*) FROM servers") == 0
+    # the pair: typed, kept -- SECRET does not stay in the file
+    create(ops_world, text)
+    opened = ops_side.opened(ops_side.raw(NEW), ops_side.owner_key)
+    assert "SECRET" not in opened and "typed-in-the-panel-0123456789" in opened

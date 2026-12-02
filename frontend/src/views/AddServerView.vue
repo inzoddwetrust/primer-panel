@@ -6,6 +6,7 @@ import { apiPath } from '../api/paths'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConnectBox from '../components/ConnectBox.vue'
 import LiveButton from '../components/LiveButton.vue'
+import SecretsBox from '../components/SecretsBox.vue'
 import { codeText } from '../codes'
 import type { Connection } from '../connect'
 
@@ -26,6 +27,8 @@ interface Checked {
   role: string | null
   domains: Record<string, string>
   packages: string[]
+  // DM-244: the passport's secrets -- every key of asked, each typed here
+  secrets: string[]
 }
 
 const props = defineProps<{ projectId: string }>()
@@ -35,6 +38,7 @@ const api = useApi()
 const MAX_BYTES = 1024 * 1024
 
 const text = ref<string | null>(null)
+const secrets = ref<Record<string, string>>({})
 const checked = ref<Checked | null>(null)
 const made = ref<Connection | null>(null)
 const error = ref<unknown>(null)
@@ -60,6 +64,7 @@ async function take(file: File | undefined): Promise<void> {
   const mine = ++reading
   error.value = null
   checked.value = null
+  secrets.value = {}
   tooBig.value = file.size > MAX_BYTES
   if (tooBig.value) return
   const read = await file.text()
@@ -87,7 +92,11 @@ async function save(): Promise<boolean> {
   if (text.value === null) return false
   error.value = null
   try {
-    made.value = await api.post<Connection>(base(), { passport: text.value })
+    made.value = await api.post<Connection>(base(), {
+      passport: text.value,
+      secrets: secrets.value,
+    })
+    secrets.value = {}
     return true
   } catch (failure: unknown) {
     error.value = failure
@@ -96,6 +105,11 @@ async function save(): Promise<boolean> {
 }
 
 const good = computed(() => checked.value !== null && checked.value.problems.length === 0)
+
+// "Save" only with every secret typed (DM-244).
+const typed = computed(() =>
+  (checked.value?.secrets ?? []).every((path) => Boolean(secrets.value[path])),
+)
 
 const facts = computed(() =>
   checked.value === null
@@ -174,13 +188,21 @@ onBeforeUnmount(() => {
           <b data-test="good-name">{{ checked.name }} · {{ t(`w.role.${checked.role}`) }}</b>
           <span class="mu" data-test="good-facts">{{ facts }}</span>
         </div>
-        <LiveButton look="main" :act="save" test-id="save">
-          {{ t('connect.save') }}
-        </LiveButton>
       </div>
     </template>
 
-    <ConnectBox v-else :server-id="made.server.id" :connection="made" />
+    <SecretsBox
+      v-if="made === null && checked && good && checked.secrets.length"
+      v-model="secrets"
+      :secrets="checked.secrets"
+    />
+    <div v-if="made === null && checked && good" class="btns save-row">
+      <LiveButton look="main" :act="save" :disabled="!typed" test-id="save">
+        {{ t('connect.save') }}
+      </LiveButton>
+    </div>
+
+    <ConnectBox v-else-if="made !== null" :server-id="made.server.id" :connection="made" />
   </main>
 </template>
 
@@ -217,6 +239,9 @@ onBeforeUnmount(() => {
   align-items: center;
   flex-wrap: wrap;
   margin-top: 16px;
+}
+.save-row {
+  margin-top: 12px;
 }
 .res ul {
   margin: 8px 0;

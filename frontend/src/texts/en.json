@@ -259,7 +259,7 @@
       "switched_off": "switched off by an option"
     },
     "edit": "Change",
-    "replace": "Replace",
+    "replace": "Replace the passport",
     "new_secret": "A new secret",
     "stack": "stack",
     "key": "key",
@@ -321,7 +321,13 @@
       "login": "sign-in with Telegram",
       "email": "email",
       "llm": "AI assistant"
-    }
+    },
+    "replace_drop": "Drop the server's new passport here",
+    "replace_save": "Save the new passport",
+    "replace_cancel": "Cancel",
+    "missing_title": "The machine lacked secrets",
+    "missing_hint": "The product asks them and the passport has none. Type them — the Panel encrypts them at once.",
+    "missing_save": "Save"
   },
   "key": {
     "state": {
@@ -1073,5 +1079,13 @@
     "later": "“What is installed” and “Actions” come once the product stands.",
     "to_server": "To the server",
     "waits": "waiting to connect"
+  },
+  "secrets": {
+    "title": "The server's secrets",
+    "hint": "The Panel encrypts them at once and never shows them again. They are not written into the passport's file — SECRET stands there.",
+    "known": "known — stays as it is",
+    "of": "a secret of stack {stack}",
+    "left": "Left to type: {n}",
+    "refused": "The secrets are refused:"
   }
 }

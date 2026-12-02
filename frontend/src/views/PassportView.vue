@@ -7,6 +7,8 @@ import { apiPath } from '../api/paths'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConfirmBox from '../components/ConfirmBox.vue'
 import LiveButton from '../components/LiveButton.vue'
+import SecretsBox from '../components/SecretsBox.vue'
+import { codeText } from '../codes'
 import type { FleetServer } from '../fleet'
 import {
   dotted,
@@ -33,7 +35,7 @@ import { useMeStore } from '../stores/me'
 // the answer, the person types it again.
 const props = defineProps<{ serverId: string }>()
 
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const api = useApi()
 const me = useMeStore()
 const head = ref<FleetServer | null>(null)
@@ -77,6 +79,115 @@ async function act(run: () => Promise<unknown>): Promise<boolean> {
     return false
   } finally {
     busy.value = false
+  }
+}
+
+// --- DM-244: the passport replaced by a new file -------------------------
+interface Problem {
+  path: string
+  code: string
+}
+interface NewChecked {
+  problems: Problem[]
+  secrets: string[]
+  known: string[]
+}
+const replacing = ref(false)
+const picker = ref<HTMLInputElement | null>(null)
+const newText = ref<string | null>(null)
+const newChecked = ref<NewChecked | null>(null)
+const newSecrets = ref<Record<string, string>>({})
+
+const newReady = computed(
+  () =>
+    newChecked.value !== null &&
+    newChecked.value.problems.length === 0 &&
+    newChecked.value.secrets.every((path) => Boolean(newSecrets.value[path])),
+)
+
+// A problem in words: the Panel's own, or the machine's rule of its catalog.
+function said(problem: Problem): string {
+  const own = `connect.problem.${problem.code}`
+  if (te(own)) return `${problem.path}: ${t(own)}`
+  const rule = codeText(locale.value, 'passport/' + problem.code, { path: problem.path })
+  return rule ?? `${problem.path}: ${t('connect.rule')}`
+}
+
+async function dropNew(file: File | undefined): Promise<void> {
+  if (!file) return
+  error.value = null
+  newChecked.value = null
+  newSecrets.value = {}
+  newText.value = await file.text()
+  try {
+    newChecked.value = await api.post<NewChecked>(
+      apiPath`/api/v1/servers/${props.serverId}/passport/file/check`,
+      { passport: newText.value },
+    )
+  } catch (failure: unknown) {
+    error.value = failure
+  }
+}
+
+function closeReplace(): void {
+  replacing.value = false
+  newText.value = null
+  newChecked.value = null
+  newSecrets.value = {}
+}
+
+async function replace(): Promise<boolean> {
+  if (newText.value === null) return false
+  error.value = null
+  try {
+    saved.value = await api.request<Edited>(
+      'PUT',
+      apiPath`/api/v1/servers/${props.serverId}/passport/file`,
+      { passport: newText.value, secrets: newSecrets.value },
+    )
+    closeReplace()
+    await load()
+    return true
+  } catch (failure: unknown) {
+    error.value = failure
+    return false
+  }
+}
+
+// --- DM-244 (P3): the secrets the machine found missing, each set as a
+// replaced secret (DM-158), one after another on the commit of the last
+const missingValues = ref<Record<string, string>>({})
+const missingReady = computed(() => {
+  const found = passport.value
+  return (
+    shown(found) &&
+    (found.missing ?? []).length > 0 &&
+    (found.missing ?? []).every((path) => Boolean(missingValues.value[path]))
+  )
+})
+
+async function saveMissing(): Promise<boolean> {
+  const found = passport.value
+  if (!shown(found)) return false
+  let base = found.base
+  error.value = null
+  try {
+    for (const path of found.missing ?? []) {
+      const [stack, key] = path.split('.')
+      const made = await api.request<Edited>(
+        'PUT',
+        apiPath`/api/v1/servers/${props.serverId}/passport/secret`,
+        { base, stack, key, value: missingValues.value[path] },
+      )
+      base = made.commit
+      saved.value = made
+    }
+    missingValues.value = {}
+    await load()
+    return true
+  } catch (failure: unknown) {
+    error.value = failure
+    return false
   }
 }
 
@@ -253,7 +364,16 @@ function changeable(field: Field): boolean {
       </div>
       <div class="head">
         <h1>{{ t('passport.heading', { name: head?.name ?? '' }) }}</h1>
-        <LiveButton class="right" :act="load" :disabled="busy" test-id="reread">
+        <button
+          v-if="editable && !replacing"
+          type="button"
+          class="btn right"
+          data-test="replace-passport"
+          @click="replacing = true"
+        >
+          {{ t('passport.replace') }}
+        </button>
+        <LiveButton :class="{ right: !editable }" :act="load" :disabled="busy" test-id="reread">
           {{ t('passport.reread') }}
         </LiveButton>
       </div>
@@ -263,6 +383,72 @@ function changeable(field: Field): boolean {
         {{ t('passport.saved') }} {{ saved.version }}
       </p>
       <p v-if="queued" class="hint-note ok" data-test="queued">{{ t('passport.queued') }}</p>
+
+      <!-- DM-244: the server's passport replaced by a new file -->
+      <section v-if="replacing" class="box replace" data-test="replace-box">
+        <div
+          class="drop"
+          data-test="replace-drop"
+          @dragover.prevent
+          @drop.prevent="dropNew($event.dataTransfer?.files[0])"
+        >
+          <b>{{ t('passport.replace_drop') }}</b>
+          <span class="mu">{{ t('connect.or') }}</span>
+          <button type="button" class="btn" data-test="replace-choose" @click="picker?.click()">
+            {{ t('connect.choose') }}
+          </button>
+          <input
+            ref="picker"
+            class="hidden"
+            type="file"
+            accept=".yaml,.yml,text/yaml,application/yaml"
+            :aria-label="t('connect.choose')"
+            data-test="replace-file"
+            @change="dropNew(($event.target as HTMLInputElement).files?.[0])"
+          />
+        </div>
+        <ul
+          v-if="newChecked && newChecked.problems.length"
+          class="err"
+          data-test="replace-problems"
+        >
+          <li v-for="problem in newChecked.problems" :key="problem.path + problem.code">
+            {{ said(problem) }}
+          </li>
+        </ul>
+        <SecretsBox
+          v-if="newChecked && !newChecked.problems.length"
+          v-model="newSecrets"
+          :secrets="newChecked.secrets"
+          :known="newChecked.known"
+        />
+        <div class="btns">
+          <LiveButton look="main" :act="replace" :disabled="!newReady" test-id="replace-save">{{
+            t('passport.replace_save')
+          }}</LiveButton>
+          <button type="button" class="btn" data-test="replace-cancel" @click="closeReplace">
+            {{ t('passport.replace_cancel') }}
+          </button>
+        </div>
+      </section>
+
+      <!-- DM-244 (P3): what the machine found missing, typed here -->
+      <section
+        v-if="shown(passport) && passport.missing?.length && editable"
+        class="box missing"
+        data-test="missing"
+      >
+        <b>{{ t('passport.missing_title') }}</b>
+        <p class="mu">{{ t('passport.missing_hint') }}</p>
+        <SecretsBox v-model="missingValues" :secrets="passport.missing" />
+        <LiveButton
+          look="main"
+          :act="saveMissing"
+          :disabled="!missingReady"
+          test-id="missing-save"
+          >{{ t('passport.missing_save') }}</LiveButton
+        >
+      </section>
 
       <template v-if="passport">
         <p v-if="passport.state === 'absent'" class="hint-note" data-test="state-absent">
@@ -555,5 +741,25 @@ details.box {
 }
 details.box summary {
   padding: 12px 16px;
+}
+.replace,
+.missing {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.replace .drop {
+  border: 1px dashed var(--bd);
+  border-radius: 8px;
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.hidden {
+  display: none;
 }
 </style>
