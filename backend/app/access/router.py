@@ -49,6 +49,7 @@ from app.config import Settings
 from app.core.database import get_db_reader, get_db_session
 from app.core.ratelimit import rate_limit
 from app.core.state import get_redis, get_settings
+from app.ops.repo import store_name
 from app.projects.models import Project
 
 router = APIRouter(prefix="/api/v1")
@@ -92,7 +93,11 @@ async def _members(session: AsyncSession, project_id: uuid.UUID) -> list[MemberO
 
 
 @router.get("/me")
-async def me(actor: AsAnyone, session: Reader) -> MeOut:
+async def me(
+    actor: AsAnyone,
+    session: Reader,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> MeOut:
     user = await session.get_one(User, actor.user_id)
     rows = await session.execute(
         select(Membership, Project)
@@ -120,6 +125,7 @@ async def me(actor: AsAnyone, session: Reader) -> MeOut:
         )
     )
     return MeOut(
+        store=store_name(settings.ops_repo),
         user=UserOut.model_validate(user),
         is_superadmin=actor.is_superadmin,
         projects=projects,
@@ -129,14 +135,19 @@ async def me(actor: AsAnyone, session: Reader) -> MeOut:
 
 
 @router.patch("/me")
-async def set_my_language(body: LanguageIn, actor: AsAnyone, session: Writer) -> MeOut:
+async def set_my_language(
+    body: LanguageIn,
+    actor: AsAnyone,
+    session: Writer,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> MeOut:
     """The person's own language (DM-229). One column of the person's own row:
     the update names it alone, so a sign-in that writes the name and the
     username at the same moment loses nothing of it, nor it of them."""
     await session.execute(
         update(User).where(User.id == actor.user_id).values(language=body.language)
     )
-    return await me(actor, session)
+    return await me(actor, session, settings)
 
 
 @router.get("/permissions")

@@ -4,7 +4,6 @@ the file system, the processes, the class of a refusal.
 
 primer-ops is the test's bare repository, the passports are encrypted by the
 real ``sops`` (tests/ops.py); the processes are real ones."""
-# ruff: noqa: S608 -- the SQL is the tests' own
 
 import asyncio
 import os
@@ -19,17 +18,20 @@ import httpx
 import pytest
 from sqlalchemy import text
 
+import app.ops.lock as lock_module
 import app.ops.passport as passport_module
-import app.ops.router as router_module
 from app.core.database import make_engine
+
+# changed by DM-246: the lock of primer-ops is a module of its own
+from app.ops.lock import LOCK_KEY
 from app.ops.repo import OpsPlaces, OpsRepo
-from app.ops.router import LOCK_KEY, _unreachable
+from app.ops.router import _unreachable
 from app.ops.run import OpsCommandError, reason_of, run
-from tests.conftest import FRONTEND, execute, query_scalar
+from tests.conftest import FRONTEND
 from tests.failing import inner_app
 from tests.ops import PASSPORT, SERVER, OpsSide
-from tests.people import World, access_app
-from tests.test_passport import _pem, apply, put_field, put_secret, read, server
+from tests.people import World, access_app, work
+from tests.test_passport import _pem, put_field, put_secret, read, server
 
 SECRET = "stand-in-telegram-token-of-the-tests"  # noqa: S105 -- tests/ops.py's stand-in
 ARCHIVE = "UPDATE projects SET archived_at = now() WHERE id = '{project}'"
@@ -85,7 +87,11 @@ def test_probe_DM_211_no_path_reaches_past_its_route(
     version both ways -- 422 by the route's own word, no commit, the secrets
     as they were (the box reads them). The pair: a field beside them goes.
 
-    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral.
+
+    Changed by DM-246, by the dispatcher's word: "no commit" is no new
+    version in the base and no copy; the box reads the secrets as they were
+    from the copy the background work made."""
     provided = PASSPORT.format(name=SERVER).replace(
         "  ssl: letsencrypt\n",
         "  ssl: provided\n  tls:\n    cert: |\n"
@@ -93,17 +99,20 @@ def test_probe_DM_211_no_path_reaches_past_its_route(
         + "    key: |\n"
         + _pem("PRIVATE KEY", "stand-in-private-key"),
     )
-    before = ops_side.put(SERVER, ops_side.encrypt(provided))
-    sid = server(ops_world)
+    ops_side.put(SERVER, ops_side.encrypt(provided))
+    sid = server(ops_world, age=ops_side.box_public)
+    before = ops_side.head()  # the copy of version 7, laid by the move's round
     for path, value, said in UNREACHABLE:
-        refused = put_field(ops_world, sid, before, path, value, expect=422)
+        refused = put_field(ops_world, sid, 7, path, value, expect=422)
         assert refused["error"]["message"].startswith(said), path  # type: ignore[index]
-        assert ops_side.head() == before, path
+        assert read(ops_world, sid)["version"] == 7, path
+    work(ops_world)
+    assert ops_side.head() == before
     plain = ops_side.as_box(SERVER)
     assert "stand-in-certificate-of-the-tests" in plain
     assert f"TELEGRAM_BOT_TOKEN: {SECRET}" in plain
-    put_field(ops_world, sid, before, ["policies", "gc", "keep_releases"], 1)
-    assert ops_side.head() != before
+    put_field(ops_world, sid, 7, ["policies", "gc", "keep_releases"], 1)
+    assert read(ops_world, sid)["version"] == 8
 
 
 # --- 2. the lock ------------------------------------------------------------------
@@ -126,15 +135,27 @@ def test_probe_DM_211_a_busy_lock_answers_503_and_ready_stays(
     """The lock held elsewhere: twenty readings at once -- more than the pool
     of 15 -- each 503 ``primer-ops is busy`` after the wait, and ``/ready``
     answers 200 meanwhile, at once: no waiting request holds a connection. The
-    pair: the lock let go, the reading is 200."""
-    monkeypatch.setattr(router_module, "OPS_WAIT_S", 1.0)
-    sid = server(ops_world)
-    path = f"/api/v1/servers/{sid}/passport"
+    pair: the lock let go, the reading is 200.
 
-    async def scenario() -> tuple[list[tuple[int, str]], tuple[int, float], int]:
+    Changed by DM-246, by the dispatcher's word: the passport's page takes no
+    lock of primer-ops any more -- twenty readings with the lock held are
+    twenty 200; the lock is held up by "refresh from the store", whose twenty
+    comparisons are each 503 ``primer-ops is busy`` while ``/ready`` answers at
+    once, and 200 once the lock is let go."""
+    monkeypatch.setattr(lock_module, "OPS_WAIT_S", 1.0)
+    sid = server(ops_world)
+    page = f"/api/v1/servers/{sid}/passport"
+    store = f"/api/v1/servers/{sid}/passport/store"
+
+    async def scenario() -> tuple[
+        list[int], list[tuple[int, str]], tuple[int, float], int
+    ]:
         engine, connection = await _held(ops_world.url)
         served = access_app(
-            ops_world.url, redis_url, ops=(ops_side.url, ops_side.places)
+            ops_world.url,
+            redis_url,
+            ops=(ops_side.url, ops_side.places),
+            owner_age=ops_side.owner_public,
         )
         core = inner_app(served).state.core
         headers = {**FRONTEND, **ops_world.people["super"].headers}
@@ -144,6 +165,7 @@ def test_probe_DM_211_a_busy_lock_answers_503_and_ready_stays(
                 base_url="http://t",
                 headers=headers,
             ) as client:
+                pages = await asyncio.gather(*(client.get(page) for _ in range(20)))
 
                 async def ready() -> tuple[int, float]:
                     await asyncio.sleep(0.3)  # the twenty are waiting by now
@@ -151,26 +173,28 @@ def test_probe_DM_211_a_busy_lock_answers_503_and_ready_stays(
                     answer = await client.get("/ready")
                     return answer.status_code, time.monotonic() - started
 
-                waiting = asyncio.gather(*(client.get(path) for _ in range(20)))
+                waiting = asyncio.gather(*(client.get(store) for _ in range(20)))
                 answers, readiness = await asyncio.wait_for(
                     asyncio.gather(waiting, ready()), 10
                 )
                 await connection.execute(  # type: ignore[attr-defined]
                     text("SELECT pg_advisory_unlock(:k)"), {"k": LOCK_KEY}
                 )
-                after = await client.get(path)
+                after = await client.get(store)
         finally:
             await connection.close()  # type: ignore[attr-defined]
             await engine.dispose()  # type: ignore[attr-defined]
             await core.engine.dispose()
             await core.redis.aclose()
         return (
+            [p.status_code for p in pages],
             [(a.status_code, a.json()["error"]["message"]) for a in answers],
             readiness,
             after.status_code,
         )
 
-    answers, (ready_status, ready_s), after = asyncio.run(scenario())
+    pages, answers, (ready_status, ready_s), after = asyncio.run(scenario())
+    assert pages == [200] * 20
     assert answers == [(503, "primer-ops is busy")] * 20
     assert ready_status == 200 and ready_s < 2.0, ready_s
     assert after == 200
@@ -209,10 +233,12 @@ def test_a_failed_unlock_leaves_no_lock_in_the_pool(
     ops_world: World, ops_side: OpsSide, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The unlock fails: its connection is invalidated, the lock is free for
-    another session at once -- none of the pool's connections keeps it."""
-    monkeypatch.setattr(router_module, "UNLOCK", text("SELECT no_such_function(:k)"))
+    another session at once -- none of the pool's connections keeps it.
+    Changed by DM-246: the lock is taken by "refresh from the store" (and the
+    background work) -- the passport's page takes none."""
+    monkeypatch.setattr(lock_module, "UNLOCK", text("SELECT no_such_function(:k)"))
     sid = server(ops_world)
-    read(ops_world, sid)
+    ops_world.call("super", "GET", f"/api/v1/servers/{sid}/passport/store")
 
     async def free() -> bool:
         other = make_engine(ops_world.url)
@@ -231,116 +257,9 @@ def test_a_failed_unlock_leaves_no_lock_in_the_pool(
     assert asyncio.run(free())
 
 
-def test_an_edit_takes_the_project_again_before_the_push(
-    ops_world: World, ops_side: OpsSide, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The project is archived after the rule let its transaction go: the
-    edit, taken again before the push, is refused 409 and primer-ops is as it
-    was; nothing is audited. The pair: the same edit in a live project goes."""
-    sid = server(ops_world)
-    base = ops_side.head()
-    put_field(ops_world, sid, base, ["domains", "api"], "a.example")  # the pair
-    base = ops_side.head()
-    monkeypatch.setattr(router_module, "checked", _archiving(ops_world))
-    refused = put_field(
-        ops_world, sid, base, ["domains", "api"], "b.example", expect=409
-    )
-    assert "archived" in refused["error"]["message"]  # type: ignore[index]
-    assert ops_side.head() == base
-    assert (
-        query_scalar(
-            ops_world.url, "SELECT count(*) FROM audit WHERE action = 'passport.edit'"
-        )
-        == 1
-    )
-
-
-def test_an_edit_of_a_server_detached_meanwhile_is_not_found(
-    ops_world: World, ops_side: OpsSide, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The server detached while its passport is edited: taken again before
-    the push, it is not found -- primer-ops as it was."""
-    sid = server(ops_world)
-    base = ops_side.head()
-    real = passport_module.checked
-    calls: list[bool] = []
-
-    def detaching(text_: bytes) -> object:
-        if calls:
-            _in_thread(execute, ops_world.url, DETACH.format(server=sid))
-        calls.append(True)
-        return real(text_)
-
-    monkeypatch.setattr(router_module, "checked", detaching)
-    put_field(ops_world, sid, base, ["domains", "api"], "b.example", expect=404)
-    assert ops_side.head() == base
-
-
 def _in_thread(call: Callable[[str, str], None], url: str, statement: str) -> None:
     with ThreadPoolExecutor(1) as pool:
         pool.submit(call, url, statement).result()
-
-
-def _archiving(world: World) -> object:
-    """``checked`` that archives the project at its second call -- the
-    passport after the edit, before the push."""
-    real = passport_module.checked
-    calls: list[bool] = []
-
-    def checked(text_: bytes) -> object:
-        if calls:  # inside the app's loop: the helper's own loop in a thread
-            _in_thread(execute, world.url, ARCHIVE.format(project=world.projects["a"]))
-        calls.append(True)
-        return real(text_)
-
-    return checked
-
-
-def test_apply_takes_the_project_again_before_it_queues(
-    ops_world: World, ops_side: OpsSide, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The project archived while "apply" read primer-ops: refused in the
-    transaction that would queue -- no command. A permission taken meanwhile
-    -- 403. The pair: a live project with the permission queues."""
-    sid = server(ops_world)
-    world = ops_world
-    world.person("pass_a", 7000000777)
-    world.join("pass_a", world.invite("super", "a", ["passport"]))
-
-    real = router_module._seen
-
-    async def revoking(repo: OpsRepo, name: str) -> object:
-        await asyncio.to_thread(
-            execute,
-            world.url,
-            "UPDATE memberships SET permissions = '{}'::text[] WHERE user_id = "
-            f"'{world.people['pass_a'].id}'",
-        )
-        return await real(repo, name)
-
-    monkeypatch.setattr(router_module, "_seen", revoking)
-    apply(world, sid, "pass_a", expect=403)
-    monkeypatch.setattr(router_module, "_seen", real)
-
-    async def archiving(repo: OpsRepo, name: str) -> object:
-        await asyncio.to_thread(
-            execute,
-            world.url,
-            ARCHIVE.format(project=world.projects["a"]),
-        )
-        return await real(repo, name)
-
-    monkeypatch.setattr(router_module, "_seen", archiving)
-    refused = apply(world, sid, expect=409)
-    assert "archived" in refused["error"]["message"]  # type: ignore[index]
-    assert query_scalar(world.url, "SELECT count(*) FROM commands") == 0
-    monkeypatch.setattr(router_module, "_seen", real)
-    execute(
-        world.url,
-        UNARCHIVE.format(project=world.projects["a"]),
-    )
-    apply(world, sid)
-    assert query_scalar(world.url, "SELECT count(*) FROM commands") == 1
 
 
 # --- 3. the decryption off the file system --------------------------------------------
@@ -362,7 +281,11 @@ def test_probe_DM_211_scratch_is_in_memory(
     """A reading, an edit of a secret and an edit the machine's loader
     refuses: the loader reads every passport from ``/proc/self/fd/...`` (a
     ``memfd``), never a file of ``scratch``; while it reads, no file of
-    ``scratch`` holds a secret in the clear; after, the ``memfd`` is closed."""
+    ``scratch`` holds a secret in the clear; after, the ``memfd`` is closed.
+
+    Changed by DM-246, by the dispatcher's word: the objects are an edit of a
+    secret, an edit the loader refuses and the background work's making of
+    the box's file and its copy -- the reading has no sops any more."""
     seen: list[str] = []
     clear: list[str] = []
     scratch = ops_side.places.home / "scratch"
@@ -376,19 +299,17 @@ def test_probe_DM_211_scratch_is_in_memory(
         return real(file)
 
     monkeypatch.setattr(passport_module, "load_passport", loader)
-    sid = server(ops_world)
-    read(ops_world, sid)
+    sid = server(ops_world, age=ops_side.box_public)
     put_secret(
         ops_world,
         sid,
-        ops_side.head(),
+        7,
         "replaced-telegram-token-0009",
         stack="comms",
         key="TELEGRAM_BOT_TOKEN",
     )
-    put_secret(
-        ops_world, sid, ops_side.head(), "tiny", stack="comms", key="X", expect=422
-    )
+    put_secret(ops_world, sid, 8, "tiny", stack="comms", key="X", expect=422)
+    work(ops_world)  # the box's file and the copy: sops on stdin, the loader in memory
     assert seen and all(path.startswith("/proc/self/fd/") for path in seen), seen
     assert clear == []
     assert _memfds() == []  # each closed after its loader

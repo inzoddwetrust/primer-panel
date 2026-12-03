@@ -99,10 +99,13 @@ describe('a new server by its passport', () => {
     expect(asked.filter((a) => a.method === 'POST').map((a) => a.body)).toEqual([
       { passport: PASSPORT },
     ])
-    expect(wrapper.get('[data-test="good-name"]').text()).toBe('alpha-test-1 · test')
-    expect(wrapper.get('[data-test="good-facts"]').text()).toBe(
-      'test.alpha.example · api-test.alpha.example · brand look',
+    // changed by DM-244, the customer's comfort: the passport said in one line
+    // where the frame was -- name, role, domains, brand; "replace" and "remove"
+    expect(wrapper.get('[data-test="added-what"]').text()).toBe(
+      'alpha-test-1 · test · test.alpha.example · api-test.alpha.example · brand look',
     )
+    expect(wrapper.find('[data-test="drop"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="replace-file"]').exists()).toBe(true)
     // nothing kept until "save"
     expect(asked.some((a) => a.path.endsWith('/servers') && a.method === 'POST')).toBe(false)
   })
@@ -127,7 +130,13 @@ describe('a new server by its passport', () => {
       'product.ref: passport rule 4: on roles prod and preview product.ref is a release tag vX.Y.Z',
     )
     expect(wrapper.find('[data-test="save"]').exists()).toBe(false)
+    // changed by DM-244, the customer's comfort: the frame goes once a file is
+    // taken; "remove" brings it back for another
+    expect(wrapper.find('[data-test="drop"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="added"]').exists()).toBe(true)
+    await wrapper.get('[data-test="remove-file"]').trigger('click')
     expect(wrapper.find('[data-test="drop"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="problems"]').exists()).toBe(false)
     expect(asked.filter((a) => a.method === 'POST')).toHaveLength(1)
   })
 
@@ -142,7 +151,8 @@ describe('a new server by its passport', () => {
     expect(save().disabled).toBe(true)
     expect(wrapper.get('[data-test="secrets-left"]').text()).toBe('Left to type: 2')
     const field = (path: string) => wrapper.get(`[data-test="ask-${path}"] input`)
-    expect(field('comms.TELEGRAM_BOT_TOKEN').attributes('type')).toBe('password')
+    // changed by DM-244, the customer's comfort: plain text while typed
+    expect(field('comms.TELEGRAM_BOT_TOKEN').attributes('type')).toBe('text')
     await field('comms.TELEGRAM_BOT_TOKEN').setValue('typed-telegram-token-0123')
     expect(save().disabled).toBe(true)
     await field('comms.ZOOM_SECRET').setValue('typed-zoom-secret-0123456')
@@ -193,6 +203,53 @@ describe('a new server by its passport', () => {
     expect(wrapper.get('[data-test="install-run"]').attributes('href')).toBe(
       `/servers/${SID}/runs/2026-12-01T10:00:05Z-ab12`,
     )
+    wrapper.unmount()
+  })
+
+  it('chooses its project on the screen when the fleet opens it (DM-244)', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const router = createPanelRouter(createMemoryHistory())
+    await router.push('/servers/new')
+    const api = fakeApi({
+      'GET /api/v1/projects': [
+        { id: 'pa', name: 'Alpha' },
+        { id: 'pb', name: 'Beta' },
+      ],
+      [CHECK]: GOOD,
+      'POST /api/v1/projects/pb/servers/check': GOOD,
+    })
+    const { useMeStore } = await import('../stores/me')
+    useMeStore().me = {
+      user: { id: 'u', telegram_id: 1, first_name: 'U', username: null },
+      is_superadmin: true,
+      projects: [],
+      panel_grants: [],
+    }
+    const wrapper = mount(AddServerView, {
+      global: {
+        plugins: [pinia, router, createPanelI18n('en')],
+        provide: {
+          [API_CLIENT as symbol]: api.client,
+          [RUNTIME_CONFIG as symbol]: {
+            apiOrigin: 'https://api.example.com',
+            languages: ['en'],
+            defaultLanguage: 'en',
+          },
+        },
+      },
+    })
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    // the superadmin: every project; a file before a project -- not checked
+    await drop(wrapper)
+    expect(api.asked.filter((a) => a.method === 'POST')).toHaveLength(0)
+    expect(wrapper.find('[data-test="pick-first"]').exists()).toBe(true)
+    await wrapper.get('[data-test="project"]').setValue('pb')
+    await flushPromises()
+    expect(api.asked.filter((a) => a.method === 'POST').map((a) => a.path)).toEqual([
+      '/api/v1/projects/pb/servers/check',
+    ])
     wrapper.unmount()
   })
 })

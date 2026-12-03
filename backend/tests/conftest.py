@@ -376,3 +376,12 @@ def signin(migrated_db: str, redis_url: str, clean_redis: Redis) -> Iterator["Si
     fake = FakeComms()
     with client_of(signin_app(migrated_db, redis_url, fake)) as client:
         yield SignIn(client, fake)
+
+
+@pytest.fixture(autouse=True)
+def no_background_work(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DM-246: the passports' work runs when a test runs it (``work_once``),
+    not in the background of every app of the tests."""
+    import app.main
+
+    monkeypatch.setattr(app.main, "BACKGROUND", False)

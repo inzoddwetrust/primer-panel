@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useApi } from '../api/client'
 import { apiPath } from '../api/paths'
@@ -9,6 +9,7 @@ import LiveButton from '../components/LiveButton.vue'
 import SecretsBox from '../components/SecretsBox.vue'
 import { codeText } from '../codes'
 import type { Connection } from '../connect'
+import { useMeStore } from '../stores/me'
 
 // A new server (DM-157; changed by DM-241, board "Подключить сервер"): its
 // passport first. The person drops the passport's file -- or chooses it --
@@ -31,7 +32,9 @@ interface Checked {
   secrets: string[]
 }
 
-const props = defineProps<{ projectId: string }>()
+// changed by DM-244, the customer's comfort: with no project in the address
+// ("Подключить сервер" of the fleet) the project is chosen on this screen
+const props = defineProps<{ projectId?: string }>()
 const { t, te, locale } = useI18n()
 const api = useApi()
 
@@ -47,7 +50,55 @@ const over = ref(false)
 const picker = ref<HTMLInputElement | null>(null)
 let reading = 0
 
-const base = () => apiPath`/api/v1/projects/${props.projectId}/servers`
+// The projects a server may be added to: the person's with the permission
+// `servers`; the superadmin's -- every project.
+interface ProjectRow {
+  id: string
+  name: string
+}
+const projects = ref<ProjectRow[]>([])
+const chosen = ref<string>(props.projectId ?? '')
+const me = useMeStore()
+
+async function loadProjects(): Promise<void> {
+  if (props.projectId) return
+  try {
+    const all = await api.get<ProjectRow[]>('/api/v1/projects')
+    const admin = me.me?.is_superadmin ?? false
+    const mine = new Set(
+      (me.me?.projects ?? [])
+        .filter((p) => p.permissions.includes('servers'))
+        .map((p) => p.project.id),
+    )
+    projects.value = all.filter((p) => admin || mine.has(p.id))
+    if (projects.value.length === 1 && projects.value[0]) chosen.value = projects.value[0].id
+  } catch (failure: unknown) {
+    error.value = failure
+  }
+}
+
+const base = () => apiPath`/api/v1/projects/${chosen.value}/servers`
+
+// The dropped passport, said in one line once taken (changed by DM-244, the
+// customer's comfort): the frame to drop it goes, "replace" and "remove" stay.
+const fileName = ref('')
+const added = computed(() => {
+  const found = checked.value
+  if (found === null || found.name === null) return fileName.value
+  return [found.name, found.role ? t(`w.role.${found.role}`) : '', facts.value]
+    .filter(Boolean)
+    .join(' · ')
+})
+
+function removePassport(): void {
+  reading += 1
+  text.value = null
+  checked.value = null
+  secrets.value = {}
+  fileName.value = ''
+  error.value = null
+  tooBig.value = false
+}
 
 // A problem in words: the Panel's own (another project's product, a name
 // taken), or the pinned machine's rule -- `passport/<code>` of its catalog,
@@ -70,12 +121,25 @@ async function take(file: File | undefined): Promise<void> {
   const read = await file.text()
   if (mine !== reading) return
   text.value = read
+  fileName.value = file.name
+  await check()
+}
+
+// The passport taken, checked for the project chosen; a project chosen
+// after the file -- the same file checked again for it.
+async function check(): Promise<void> {
+  if (text.value === null || chosen.value === '') return
+  const mine = ++reading
+  error.value = null
   try {
-    checked.value = await api.post<Checked>(apiPath`${base()}/check`, { passport: read })
+    const found = await api.post<Checked>(apiPath`${base()}/check`, { passport: text.value })
+    if (mine === reading) checked.value = found
   } catch (failure: unknown) {
     error.value = failure
   }
 }
+
+watch(chosen, () => void check())
 
 function dropped(event: DragEvent): void {
   over.value = false
@@ -124,6 +188,7 @@ const details = computed(() =>
   (checked.value?.problems ?? []).map((p) => p.path + ' [' + p.code + ']').join('\n'),
 )
 
+onMounted(() => void loadProjects())
 onBeforeUnmount(() => {
   reading += 1
 })
@@ -139,8 +204,43 @@ onBeforeUnmount(() => {
     <p class="lead">{{ t('connect.lead') }}</p>
 
     <template v-if="made === null">
+      <div v-if="!projectId" class="f" data-test="project-choice">
+        <label for="project">{{ t('connect.project') }}</label>
+        <select id="project" v-model="chosen" data-test="project">
+          <option value="" disabled>{{ t('connect.project_pick') }}</option>
+          <option v-for="project in projects" :key="project.id" :value="project.id">
+            {{ project.name }}
+          </option>
+        </select>
+      </div>
+      <p v-if="!projectId && chosen === '' && text !== null" class="note" data-test="pick-first">
+        {{ t('connect.project_first') }}
+      </p>
       <p class="step-label">{{ t('connect.step_passport') }}</p>
+      <input
+        ref="picker"
+        type="file"
+        accept=".yaml,.yml,text/yaml,application/yaml"
+        class="hidden"
+        :aria-label="t('connect.choose')"
+        data-test="file"
+        @change="picked"
+      />
+      <div v-if="text !== null" class="res ok added" data-test="added">
+        <span
+          ><b>{{ t('connect.added') }}</b> <span data-test="added-what">{{ added }}</span></span
+        >
+        <span class="btns">
+          <button type="button" class="btn" data-test="replace-file" @click="picker?.click()">
+            {{ t('connect.replace_file') }}
+          </button>
+          <button type="button" class="btn" data-test="remove-file" @click="removePassport">
+            {{ t('connect.remove_file') }}
+          </button>
+        </span>
+      </div>
       <div
+        v-else
         class="drop"
         :class="{ over }"
         data-test="drop"
@@ -153,15 +253,6 @@ onBeforeUnmount(() => {
         <button type="button" class="btn" data-test="choose" @click="picker?.click()">
           {{ t('connect.choose') }}
         </button>
-        <input
-          ref="picker"
-          type="file"
-          accept=".yaml,.yml,text/yaml,application/yaml"
-          class="hidden"
-          :aria-label="t('connect.choose')"
-          data-test="file"
-          @change="picked"
-        />
         <span class="mu small">{{ t('connect.file_hint') }}</span>
       </div>
       <p v-if="tooBig" class="note err" data-test="too-big">{{ t('connect.too_big') }}</p>
@@ -182,13 +273,6 @@ onBeforeUnmount(() => {
           </details>
         </div>
       </div>
-
-      <div v-if="checked && good" class="res ok made" data-test="good">
-        <div>
-          <b data-test="good-name">{{ checked.name }} · {{ t(`w.role.${checked.role}`) }}</b>
-          <span class="mu" data-test="good-facts">{{ facts }}</span>
-        </div>
-      </div>
     </template>
 
     <SecretsBox
@@ -197,7 +281,13 @@ onBeforeUnmount(() => {
       :secrets="checked.secrets"
     />
     <div v-if="made === null && checked && good" class="btns save-row">
-      <LiveButton look="main" :act="save" :disabled="!typed" test-id="save">
+      <LiveButton
+        look="main"
+        :act="save"
+        :disabled="!typed"
+        :busy="t('live.saving')"
+        test-id="save"
+      >
         {{ t('connect.save') }}
       </LiveButton>
     </div>

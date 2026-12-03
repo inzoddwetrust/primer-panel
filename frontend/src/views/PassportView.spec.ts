@@ -1,5 +1,5 @@
 import { BUILT_IN } from '../texts'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import PassportView from './PassportView.vue'
 import ServerView from './ServerView.vue'
@@ -7,9 +7,10 @@ import { page } from '../testing'
 import type { Me } from '../stores/me'
 
 // The passport as the API gives it, written out: the secrets by name and
-// state, never a value (DM-158).
-const BASE = '1111111111111111111111111111111111111111'
-const NEXT = '2222222222222222222222222222222222222222'
+// state, never a value (DM-158). Changed by DM-246: from the Panel's base --
+// its version is what an edit is asked on; the copy in GitHub beside it.
+const BASE = 7
+const NEXT = 8
 const KEY = 'age1panelkeyofthespecs'
 const SECRET = 'typed-secret-of-the-spec-0001'
 
@@ -31,7 +32,9 @@ function ready(state: 'ready' | 'invalid' = 'ready') {
     tls: [{ key: 'cert', state: 'set' }],
     rules: [{ path: ['policies', 'gc', 'keep_releases'], rule: 'keep_releases' }],
     problems: state === 'invalid' ? ['policies.gc.keep_releases [greater_than_equal]'] : [],
-    apply: { commit: BASE, state: 'pending' },
+    apply: { version: 6, state: 'pending' },
+    copy: { version: 7, behind: false, error: null, next_at: null },
+    store: 'primer-ops',
     panel_key: KEY,
   }
 }
@@ -94,8 +97,11 @@ describe('a passport replaced, and the secrets the machine lacked (DM-244)', () 
         problems: [],
         secrets: ['comms.ZOOM_SECRET'],
         known: ['comms.TELEGRAM_BOT_TOKEN'],
+        name: 'alpha-test',
+        role: 'test',
+        domains: { frontend: 'test.alpha.example' },
       },
-      [REPLACE]: { commit: '2'.repeat(40), version: 8 },
+      [REPLACE]: { version: 8 },
     })
     await wrapper.get('[data-test="replace-passport"]').trigger('click')
     const file = new File(['schema: 1\n'], 'passport.yaml')
@@ -104,6 +110,11 @@ describe('a passport replaced, and the secrets the machine lacked (DM-244)', () 
       .trigger('drop', { dataTransfer: { files: [file] } })
     await flushPromises()
     expect(wrapper.find('[data-test="known-comms.TELEGRAM_BOT_TOKEN"]').exists()).toBe(true)
+    // DM-244, the customer's comfort: the new passport said in one line, no frame
+    expect(wrapper.get('[data-test="replace-added-what"]').text()).toBe(
+      'alpha-test · test · test.alpha.example',
+    )
+    expect(wrapper.find('[data-test="replace-drop"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="ask-comms.TELEGRAM_BOT_TOKEN"]').exists()).toBe(false)
     const save = () => wrapper.get('[data-test="replace-save"]').element as HTMLButtonElement
     expect(save().disabled).toBe(true)
@@ -120,7 +131,7 @@ describe('a passport replaced, and the secrets the machine lacked (DM-244)', () 
   it('asks what the machine found missing, each saved on the commit of the last', async () => {
     const { wrapper, asked } = await open({
       [PASSPORT]: { ...ready(), missing: ['comms.ZOOM_SECRET', 'comms.ZOOM_KEY'] },
-      [SECRET_PUT]: { commit: '3'.repeat(40), version: 8 },
+      [SECRET_PUT]: { version: 8 },
     })
     expect(wrapper.get('[data-test="missing"]').text()).toContain(
       BUILT_IN.en?.passport.missing_title,
@@ -131,7 +142,7 @@ describe('a passport replaced, and the secrets the machine lacked (DM-244)', () 
     await flushPromises()
     expect(asked.filter((a) => a.method === 'PUT').map((a) => a.body)).toEqual([
       { base: BASE, stack: 'comms', key: 'ZOOM_SECRET', value: 'z'.repeat(20) },
-      { base: '3'.repeat(40), stack: 'comms', key: 'ZOOM_KEY', value: 'k'.repeat(20) },
+      { base: 8, stack: 'comms', key: 'ZOOM_KEY', value: 'k'.repeat(20) },
     ])
   })
 
@@ -144,7 +155,10 @@ describe('a passport replaced, and the secrets the machine lacked (DM-244)', () 
 describe('the page of a passport', () => {
   it('shows the fields, the rules and the secrets by name and state', async () => {
     const { wrapper } = await open({ [PASSPORT]: ready() })
-    expect(wrapper.get('[data-test="version"]').text()).toContain('7')
+    // changed by DM-246: the version and the copy in GitHub, one line
+    expect(wrapper.get('[data-test="copy"]').text()).toBe(
+      'version 7 · copy in GitHub primer-ops — version 7',
+    )
     expect(wrapper.get('[data-test="field-domains.frontend"]').text()).toContain(
       'test.alpha.example',
     )
@@ -166,36 +180,77 @@ describe('the page of a passport', () => {
     expect(wrapper.findAll('[data-test="edit"]').length).toBe(4)
   })
 
+  it('says a copy behind, its words and its next try; a store button (DM-246)', async () => {
+    const behind = {
+      ...ready(),
+      version: 8,
+      copy: {
+        version: 7,
+        behind: true,
+        error: 'git push: ssh.github.com: connection timed out',
+        next_at: '2026-12-02T22:41:00Z',
+      },
+    }
+    const { wrapper } = await open({ [PASSPORT]: behind })
+    const line = wrapper.get('[data-test="copy"]').text()
+    expect(line).toContain('the copy in GitHub primer-ops is behind: version 7')
+    expect(line).toContain('connection timed out')
+    expect(wrapper.get('[data-test="store-open"]').text()).toBe('Refresh from GitHub primer-ops')
+  })
+
+  it('shows the difference with GitHub without a secret, and takes it on the word (DM-246)', async () => {
+    const STORE = 'GET /api/v1/servers/s1/passport/store'
+    const TAKE = 'POST /api/v1/servers/s1/passport/store'
+    const { wrapper, asked } = await open({
+      [PASSPORT]: ready(),
+      [STORE]: {
+        base: 7,
+        store_version: 8,
+        same: false,
+        fields: [{ path: 'domains.frontend', panel: 'old.example', store: 'new.example' }],
+        secrets: [{ path: 'asked.comms.TELEGRAM_BOT_TOKEN', change: 'changed' }],
+      },
+      [TAKE]: { version: 8 },
+    })
+    await wrapper.get('[data-test="store-open"]').trigger('click')
+    await flushPromises()
+    const diff = wrapper.get('[data-test="store-diff"]').text()
+    expect(diff).toContain('old.example')
+    expect(diff).toContain('new.example')
+    expect(diff).toContain('asked.comms.TELEGRAM_BOT_TOKEN')
+    expect(diff).toContain('changed')
+    expect(wrapper.get('[data-test="store-versions"]').text()).toBe(
+      'GitHub primer-ops holds version 8. The Panel — version 7.',
+    )
+    await wrapper.get('[data-test="store-take"]').trigger('click')
+    await flushPromises()
+    expect(asked.filter((a) => a.method === 'POST').map((a) => a.body)).toEqual([{ base: 7 }])
+    expect(wrapper.find('[data-test="store-box"]').exists()).toBe(false)
+  })
+
   it.each([
-    [{ state: 'absent', panel_key: KEY }, 'state-absent', 'no passport'],
-    // changed by DM-221: the canvas' words of a passport kept on the box
-    // changed by DM-241: no passport is a file on its box any more
+    // changed by DM-246: the passport is the Panel's -- none, one whose move
+    // from GitHub failed, one whose secrets the Panel's key does not open
+    [{ state: 'absent', panel_key: KEY, store: 'primer-ops' }, 'state-absent', 'primer-ops'],
     [
-      { state: 'damaged', reason: 'sops-damaged', base: BASE, panel_key: KEY },
-      'state-damaged',
-      'not a sops file',
+      {
+        state: 'not-moved',
+        said: 'sops: no key could decrypt',
+        panel_key: KEY,
+        store: 'primer-ops',
+      },
+      'state-not-moved',
+      'sops: no key could decrypt',
     ],
-    [
-      { state: 'damaged', reason: 'not-a-file', base: BASE, panel_key: KEY },
-      'state-damaged',
-      'not a file',
-    ],
-    [{ state: 'not-recipient', panel_key: KEY }, 'state-not-recipient', KEY],
+    [{ state: 'unread', version: 5, panel_key: KEY }, 'state-unread', 'version 5'],
   ])('a state without fields: %o', async (answer, test, said) => {
     const { wrapper } = await open({ [PASSPORT]: answer })
     expect(wrapper.get(`[data-test="${test}"]`).text()).toContain(said)
-    for (const other of ['state-absent', 'state-damaged', 'state-not-recipient']) {
+    for (const other of ['state-absent', 'state-not-moved', 'state-unread']) {
       if (other !== test) expect(wrapper.find(`[data-test="${other}"]`).exists()).toBe(false)
     }
     expect(wrapper.find('[data-test="fields"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="apply"]').exists()).toBe(false)
-  })
-
-  it("copies the Panel's key", async () => {
-    const { wrapper } = await open({ [PASSPORT]: { state: 'not-recipient', panel_key: KEY } })
-    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
-    await wrapper.get('[data-test="copy-key"]').trigger('click')
-    expect(writeText).toHaveBeenCalledWith(KEY)
   })
 
   it('reads only, without `passport`; the superadmin edits', async () => {
@@ -210,7 +265,7 @@ describe('the page of a passport', () => {
   it('sends a field back in its own JSON type, from the base it read', async () => {
     const { wrapper, asked } = await open({
       [PASSPORT]: ready(),
-      [FIELD]: { commit: NEXT, version: 8 },
+      [FIELD]: { version: NEXT },
     })
     // changed by DM-221: the fields stand in the canvas' sections -- the field
     // is found by its path, not by its place
@@ -255,17 +310,19 @@ describe('the page of a passport', () => {
 })
 
 describe('a secret on the page', () => {
-  it('is typed hidden and never filled in', async () => {
+  it('is typed in plain text and never filled in', async () => {
+    // changed by DM-244, the customer's comfort: no masking while typed; the
+    // value kept is never shown -- the field opens empty
     const { wrapper } = await open({ [PASSPORT]: ready() })
     await wrapper.findAll('[data-test="replace"]')[0]!.trigger('click')
     const input = wrapper.get('[data-test="secret-value"]')
-    expect(input.attributes('type')).toBe('password')
-    expect(input.attributes('autocomplete')).toBe('new-password')
+    expect(input.attributes('type')).toBe('text')
+    expect(input.attributes('autocomplete')).toBe('off')
     expect((input.element as HTMLInputElement).value).toBe('')
   })
 
   it.each([
-    ['it is saved', { commit: NEXT, version: 8 }],
+    ['it is saved', { version: NEXT }],
     ['it is refused', refusal(422, 'invalid', 'the passport is refused: asked.comms.K [x]')],
   ])('leaves the page with its request when %s', async (_case, answer) => {
     const { wrapper, asked } = await open({ [PASSPORT]: ready(), [SECRET_PUT]: answer })
@@ -280,7 +337,15 @@ describe('a secret on the page', () => {
       key: 'TELEGRAM_BOT_TOKEN',
       value: SECRET,
     })
-    // gone from the page: the screen, its inputs, the state of its component
+    // changed by DM-246 (B3, the owner's word): a refused value stays where
+    // it was typed -- in its field and the tab; a saved one is gone from the
+    // page: the screen, its inputs, the state of its component
+    if (_case === 'it is refused') {
+      expect((wrapper.get('[data-test="secret-value"]').element as HTMLInputElement).value).toBe(
+        SECRET,
+      )
+      return
+    }
     expect(wrapper.html()).not.toContain(SECRET)
     const left = wrapper.find('[data-test="secret-value"]')
     if (left.exists()) expect((left.element as HTMLInputElement).value).toBe('')
@@ -289,12 +354,46 @@ describe('a secret on the page', () => {
     expect(JSON.stringify(state['secret'] ?? null)).not.toContain(SECRET)
   })
 
+  it('asks an empty secret on its row; the typed value outlives a reload (DM-246)', async () => {
+    window.sessionStorage.clear()
+    const withEmpty = {
+      ...ready(),
+      secrets: [
+        { stack: 'comms', key: 'TELEGRAM_BOT_TOKEN', state: 'set' },
+        { stack: 'alpha', key: 'ZOOM_CLIENT_SECRET', state: 'empty' },
+        { stack: 'comms', key: 'MAILGUN_API_KEY', state: 'switched_off' },
+      ],
+    }
+    const first = await open({ [PASSPORT]: withEmpty })
+    const row = () => first.wrapper.get('[data-test="secret-alpha.ZOOM_CLIENT_SECRET"]')
+    expect(row().find('[data-test="replace"]').exists()).toBe(false)
+    await row().get('[data-test="inline-value"]').setValue('typed-zoom-0123456789')
+    first.wrapper.unmount()
+    // a reload: the field holds what was typed
+    const again = await open({ [PASSPORT]: withEmpty, [SECRET_PUT]: { version: NEXT } })
+    const field = again.wrapper.get(
+      '[data-test="secret-alpha.ZOOM_CLIENT_SECRET"] [data-test="inline-value"]',
+    )
+    expect((field.element as HTMLInputElement).value).toBe('typed-zoom-0123456789')
+    expect(again.wrapper.get('[data-test="secret-comms.MAILGUN_API_KEY"]').text()).toContain(
+      'switched off',
+    )
+    await again.wrapper.get('[data-test="inline-save"]').trigger('click')
+    await flushPromises()
+    expect(again.asked.filter((a) => a.method === 'PUT').map((a) => a.body)).toEqual([
+      { base: BASE, stack: 'alpha', key: 'ZOOM_CLIENT_SECRET', value: 'typed-zoom-0123456789' },
+    ])
+    expect(window.sessionStorage.length).toBe(0) // saved: the draft is gone
+  })
+
   it('of tls goes by its key, a new one by its stack and key', async () => {
     const { wrapper, asked } = await open({
       [PASSPORT]: ready(),
-      [SECRET_PUT]: { commit: NEXT, version: 8 },
+      [SECRET_PUT]: { version: NEXT },
     })
-    await wrapper.findAll('[data-test="replace"]')[2]!.trigger('click')
+    // changed by DM-246: a switched-off secret has no "replace" -- the tls
+    // cert's is the second
+    await wrapper.findAll('[data-test="replace"]')[1]!.trigger('click')
     expect(wrapper.get('[data-test="secret-value"]').element.tagName).toBe('TEXTAREA')
     await wrapper.get('[data-test="secret-value"]').setValue('-----BEGIN CERTIFICATE-----')
     await wrapper.get('[data-test="secret-form"]').trigger('submit')

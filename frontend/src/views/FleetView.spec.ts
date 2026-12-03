@@ -152,6 +152,42 @@ describe('the fleet', () => {
     expect(red.wrapper.find('[data-test="update-due"]').exists()).toBe(true)
   })
 
+  it('connects a server on the screen of the connection, its project chosen there (DM-244)', async () => {
+    const owner = { ...ME, is_superadmin: true }
+    const { wrapper } = await page(FleetView, {}, owner, { 'GET /api/v1/servers': [] })
+    expect(wrapper.get('[data-test="connect"]').attributes('href')).toBe('/servers/new')
+    // the pair: one who may add a server nowhere sees no button
+    const plain = await page(FleetView, {}, ME, { 'GET /api/v1/servers': [] })
+    expect(plain.wrapper.find('[data-test="connect"]').exists()).toBe(false)
+  })
+
+  it('refreshes every server from GitHub: counts, marks, takes the marked (DM-246)', async () => {
+    const owner = { ...ME, is_superadmin: true, store: 'primer-ops' }
+    const { wrapper, asked } = await page(FleetView, {}, owner, {
+      'GET /api/v1/servers': [],
+      'GET /api/v1/passports/store': [
+        { id: 'a1', name: 'alpha-1', base: 4, changes: 3, same: false, said: null },
+        { id: 'a2', name: 'alpha-2', base: 2, changes: 0, same: true, said: null },
+        { id: 'a3', name: 'alpha-3', base: 1, changes: null, same: false, said: 'sops: no key' },
+      ],
+      'POST /api/v1/passports/store': [{ id: 'a1', version: 5 }],
+    })
+    await wrapper.get('[data-test="store-every-open"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="store-every-open"]').text()).toBe(
+      'Refresh from GitHub primer-ops',
+    )
+    expect(wrapper.get('[data-test="store-row-alpha-2"]').text()).toContain('same')
+    expect(wrapper.get('[data-test="store-row-alpha-3"]').text()).toContain('sops: no key')
+    expect(wrapper.get('[data-test="store-every-take"]').text()).toBe('Replace the marked: 1')
+    await wrapper.get('[data-test="store-every-take"]').trigger('click')
+    await flushPromises()
+    expect(asked.filter((a) => a.method === 'POST').map((a) => a.body)).toEqual([
+      { servers: [{ id: 'a1', base: 4 }] },
+    ])
+    expect(wrapper.find('[data-test="store-every"]').exists()).toBe(false)
+  })
+
   it('says a verdict whose signature does not hold', async () => {
     const forged = server('forged', {
       verdict: {

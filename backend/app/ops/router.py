@@ -53,15 +53,11 @@
 import asyncio
 import logging
 import re
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-from dataclasses import dataclass
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
-from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy import select
 
 from app.access.actions import Action, permission_for
 from app.access.permissions import Permission
@@ -73,20 +69,17 @@ from app.audit.service import record
 from app.core.errors import ErrorClass, PanelError
 from app.core.state import Core, get_core
 from app.ops.passport import (
-    DamagedError,
-    NotRecipientError,
-    Plain,
     age_public_key,
     checked,
-    decrypted,
-    edited,
-    is_secret,
-    passport_path,
     touches,
     view,
 )
-from app.ops.repo import Found, NotAFileError, OpsRepo
+from app.ops.repo import OpsRepo, store_name
 from app.ops.run import OpsCommandError
+from app.passports.crypto import UnreadSecretError
+from app.passports.models import Passport, PassportMove
+from app.passports.store import joined, put, stored, text_of, values_of
+from app.passports.work import secrets_key
 from app.projects.models import ServerRole
 
 logger = logging.getLogger(__name__)
@@ -97,16 +90,9 @@ Reading = Annotated[ServerScope, Depends(ServerRead())]
 Writing = Annotated[ServerScope, Depends(ServerWrite())]
 CoreOf = Annotated[Core, Depends(get_core)]
 
-LOCK_KEY = 158_001
-"""The Postgres advisory lock of the Panel's clone of ``primer-ops``."""
-TRY_LOCK = text("SELECT pg_try_advisory_lock(:k)")
-UNLOCK = text("SELECT pg_advisory_unlock(:k)")
-OPS_WAIT_S = 10.0
-"""How long a request waits for the lock of ``primer-ops`` (DM-211)."""
-OPS_POLL_S = 0.2
-
 PUSH_TRIES = 3
 CHANGED = "the passport has changed since {base}: read it again"
+NO_PASSPORT = "the server has no passport in the Panel"
 NAME = "server.name is the server's name: the box reads its passport by it"
 ROLE = (
     "server.role is the owner's to change, not a field: it decides whether a "
@@ -142,7 +128,8 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 class FieldIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    base: str = Field(pattern=COMMIT.pattern)
+    # changed by DM-246: the version of the passport the change is asked on
+    base: int = Field(ge=1)
     path: list[Annotated[str, Field(min_length=1)]] = Field(min_length=1)
     value: JsonValue
 
@@ -156,7 +143,7 @@ class FieldIn(BaseModel):
 class SecretIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    base: str = Field(pattern=COMMIT.pattern)
+    base: int = Field(ge=1)
     stack: str | None = Field(default=None, min_length=1)
     key: str | None = Field(default=None, min_length=1)
     tls: Literal["cert", "key"] | None = None
@@ -184,52 +171,8 @@ class ApplyIn(BaseModel):
 
 
 class EditOut(BaseModel):
-    commit: str
+    # changed by DM-246: a change is a version of the base, no commit
     version: int
-
-
-@asynccontextmanager
-async def ops_lock(core: Core) -> AsyncIterator[None]:
-    """One operation on the clone at a time, in every process of the Panel
-    (changed by DM-211): the lock is tried on a short connection of its own,
-    again every ``OPS_POLL_S`` until ``OPS_WAIT_S`` -- a request that waits
-    holds no connection of the pool -- then ``primer-ops is busy`` (503, the
-    log line ``ops.busy``). The connection that took it holds it to the end;
-    the unlock is shielded from a cancellation, and a connection whose unlock
-    failed is invalidated: Postgres frees the lock of a session that ends, so
-    it never goes back to the pool held."""
-    engine = core.engine.execution_options(isolation_level="AUTOCOMMIT")
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + OPS_WAIT_S
-    while True:
-        connection = await engine.connect()
-        try:
-            got = await connection.scalar(TRY_LOCK, {"k": LOCK_KEY})
-        except BaseException:
-            await asyncio.shield(connection.close())
-            raise
-        if got:
-            break
-        await connection.close()
-        if loop.time() >= deadline:
-            logger.warning(
-                "primer-ops is busy",
-                extra={"event": "ops.busy", "ctx": {"waited_s": OPS_WAIT_S}},
-            )
-            raise PanelError(ErrorClass.UNAVAILABLE, "primer-ops is busy")
-        await asyncio.sleep(OPS_POLL_S)
-    try:
-        yield
-    finally:
-        await asyncio.shield(_unlock(connection))
-
-
-async def _unlock(connection: AsyncConnection) -> None:
-    try:
-        await connection.execute(UNLOCK, {"k": LOCK_KEY})
-    except Exception:
-        await connection.invalidate()
-    await connection.close()
 
 
 def _unreachable(error: Exception) -> PanelError:
@@ -259,7 +202,17 @@ def _unreachable(error: Exception) -> PanelError:
 async def _facts(found: ServerScope, wanted: dict[str, object]) -> dict[str, object]:
     """The ``fetch_passport`` fact of the newest verified verdict of the
     server that holds ``wanted``; ``{}`` -- none."""
-    contains = {**wanted, "steps": [{"name": "fetch_passport"}]}
+    # changed by DM-246: the step's own filter is kept -- ``{**wanted,
+    # "steps": [...]}`` dropped the wanted ``verify`` (a copy counted as the
+    # Panel's), found by the test of the state of "apply"
+    steps = wanted.get("steps")
+    step = steps[0] if isinstance(steps, list) and steps else {}
+    contains = {
+        **wanted,
+        "steps": [
+            {**(step if isinstance(step, dict) else {}), "name": "fetch_passport"}
+        ],
+    }
     bodies = await found.scope.session.scalars(
         select(Verdict.body)
         .where(
@@ -307,51 +260,6 @@ async def _applied_fact(found: ServerScope) -> dict[str, object]:
     )
 
 
-async def _applied(
-    fact: dict[str, object], server: str, repo: OpsRepo, head: Found
-) -> dict[str, object]:
-    commit = fact.get("ops_commit")
-    if not isinstance(commit, str):
-        return {"commit": None, "state": "unknown"}
-    path = passport_path(server)
-    at = await repo.file(commit, path) if await repo.known(commit) else None
-    same = at is not None and at.blob == head.blob
-    return {"commit": commit, "state": "applied" if same else "pending"}
-
-
-@dataclass(frozen=True)
-class Seen:
-    """A server's passport as primer-ops holds it at the head: its state of
-    the reading, and what the state has."""
-
-    state: str
-    head: str | None = None
-    current: Found | None = None
-    plain: Plain | None = None
-    reason: str | None = None
-
-
-async def _seen(repo: OpsRepo, server: str) -> Seen:
-    """The passport at the head, read under the lock (the caller's)."""
-    head = await repo.head()
-    if head is None:
-        return Seen("absent")
-    try:
-        current = await repo.file(head, passport_path(server))
-    except NotAFileError:
-        return Seen("damaged", head, reason="not-a-file")
-    if current is None:
-        return Seen("absent", head)
-    try:
-        plain = checked(await decrypted(repo.places, current.content))
-    except NotRecipientError:
-        return Seen("not-recipient", head, current)
-    except DamagedError:
-        return Seen("damaged", head, current, reason="sops-damaged")
-    state = "invalid" if plain.problems else "ready"
-    return Seen(state, head, current, plain)
-
-
 MISSING = ("missing", "missing-panel")
 """The machine's refusals of a passport that lacks a field (``fetch_passport``,
 ``render_env``): its ``fields`` -- ``asked.<stack>.<KEY>`` for a secret."""
@@ -385,37 +293,74 @@ async def _missing_secrets(found: ServerScope) -> list[str]:
     return missing
 
 
+async def _applied_version(found: ServerScope) -> int | None:
+    """The version of the passport the box runs on: the newest verified green
+    verdict whose ``fetch_passport`` took it from the Panel (changed by
+    DM-246: by its version -- the base keeps no commits)."""
+    fact = await _applied_fact(found)
+    version = fact.get("version")
+    return version if isinstance(version, int) else None
+
+
+def _copy_of(row: Passport) -> dict[str, object]:
+    """The copy in primer-ops as the screen says it (DM-246)."""
+    return {
+        "version": row.copied_version,
+        "behind": row.copied_version != row.version,
+        "error": row.copy_error,
+        "next_at": row.copy_next_at,
+    }
+
+
 @router.get("")
 async def read_passport(found: Reading, core: CoreOf) -> dict[str, object]:
-    fact = await _applied_fact(found)
-    missing = await _missing_secrets(found)
-    server = found.server.name
-    # no connection held over primer-ops; a rollback expires what it loaded
-    await found.scope.session.rollback()
-    repo = core.ops
+    """The server's passport from the Panel's base (changed by DM-246): no
+    git nor sops on the way -- the secrets' values opened in memory only to
+    check the passport whole, none in the answer."""
+    session = found.scope.session
+    panel_key = await _panel_key(core.ops)
+    named = {"panel_key": panel_key, "store": store_name(core.settings.ops_repo)}
+    now = await stored(session, found.server.id)
+    if now is None:
+        moved = await session.get(PassportMove, found.server.id)
+        if moved is not None:
+            return {"state": "not-moved", "said": moved.said, **named}
+        return {"state": "absent", **named}
     try:
-        async with ops_lock(core):
-            panel_key = await _panel_key(repo)
-            seen = await _seen(repo, server)
-            if seen.plain is None or seen.current is None:
-                answer: dict[str, object] = {"state": seen.state}
-                if seen.reason is not None:
-                    answer.update(reason=seen.reason, base=seen.head)
-                return {**answer, "panel_key": panel_key}
-            applied = await _applied(fact, server, repo, seen.current)
-    except (OpsCommandError, OSError) as error:
-        raise _unreachable(error) from error
+        values = await values_of(session, await secrets_key(core), found.server.id)
+    except UnreadSecretError:
+        return {"state": "unread", "version": now.row.version, "panel_key": panel_key}
+    whole = checked(text_of(joined(now.row.text, values)).encode())
+    applied = await _applied_version(found)
+    missing = await _missing_secrets(found)
+    version = now.row.version
     return {
-        "state": seen.state,
-        "base": seen.head,
-        "version": seen.plain.version(),
-        **view(seen.plain.data),
-        "problems": seen.plain.problems,
-        "apply": applied,
+        "state": "invalid" if whole.problems else "ready",
+        "base": version,
+        "version": version,
+        **view(_shown(now.plain.data, values)),
+        "problems": whole.problems,
+        "apply": {
+            "version": applied,
+            "state": "unknown"
+            if applied is None
+            else "applied"
+            if applied >= version
+            else "pending",
+        },
+        "copy": _copy_of(now.row),
+        "store": store_name(core.settings.ops_repo),
         "panel_key": panel_key,
         # DM-244: what the machine found missing and the passport has not yet
-        "missing": [path for path in missing if not _has_secret(seen.plain.data, path)],
+        "missing": [path for path in missing if not _has_secret(now.plain.data, path)],
     }
+
+
+def _shown(data: dict[str, object], values: dict[str, str]) -> dict[str, object]:
+    """The passport for ``view``: a secret with a value is ``set`` there, one
+    without (``SECRET`` in the text, no value) -- empty."""
+    shown = joined(text_of(data), {path: "set" for path in values})
+    return shown
 
 
 def _has_secret(data: dict[str, object], path: str) -> bool:
@@ -428,86 +373,57 @@ def _has_secret(data: dict[str, object], path: str) -> bool:
 async def _edit(
     found: ServerScope,
     core: Core,
-    base: str,
+    base: int,
     path: tuple[str, ...],
     value: JsonValue,
 ) -> EditOut:
+    """One change of the passport, in the base (changed by DM-246): its new
+    version on ``base`` -- a change made meanwhile refuses it --, checked whole
+    by the machine's loader before it is kept; the box's file and the copy
+    follow in the background."""
     _needs_passport(found, Action.PASSPORT_EDIT)
     session = found.scope.session
-    await session.commit()  # the project's row and the connection let go
-    repo = core.ops
-    server = found.server.name
-    where = passport_path(server)
-    try:
-        async with ops_lock(core):
-            head = await repo.head()
-            current = None if head is None else await repo.file(head, where)
-            if head is None or current is None:
-                raise PanelError(ErrorClass.NOT_FOUND, f"no {where} in primer-ops")
-            read = await repo.file(base, where) if await repo.known(base) else None
-            if read is None or read.blob != current.blob:
-                raise PanelError(ErrorClass.CONFLICT, CHANGED.format(base=base))
-            before = checked(await decrypted(repo.places, current.content))
-            version = before.version()
-            if version is None:
-                raise PanelError(
-                    ErrorClass.INVALID, "the passport has no version to raise"
-                )
-            content = await edited(
-                repo.places,
-                current.content,
-                [(path, value), (("version",), version + 1)],
-            )
-            after = checked(await decrypted(repo.places, content))
-            if after.problems:
-                raise PanelError(
-                    ErrorClass.INVALID,
-                    f"the passport is refused: {'; '.join(after.problems)}",
-                )
-            # taken again before the push: archived, gone or without the
-            # permission now -- refused while primer-ops is still as it was
-            found = await _again(found, Action.PASSPORT_EDIT)
-            await session.commit()
-            what = "secret" if is_secret(path) else "field"
-            message = (
-                f"passport {server}: v{version + 1}, {what} {'.'.join(path)}\n"
-                f"\nEdited-By: {found.scope.actor.user_id}\n"
-            )
-            for _ in range(PUSH_TRIES):
-                commit = await repo.commit(head, where, content, message)
-                if await repo.push(commit):
-                    break
-                head = await repo.head()
-                moved = None if head is None else await repo.file(head, where)
-                if head is None or moved is None or moved.blob != current.blob:
-                    raise PanelError(ErrorClass.CONFLICT, CHANGED.format(base=base))
-            else:
-                raise PanelError(ErrorClass.CONFLICT, CHANGED.format(base=base))
-    except (OpsCommandError, OSError) as error:
-        raise _unreachable(error) from error
-    except NotRecipientError as error:
+    key = await secrets_key(core)
+    now = await stored(session, found.server.id, lock=True)
+    if now is None:
         raise PanelError(
-            ErrorClass.CONFLICT, "the Panel's age key does not open this passport"
-        ) from error
-    except DamagedError as error:
+            ErrorClass.NOT_FOUND, "the server has no passport in the Panel"
+        )
+    if now.row.version != base:
+        raise PanelError(ErrorClass.CONFLICT, CHANGED.format(base=base))
+    whole = joined(now.row.text, await values_of(session, key, found.server.id))
+    _put_at(whole, path, value)
+    after = checked(text_of({**whole, "version": base + 1}).encode())
+    if after.problems:
         raise PanelError(
-            ErrorClass.CONFLICT, DAMAGED.format(reason="sops-damaged")
-        ) from error
-    except NotAFileError as error:
-        raise PanelError(
-            ErrorClass.CONFLICT, DAMAGED.format(reason="not-a-file")
-        ) from error
+            ErrorClass.INVALID, f"the passport is refused: {'; '.join(after.problems)}"
+        )
+    row = await put(
+        session, key, found.server.id, whole, actor=found.scope.actor.user_id, base=base
+    )
     record(
-        found.scope.session,
+        session,
         actor_kind=ActorKind.USER,
         actor_id=found.scope.actor.user_id,
         project_id=found.scope.project.id,
         action="passport.edit",
         object_kind="server",
         object_id=str(found.server.id),
-        details={"commit": commit, "path": ".".join(path), "version": version + 1},
+        details={"path": ".".join(path), "version": row.version},
     )
-    return EditOut(commit=commit, version=version + 1)
+    core.wake.set()
+    return EditOut(version=row.version)
+
+
+def _put_at(data: dict[str, object], path: tuple[str, ...], value: object) -> None:
+    node: dict[str, object] = data
+    for part in path[:-1]:
+        child = node.get(part)
+        if not isinstance(child, dict):
+            child = {}
+            node[part] = child
+        node = child
+    node[path[-1]] = value
 
 
 @router.put("/field")
@@ -526,16 +442,16 @@ async def edit_secret(body: SecretIn, found: Writing, core: CoreOf) -> EditOut:
 
 @router.post("/apply", status_code=201)
 async def apply_passport(body: ApplyIn, found: Writing, core: CoreOf) -> CommandOut:
+    """``update`` of the server: it takes its passport from the Panel (changed
+    by DM-246: a passport the base has and the machine's loader passes)."""
     _needs_passport(found, Action.PASSPORT_APPLY)
-    await found.scope.session.commit()  # no lock of the project over primer-ops
-    try:
-        async with ops_lock(core):
-            seen = await _seen(core.ops, found.server.name)
-    except (OpsCommandError, OSError) as error:
-        raise _unreachable(error) from error
-    if seen.state in UNAPPLIABLE:
-        why = UNAPPLIABLE[seen.state].format(reason=seen.reason)
-        raise PanelError(ErrorClass.CONFLICT, why)
+    session = found.scope.session
+    now = await stored(session, found.server.id)
+    if now is None:
+        raise PanelError(ErrorClass.CONFLICT, NO_PASSPORT)
+    values = await values_of(session, await secrets_key(core), found.server.id)
+    if checked(text_of(joined(now.row.text, values)).encode()).problems:
+        raise PanelError(ErrorClass.CONFLICT, UNAPPLIABLE["invalid"])
     found = await _again(found, Action.PASSPORT_APPLY)
     command = await enqueue(
         found,

@@ -15,11 +15,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.ops import passport as ops_passport
-from tests.conftest import FRONTEND, FRONTEND_ORIGIN, query_scalar
+from tests.conftest import FRONTEND, FRONTEND_ORIGIN
 from tests.fake_box import FakeBox
 from tests.ops import PASSPORT, SERVER, OpsSide
 from tests.people import World
-from tests.test_agent import waiting
 from tests.test_connect import TYPED, create
 from tests.test_replace import NEW_KEY, NEW_VALUE, new_file
 
@@ -55,7 +54,9 @@ def test_every_call_of_sops_carries_no_configuration_and_no_path_of_stdin() -> N
     configuration given, none) and names no ``/dev/stdin``."""
     text = Path(ops_passport.__file__).read_text()
     assert ops_passport.SOPS == ("sops", "--config", "/dev/null")
-    assert text.count("*SOPS,") == 4  # decrypt, set, encrypt, rotate
+    # changed by DM-246: decrypt and encrypt -- set and rotate are gone with
+    # the edits of primer-ops' files
+    assert text.count("*SOPS,") == 2
     assert '"sops",' not in text.replace('SOPS = ("sops",', "")
     assert "/dev/stdin" not in text.replace("/dev/stdin is", "")
 
@@ -63,49 +64,49 @@ def test_every_call_of_sops_carries_no_configuration_and_no_path_of_stdin() -> N
 def test_a_server_is_made_its_passport_read_set_replaced_and_given_a_box_key(
     ops_world: World, ops_side: OpsSide, sops_configs: None
 ) -> None:
-    """Encrypt (create), set (secrets, a field, a secret), decrypt (read),
-    rotate (the box's key), and a replacement -- all with the traps set."""
+    """Changed by DM-246: sops is the background work's and "refresh from the
+    store"'s -- decrypt (the move, the comparison), encrypt (the box's file,
+    for the owner, the box) -- all with the traps set."""
+    from tests.people import work
+    from tests.test_add_server import token_of
+    from tests.test_passport import server as moved
+
     made = create(ops_world, PASSPORT.format(name="alpha-test-9"))
     assert made["state"] == "waiting"
+    work(ops_world)  # encrypt: the copy, for the Panel and the owner
     opened = ops_side.opened(ops_side.raw("alpha-test-9"), ops_side.owner_key)
     assert TYPED["comms.TELEGRAM_BOT_TOKEN"] in opened
-    # rotate: the box registers, its key goes in
-    from tests.test_add_server import token_of
-
     box = FakeBox(ops_world.client, age_public=ops_side.box_public)
     assert box.register(token_of(made)).status_code == 201
-    assert box.send("GET", "/passport").status_code == 200
-    # decrypt and set on the fixture's server: read, edit a field and a secret
-    server = waiting(ops_world, SERVER)
+    assert box.send("GET", "/passport").status_code == 200  # encrypt: the box's
+    server = moved(ops_world, SERVER, age=ops_side.box_public)  # decrypt: the move
     seen = ops_world.call("super", "GET", f"/api/v1/servers/{server}/passport")
     assert isinstance(seen, dict) and seen["state"] == "ready"
-    edited = ops_world.call(
-        "super",
-        "PUT",
-        f"/api/v1/servers/{server}/passport/secret",
-        {
-            "base": seen["base"],
-            "stack": "comms",
-            "key": "TELEGRAM_BOT_TOKEN",
-            "value": "s" * 24,
-        },
-    )
-    assert isinstance(edited, dict) and edited["version"] == 8
-    # a replacement: encrypt and set again
     ops_world.call(
         "super",
         "PUT",
         f"/api/v1/servers/{server}/passport/file",
         {"passport": new_file(), "secrets": {NEW_KEY: NEW_VALUE}},
     )
+    work(ops_world)
     assert NEW_VALUE in ops_side.as_box(SERVER)
+    compared = ops_world.call(  # decrypt: the comparison with primer-ops
+        "super", "GET", f"/api/v1/servers/{server}/passport/store"
+    )
+    assert isinstance(compared, dict) and compared["same"] is True
 
 
-def test_a_refusal_of_sops_is_said_in_its_words_and_takes_nothing(
+def test_a_refusal_of_sops_is_said_in_its_words_and_breaks_nothing(
     ops_world: World, ops_side: OpsSide, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """sops refuses (a stand-in that exits 2 with its words): the answer is
-    503 ``encryption`` with sops' words -- not a 500 -- and nothing is kept."""
+    """sops refuses (a stand-in that exits 2 with its words). Changed by
+    DM-246: an edit is kept all the same (no sops on its way); the copy says
+    it is behind with sops' words; "refresh from the store" answers 503
+    ``encryption`` with them -- not a 500."""
+    from tests.people import work
+    from tests.test_passport import server as moved
+
+    server = moved(ops_world, SERVER, age=ops_side.box_public)
     bin_dir = ops_side.places.home / "fake-bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
     fake = bin_dir / "sops"
@@ -116,16 +117,25 @@ def test_a_refusal_of_sops_is_said_in_its_words_and_takes_nothing(
     )
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}:/usr/local/bin:/usr/bin:/bin")
-    head = ops_side.head()
-    path = f"/api/v1/projects/{ops_world.projects['a']}/servers"
-    body = {"passport": PASSPORT.format(name="alpha-test-9"), "secrets": TYPED}
-    answer = ops_world.call("super", "POST", path, body, expect=503)
+    edited = ops_world.call(
+        "super",
+        "PUT",
+        f"/api/v1/servers/{server}/passport/field",
+        {"base": 7, "path": ["domains", "api"], "value": "a.example"},
+    )
+    assert isinstance(edited, dict) and edited["version"] == 8
+    work(ops_world)
+    seen = ops_world.call("super", "GET", f"/api/v1/servers/{server}/passport")
+    assert isinstance(seen, dict)
+    copy = seen["copy"]
+    assert isinstance(copy, dict) and copy["behind"] is True
+    assert "permission denied" in str(copy["error"])
+    answer = ops_world.call(
+        "super", "GET", f"/api/v1/servers/{server}/passport/store", expect=503
+    )
     assert isinstance(answer, dict)
-    error = answer["error"]
-    assert error["class"] == "encryption"
-    assert "permission denied" in error["message"]
-    assert ops_side.head() == head
-    assert query_scalar(ops_world.url, "SELECT count(*) FROM servers") == 0
+    assert answer["error"]["class"] == "encryption"
+    assert "permission denied" in answer["error"]["message"]
 
 
 def test_a_500_of_the_api_carries_cors_and_the_one_form(

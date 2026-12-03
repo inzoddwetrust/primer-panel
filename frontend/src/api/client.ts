@@ -19,6 +19,10 @@
 import { inject, type InjectionKey } from 'vue'
 
 export const REQUEST_TIMEOUT_MS = 15_000
+// DM-246 (G6): what reads GitHub (primer-ops) on the person's button -- the
+// comparison and the taking of a passport, for one server or for all -- is
+// given two minutes: a slow GitHub is no "no answer in time".
+export const LONG_TIMEOUT_MS = 120_000
 
 export class ApiError extends Error {
   constructor(
@@ -59,6 +63,8 @@ export interface ApiClient {
   get<T>(path: Path): Promise<T>
   post<T>(path: Path, body?: unknown): Promise<T>
   put<T>(path: Path, body?: unknown): Promise<T>
+  // DM-246 (G6): a request given LONG_TIMEOUT_MS
+  long<T>(method: HttpMethod, path: Path, body?: unknown): Promise<T>
 }
 
 export interface ClientOptions {
@@ -86,7 +92,12 @@ export function createApiClient(options: ClientOptions): ApiClient {
   const fetchFn = options.fetchFn ?? ((input, init) => fetch(input, init))
   const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS
 
-  async function request<T>(method: HttpMethod, path: Path, body?: unknown): Promise<T> {
+  async function request<T>(
+    method: HttpMethod,
+    path: Path,
+    body?: unknown,
+    limitMs: number = timeoutMs,
+  ): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json' }
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json'
@@ -96,7 +107,7 @@ export function createApiClient(options: ClientOptions): ApiClient {
     const timer = setTimeout(() => {
       timedOut = true
       controller.abort()
-    }, timeoutMs)
+    }, limitMs)
     let response: Response
     try {
       response = await fetchFn(options.origin + String(path), {
@@ -107,7 +118,7 @@ export function createApiClient(options: ClientOptions): ApiClient {
         signal: controller.signal,
       })
     } catch {
-      throw timedOut ? new ApiTimeoutError(timeoutMs) : new ApiNetworkError()
+      throw timedOut ? new ApiTimeoutError(limitMs) : new ApiNetworkError()
     } finally {
       clearTimeout(timer)
     }
@@ -140,6 +151,8 @@ export function createApiClient(options: ClientOptions): ApiClient {
     get: <T>(path: string) => request<T>('GET', path),
     post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
     put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
+    long: <T>(method: HttpMethod, path: string, body?: unknown) =>
+      request<T>(method, path, body, LONG_TIMEOUT_MS),
   }
 }
 

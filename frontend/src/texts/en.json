@@ -82,7 +82,8 @@
     "kind_product_long": "product — what users see",
     "kind_service_long": "service — what products use",
     "repo_hint": "Where the server takes the code from.",
-    "repo_example": "git{'@'}github.com:owner/repo.git"
+    "repo_example": "git{'@'}github.com:owner/repo.git",
+    "close": "Close"
   },
   "project": {
     "members": "People",
@@ -171,7 +172,14 @@
       "known_of": "known on {known} of {total} · {release}"
     },
     "update_due": "a machine update is available",
-    "awaiting_fresh": "updated, waiting for fresh data from the server"
+    "awaiting_fresh": "updated, waiting for fresh data from the server",
+    "store_every": "Refresh from GitHub {store} — every server",
+    "store_server": "server",
+    "store_changes": "changes",
+    "store_same": "same",
+    "store_show": "show",
+    "store_take": "Replace the marked: {n}",
+    "store_button": "Refresh from GitHub {store}"
   },
   "server": {
     "stands": "What is installed",
@@ -239,7 +247,9 @@
       "green": "Done",
       "red": "Failed",
       "incomplete": "With a remark"
-    }
+    },
+    "step_stack": "stack",
+    "step_reason": "reason"
   },
   "add_server": {
     "link": "Connect a server"
@@ -248,30 +258,23 @@
     "title": "Passport",
     "to_server": "The server's card",
     "reread": "Read again",
-    "version": "Version",
-    "base": "read at",
     "problems": "The machine refuses this passport — an edit that passes its checks mends it:",
     "fields": "Fields",
     "secrets": "Keys and secrets",
     "no_secrets": "No secrets.",
     "state": {
       "set": "set",
-      "switched_off": "switched off by an option"
+      "switched_off": "switched off",
+      "empty": "not set"
     },
     "edit": "Change",
-    "replace": "Replace the passport",
     "new_secret": "A new secret",
     "stack": "stack",
     "key": "key",
     "saved": "Saved, version",
     "bad_json": "The value is not valid: a number or JSON as the field has.",
-    "absent": "This server has no passport in primer-ops.",
-    "not_recipient": "The Panel's key does not open this passport. Add the Panel's age key as a recipient of it in primer-ops:",
+    "absent": "The Panel has no passport of this server. It can be taken from GitHub {store}.",
     "copy_key": "Copy the key",
-    "damaged": {
-      "sops-damaged": "The passport in primer-ops is not a sops file the Panel decrypts: mend it in primer-ops.",
-      "not-a-file": "The passport's path in primer-ops is not a file — a link or a directory: mend it in primer-ops."
-    },
     "apply": "Apply on the server",
     "apply_state": {
       "applied": "applied",
@@ -308,26 +311,37 @@
       "product_ref": "What to install at the next roll-out.",
       "domains_api": "The certificates of the addresses are issued and renewed by themselves."
     },
-    "s": {
-      "TELEGRAM_BOT_TOKEN": "Telegram bot token",
-      "TELEGRAM_LOGIN_CLIENT_SECRET": "Telegram sign-in secret"
-    },
     "tls": {
       "cert": "Certificate",
       "key": "Certificate key"
-    },
-    "option": {
-      "telegram": "Telegram bot",
-      "login": "sign-in with Telegram",
-      "email": "email",
-      "llm": "AI assistant"
     },
     "replace_drop": "Drop the server's new passport here",
     "replace_save": "Save the new passport",
     "replace_cancel": "Cancel",
     "missing_title": "The machine lacked secrets",
     "missing_hint": "The product asks them and the passport has none. Type them — the Panel encrypts them at once.",
-    "missing_save": "Save"
+    "missing_save": "Save",
+    "not_moved": "no passport in the Panel: the move from GitHub {store} failed — {said} ·",
+    "unread": "The passport's secrets (version {version}) do not open with the Panel's key: type them again or take the passport from GitHub.",
+    "version_n": "version {n}",
+    "copy_same": "copy in GitHub {store} — version {n}",
+    "copy_behind": "the copy in GitHub {store} is behind: version {n} · {said} · next try {at}",
+    "copy_coming": "copy in GitHub {store} — soon",
+    "from_store": "Refresh from GitHub {store}",
+    "store_reading": "Reading the passport from GitHub…",
+    "store_same": "GitHub {store} and the Panel are the same.",
+    "store_versions": "GitHub {store} holds version {theirs}. The Panel — version {ours}.",
+    "store_field": "field",
+    "store_ours": "in the Panel",
+    "store_theirs": "in GitHub {store}",
+    "store_secret": {
+      "changed": "changed",
+      "added": "added",
+      "removed": "removed"
+    },
+    "store_take": "Replace the Panel's passport with this one",
+    "replace_secret": "Replace",
+    "replace_passport": "Replace the passport"
   },
   "key": {
     "state": {
@@ -336,15 +350,16 @@
       "not_granted": "The key did not come in time",
       "ended": "The run ended while it waited for a key"
     },
-    "read": "Add this key, read only, to",
-    "write": "Add this key, with write access, to",
     "copy": "Copy the key",
-    "page": "Open the repository's keys on GitHub",
-    "until": "waits until",
+    "page": "Open the keys of {repo} in GitHub",
+    "until": "waiting until",
     "no_wait": "The run does not wait: add the key, the next run sees it.",
     "again": "GitHub has not spread the new key yet: if the run asked for it again, wait a minute.",
     "run": "open the run",
-    "left": "{n} min more"
+    "left": "{n} min more",
+    "need": "The server needs access to the repository",
+    "hint_read": "Add this key to the repository's “Deploy keys”, without write access. The installation goes on by itself.",
+    "hint_write": "Add this key to the repository's “Deploy keys”, with write access. The installation goes on by itself."
   },
   "w": {
     "verb": {
@@ -1080,7 +1095,13 @@
     "install_run": "the run of the installation",
     "later": "“What is installed” and “Actions” come once the product stands.",
     "to_server": "To the server",
-    "waits": "waiting to connect"
+    "waits": "waiting to connect",
+    "project": "Project",
+    "project_pick": "Choose a project",
+    "project_first": "Choose a project — the Panel checks the passport for it.",
+    "added": "Passport added:",
+    "replace_file": "Replace",
+    "remove_file": "Remove"
   },
   "secrets": {
     "title": "The server's secrets",
@@ -1089,5 +1110,20 @@
     "of": "a secret of stack {stack}",
     "left": "Left to type: {n}",
     "refused": "The secrets are refused:"
+  },
+  "install": {
+    "going": "Installing {product}",
+    "step": "step {n} · {m} min going",
+    "now": "Now: {step}",
+    "all_steps": "how the installation goes — all steps",
+    "stopped_at": "The installation stopped at the step “{step}”",
+    "stopped": "The installation stopped",
+    "retry": "Repeat the installation",
+    "all_and_log": "all steps and the log",
+    "old_copy": "The server runs on the passport of version {running}. It did not take the new one (version {newest}): {why}.",
+    "old_copy_unknown": "the machine named no reason"
+  },
+  "live": {
+    "saving": "Saving…"
   }
 }

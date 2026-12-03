@@ -36,11 +36,14 @@ async function load(): Promise<void> {
   }
 }
 
+const opened = ref(false)
+
 async function create(): Promise<boolean> {
   error.value = null
   try {
     await api.post('/api/v1/projects', { ...form })
     Object.assign(form, { slug: '', name: '', kind: 'product', repo: '' })
+    opened.value = false
     await load()
     return true
   } catch (failure: unknown) {
@@ -115,7 +118,13 @@ onMounted(load)
         </tbody>
       </table>
     </div>
-    <section v-if="me?.is_superadmin" class="box">
+    <!-- changed by DM-244, the customer's comfort: the form is closed until asked -->
+    <div v-if="me?.is_superadmin && !opened" class="btns">
+      <button type="button" class="btn" data-test="open-new-project" @click="opened = true">
+        {{ t('projects.new') }}
+      </button>
+    </div>
+    <section v-if="me?.is_superadmin && opened" class="box">
       <h2>
         {{ t('projects.new') }} <span class="r tag">{{ t('projects.owner_only') }}</span>
       </h2>
@@ -152,6 +161,9 @@ onMounted(load)
           <LiveButton look="main" :act="create" :disabled="!filled" test-id="create">
             {{ t('projects.create') }}
           </LiveButton>
+          <button type="button" class="btn" data-test="close-new-project" @click="opened = false">
+            {{ t('projects.close') }}
+          </button>
         </div>
       </form>
     </section>

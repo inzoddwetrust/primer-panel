@@ -19,6 +19,14 @@ const until = computed(() => waitsUntil(props.wait))
 // A link only of an `https` address; anything else the box wrote is neither a
 // link nor a text on the page (DM-210).
 const page = computed(() => httpsPage(props.wait.page))
+// the repository's own name, as GitHub shows it on its page of keys
+const repoName = computed(
+  () =>
+    props.wait.repo
+      .replace(/\.git$/, '')
+      .split(/[/:]/)
+      .pop() ?? '',
+)
 const look = computed(
   () => ({ waiting: '', granted: 'ok', not_granted: 'err', ended: 'mu' })[props.wait.state],
 )
@@ -35,11 +43,18 @@ const minutesLeft = computed(() => {
   <section class="hint-note" :class="look" data-test="key-wait">
     <span class="st" :class="ring"></span>
     <div>
-      <h2 class="kw-title">{{ t(`key.state.${wait.state}`) }}</h2>
-      <span data-test="key-repo"
-        >{{ wait.write ? t('key.write') : t('key.read') }} <code class="mono">{{ wait.repo }}</code
-        >.</span
-      >
+      <!-- changed by DM-246, the board "Установка": the repository in the
+           title, what to do in one line, the page named by its repository -->
+      <h2 class="kw-title" data-test="key-title">
+        <template v-if="wait.state === 'waiting'"
+          >{{ t('key.need') }}
+          <code class="mono" data-test="key-repo">{{ wait.repo }}</code></template
+        >
+        <template v-else>{{ t(`key.state.${wait.state}`) }}</template>
+      </h2>
+      <span v-if="wait.state === 'waiting'" class="mu" data-test="key-hint">{{
+        wait.write ? t('key.hint_write') : t('key.hint_read')
+      }}</span>
       <span v-if="wait.write && wait.why" class="mu" data-test="key-why">{{ wait.why }}</span>
       <div class="link">
         <code :id="`key-${wait.run_id}`" data-test="key-key">{{ wait.key }}</code>
@@ -58,7 +73,7 @@ const minutesLeft = computed(() => {
           target="_blank"
           rel="noopener noreferrer"
           data-test="key-page"
-          >{{ t('key.page') }}</a
+          >{{ t('key.page', { repo: repoName }) }}</a
         >
         <template v-if="wait.state === 'waiting'">
           <span v-if="until" class="mu" data-test="key-until"

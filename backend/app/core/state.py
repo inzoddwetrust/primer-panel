@@ -6,7 +6,8 @@ back from the request, typed: ``app.state`` is untyped, so ``get_core`` checks
 what it finds and refuses anything that is not a ``Core``.
 """
 
-from dataclasses import dataclass
+import asyncio
+from dataclasses import dataclass, field
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request
@@ -30,6 +31,8 @@ class Core:
     comms: CommsClient | None
     # The Panel's clone of primer-ops (DM-158).
     ops: OpsRepo
+    # DM-246: wakes the passports' background work after a change
+    wake: asyncio.Event = field(default_factory=asyncio.Event)
 
 
 def install(app: FastAPI, core: Core) -> None:

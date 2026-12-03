@@ -12,7 +12,7 @@ from app.ops.passport import recipients_of
 from tests.conftest import query_scalar
 from tests.fake_box import FakeBox
 from tests.ops import PASSPORT, OpsSide
-from tests.people import World
+from tests.people import World, work
 from tests.test_add_server import token_of
 
 NEW = "alpha-test-9"
@@ -101,6 +101,16 @@ def test_a_server_is_made_waiting_its_passport_for_the_panel_and_the_owner(
     assert query_scalar(
         ops_world.url, f"SELECT box_id IS NULL FROM servers WHERE id = '{server}'"
     )
+    # changed by DM-246: kept in the Panel's base -- primer-ops gets its copy
+    # from the background work, not from the request
+    assert ops_side.head() == before
+    assert (
+        query_scalar(
+            ops_world.url, f"SELECT version FROM passports WHERE server_id = '{server}'"
+        )
+        == 7
+    )
+    work(ops_world)
     assert ops_side.head() != before
     content = ops_side.raw(NEW)
     assert sorted(recipients(content)) == sorted(
@@ -129,15 +139,16 @@ def test_a_passport_refused_by_the_machine_is_not_kept(
     assert query_scalar(ops_world.url, "SELECT count(*) FROM servers") == 0
 
 
-def test_a_passport_in_primer_ops_already_takes_its_row_back(
+def test_a_file_of_the_same_name_in_primer_ops_is_the_panel_s_copy_now(
     ops_world: World, ops_side: OpsSide
 ) -> None:
-    """``alpha-test-1`` has a passport in primer-ops (the fixture's): the
-    Panel does not overwrite it, and the server's row goes with the refusal."""
-    head = ops_side.head()
-    create(ops_world, PASSPORT.format(name="alpha-test-1"), expect=409)
-    assert ops_side.head() == head
-    assert query_scalar(ops_world.url, "SELECT count(*) FROM servers") == 0
+    """Changed by DM-246: the Panel's base is the passport; ``alpha-test-1``
+    has a file in primer-ops (the fixture's) and no server in the Panel -- the
+    server is made, and the copy lays the Panel's file over it."""
+    create(ops_world, PASSPORT.format(name="alpha-test-1"))
+    work(ops_world)
+    opened = ops_side.opened(ops_side.raw("alpha-test-1"), ops_side.owner_key)
+    assert "typed-in-the-panel-0123456789" in opened
 
 
 def test_the_box_registers_its_key_goes_in_once_install_queued_once(
@@ -148,10 +159,15 @@ def test_the_box_registers_its_key_goes_in_once_install_queued_once(
     answer = box.register(token_of(made))
     assert answer.status_code == 201
     assert answer.json()["server_name"] == NEW
-    # after the answer: the box's key among the recipients, install queued
-    content = ops_side.raw(NEW)
+    # after the answer: the box's file made for its key, install queued;
+    # changed by DM-246: the file is the base's -- its copy follows
+    got = box.send("GET", "/passport")
+    assert got.status_code == 200, got.text
+    content = got.json()["passport"].encode()
     assert recipients(content).count(ops_side.box_public) == 1
-    assert "typed-in-the-panel-0123456789" in ops_side.as_box(NEW)
+    assert "typed-in-the-panel-0123456789" in ops_side.opened(content, ops_side.box_key)
+    work(ops_world)
+    assert ops_side.raw(NEW) == content
     server = server_id(ops_world, NEW)
     installs = (
         f"SELECT count(*) FROM commands WHERE server_id = '{server}' "
@@ -172,18 +188,30 @@ def test_the_box_registers_its_key_goes_in_once_install_queued_once(
     assert query_scalar(ops_world.url, installs) == 1
 
 
-def test_a_box_whose_key_is_not_in_yet_hears_passport_none(
-    ops_world: World, ops_side: OpsSide
+def test_a_box_whose_file_cannot_be_made_hears_passport_none(
+    ops_world: World, ops_side: OpsSide, monkeypatch: object
 ) -> None:
-    """The passport's file gone from primer-ops (the key cannot go in): the
-    box hears ``passport-none``, not a passport of another key."""
+    """Changed by DM-246: the box's file is made by sops from the base; sops
+    refusing, the box hears ``passport-none`` -- never a file of another key
+    -- and the next ask makes it."""
+    import pytest
+
+    import app.passports.work as passport_work
+    from app.ops.run import OpsCommandError
+
+    assert isinstance(monkeypatch, pytest.MonkeyPatch)
     made = create(ops_world, PASSPORT.format(name=NEW))
-    # the box's age key is one the Panel cannot add -- no file to add it to
-    ops_side.put(NEW, b"not a sops file\n")
-    box = FakeBox(ops_world.client)
+
+    async def refused(*_: object) -> bytes:
+        raise OpsCommandError("sops encrypt", 2, "other", "a refusal of the test")
+
+    monkeypatch.setattr(passport_work, "encrypted", refused)
+    box = FakeBox(ops_world.client, age_public=ops_side.box_public)
     assert box.register(token_of(made)).status_code == 201
     got = box.send("GET", "/passport")
     assert (got.status_code, got.json()) == (404, {"code": "passport-none"})
+    monkeypatch.undo()
+    assert box.send("GET", "/passport").status_code == 200
 
 
 def test_a_refusal_keeps_the_machine_s_reason(world: World) -> None:
@@ -414,5 +442,6 @@ def test_the_secrets_are_asked_every_one_and_nothing_kept_without_them(
     assert query_scalar(ops_world.url, "SELECT count(*) FROM servers") == 0
     # the pair: typed, kept -- SECRET does not stay in the file
     create(ops_world, text)
+    work(ops_world)
     opened = ops_side.opened(ops_side.raw(NEW), ops_side.owner_key)
     assert "SECRET" not in opened and "typed-in-the-panel-0123456789" in opened

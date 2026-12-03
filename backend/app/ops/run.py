@@ -121,21 +121,34 @@ async def run(
     what: str,
     env: Mapping[str, str],
     timeout_s: float,
-    stdin: bytes = b"",
+    stdin: bytes | None = None,
     expect: tuple[int, ...] = (0,),
 ) -> Ran:
     """``argv`` run to its end; its exit code and stdout. ``what`` names it in
-    a failure (``git fetch``, ``sops decrypt``)."""
+    a failure (``git fetch``, ``sops decrypt``).
+
+    Changed by DM-244 FIX 2: a process given no input has no stdin (``/dev/
+    null``) -- the Panel writes nothing to it; a process given input is fed
+    beside its reading, and a pipe it closed by ending before it read is no
+    failure: its exit code decides. (Under uvloop, primer.team's loop, a
+    write to the stdin of a process that has ended raised ``RuntimeError: ...
+    the handler is closed`` and failed the request.)"""
     process = await asyncio.create_subprocess_exec(
         *argv,
-        stdin=asyncio.subprocess.PIPE,
+        stdin=asyncio.subprocess.DEVNULL if stdin is None else asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
         env=dict(env),
         start_new_session=True,
     )
     try:
-        out, err = await asyncio.wait_for(process.communicate(stdin), timeout_s)
+        out, err, _ = await asyncio.wait_for(
+            asyncio.gather(
+                _read(process.stdout), _read(process.stderr), _feed(process, stdin)
+            ),
+            timeout_s,
+        )
+        await asyncio.wait_for(process.wait(), timeout_s)
     except TimeoutError:
         await asyncio.shield(_end(process))
         raise OpsCommandError(what, None, "timeout") from None
@@ -149,6 +162,29 @@ async def run(
         said = said_of(err) if what.startswith("sops") else ""
         raise OpsCommandError(what, code, reason_of(err), said)
     return Ran(code, out)
+
+
+CLOSED = (BrokenPipeError, ConnectionResetError, RuntimeError)
+"""What writing to the stdin of a process that has ended raises: the stdlib
+loop -- a broken pipe; uvloop -- ``RuntimeError`` of a closed handler."""
+
+
+async def _feed(process: asyncio.subprocess.Process, data: bytes | None) -> None:
+    """``data`` to the process's stdin, then its end; a process that ended
+    without reading it closed the pipe -- that is no error of the Panel."""
+    pipe = process.stdin
+    if pipe is None or data is None:
+        return
+    with suppress(*CLOSED):
+        pipe.write(data)
+        await pipe.drain()
+    with suppress(*CLOSED):
+        pipe.close()
+        await pipe.wait_closed()
+
+
+async def _read(stream: asyncio.StreamReader | None) -> bytes:
+    return b"" if stream is None else await stream.read()
 
 
 async def _end(process: asyncio.subprocess.Process) -> None:

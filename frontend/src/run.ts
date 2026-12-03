@@ -9,7 +9,16 @@ import { inject, type InjectionKey } from 'vue'
 
 export type RunStatus = 'running' | 'finished' | 'abandoned' | 'silent'
 
+// DM-246, the board "Установка": how far a run is, by its own lines -- the
+// steps that ended, the one running now; the machine names no total before
+// its verdict.
+export interface Progress {
+  done: number
+  current: { name: string; stack: string } | null
+}
+
 export interface RunPage {
+  progress?: Progress | null
   run_id: string
   server_name: string
   verb: string | null

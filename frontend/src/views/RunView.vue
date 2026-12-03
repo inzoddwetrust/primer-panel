@@ -58,6 +58,8 @@ const keyWait = ref<KeyWait | null>(null)
 let stream: StreamSource | undefined
 
 const steps = computed(() => ladder(lines.value))
+// the step whose facts are open (DM-246, G5)
+const opened = ref<string | null>(null)
 const log = computed(() => logLines(lines.value, all.value))
 const more = computed(() => lines.value.filter((l) => l.event === 'log').length > log.value.length)
 const base = () => apiPath`/api/v1/servers/${props.serverId}/runs/${props.runId}`
@@ -331,14 +333,37 @@ function seconds(value: unknown): string {
         <p v-else-if="steps.length + checks.length + factSteps.length === 0" class="empty">
           {{ t('run.no_steps') }}
         </p>
-        <div v-for="step in steps" :key="step.key" class="step" :data-step="step.name">
-          <span class="ic" :class="stepRing(step.status)" aria-hidden="true"></span>
-          <div class="t">
-            <span class="n">{{ stepWord(step.name, locale) }}</span>
-            <span v-if="step.status === 'failed'" class="m">{{ t('run.step_failed') }}</span>
-            <span v-else-if="step.status === 'skipped'" class="m">{{ t('run.step_skipped') }}</span>
-          </div>
-          <span class="r">{{ seconds(step.duration_s) }}</span>
+        <!-- changed by DM-246 (G5, the board "Установка"): a step opens its facts -->
+        <div v-for="step in steps" :key="step.key" class="step-wrap">
+          <button
+            type="button"
+            class="step"
+            :data-step="step.name"
+            :aria-expanded="opened === step.key"
+            @click="opened = opened === step.key ? null : step.key"
+          >
+            <span class="ic" :class="stepRing(step.status)" aria-hidden="true"></span>
+            <span class="t">
+              <span class="n">{{ stepWord(step.name, locale) }}</span>
+              <span v-if="step.status === 'failed'" class="m">{{ t('run.step_failed') }}</span>
+              <span v-else-if="step.status === 'skipped'" class="m">{{
+                t('run.step_skipped')
+              }}</span>
+            </span>
+            <span class="r">{{ seconds(step.duration_s) }}</span>
+          </button>
+          <dl v-if="opened === step.key" class="facts-of" :data-test="`facts-${step.name}`">
+            <dt>{{ t('run.step_stack') }}</dt>
+            <dd>{{ step.stack }}</dd>
+            <template v-for="(value, name) in step.verify ?? {}" :key="String(name)">
+              <dt>{{ name }}</dt>
+              <dd>{{ typeof value === 'string' ? value : JSON.stringify(value) }}</dd>
+            </template>
+            <template v-if="step.reason">
+              <dt>{{ t('run.step_reason') }}</dt>
+              <dd>{{ JSON.stringify(step.reason) }}</dd>
+            </template>
+          </dl>
         </div>
         <div
           v-for="step in factSteps"
@@ -421,4 +446,29 @@ function seconds(value: unknown): string {
   </main>
 </template>
 
-<style scoped></style>
+<style scoped>
+.step-wrap .step {
+  width: 100%;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.facts-of {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 0 0 8px 28px;
+  font-size: 13px;
+  overflow-x: auto;
+}
+.facts-of dt {
+  color: var(--mu);
+}
+.facts-of dd {
+  margin: 0;
+  word-break: break-word;
+}
+</style>

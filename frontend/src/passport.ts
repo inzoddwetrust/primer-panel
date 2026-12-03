@@ -1,5 +1,6 @@
-// A server's passport as the API gives it (DM-158): read from primer-ops by
-// the Panel's key, the secrets by name and state -- never a value. The page
+// A server's passport as the API gives it (DM-158; changed by DM-246: from
+// the Panel's own base, its copy in GitHub said beside it): the secrets by
+// name and state -- never a value. The page
 // holds no rule of the passport: the API checks every edit with the machine's
 // loader; here are only the types and how a typed value goes back as JSON.
 
@@ -10,50 +11,65 @@ export interface Field {
   value: unknown
 }
 
+// DM-246: ``empty`` -- the passport names the secret, its value is not
+// typed in the Panel yet
+export type SecretState = 'set' | 'switched_off' | 'empty'
+
 export interface Secret {
   stack: string
   key: string
-  state: 'set' | 'switched_off'
+  state: SecretState
 }
 
 export interface TlsPart {
   key: 'cert' | 'key'
-  state: 'set' | 'switched_off'
+  state: SecretState
 }
 
+// Changed by DM-246: by the version the server took from the Panel.
 export interface Applied {
-  commit: string | null
+  version: number | null
   state: 'applied' | 'pending' | 'unknown'
+}
+
+// DM-246: the copy in GitHub (primer-ops) -- the version it holds, behind or
+// not, the words of its last refusal and its next try.
+export interface Copy {
+  version: number | null
+  behind: boolean
+  error: string | null
+  next_at: string | null
 }
 
 export interface Shown {
   state: 'ready' | 'invalid'
-  base: string
-  version: number | null
+  // changed by DM-246: the version an edit is asked on
+  base: number
+  version: number
   fields: Field[]
   secrets: Secret[]
   tls: TlsPart[]
   rules: { path: string[]; rule: string }[]
   problems: string[]
   apply: Applied
+  copy: Copy
+  // DM-246: the name of the GitHub repository of the copies
+  store: string
   panel_key: string
   // DM-244: secrets the machine found missing, as <stack>.<KEY>
   missing?: string[]
 }
 
+// Changed by DM-246: the passport is the Panel's -- none yet, one whose move
+// from GitHub failed (and why), or one whose secrets the Panel's key no
+// longer opens.
 export type Passport =
   | Shown
-  | { state: 'absent'; panel_key: string }
-  | { state: 'not-recipient'; panel_key: string }
-  | {
-      state: 'damaged'
-      reason: 'sops-damaged' | 'not-a-file'
-      base: string
-      panel_key: string
-    }
+  | { state: 'absent'; panel_key: string; store: string }
+  | { state: 'not-moved'; said: string; panel_key: string; store: string }
+  | { state: 'unread'; version: number; panel_key: string }
 
 export interface Edited {
-  commit: string
   version: number
 }
 

@@ -49,7 +49,8 @@ describe('a wait for a key', () => {
     expect(link.attributes('href')).toBe(PAGE)
     expect(link.attributes('target')).toBe('_blank')
     expect(link.attributes('rel')).toBe('noopener noreferrer')
-    expect(wrapper.get('[data-test="key-repo"]').text()).toContain('read only')
+    // changed by DM-246: the board "Установка" -- the rights in the hint line
+    expect(wrapper.get('[data-test="key-hint"]').text()).toContain('without write access')
     // changed by DM-221: the moment in words; its exact value is the time's
     expect(wrapper.get('[data-test="key-until"] time').attributes('datetime')).toBe(
       '2026-11-26T12:30:03Z',
@@ -66,7 +67,7 @@ describe('a wait for a key', () => {
 
   it('of a write key says so and why; one that waits for nothing says that', async () => {
     const wrapper = await shown(wait({ write: true, why: 'types of the frontend', wait_s: 0 }))
-    expect(wrapper.get('[data-test="key-repo"]').text()).toContain('write access')
+    expect(wrapper.get('[data-test="key-hint"]').text()).toContain('with write access')
     expect(wrapper.get('[data-test="key-why"]').text()).toBe('types of the frontend')
     expect(wrapper.find('[data-test="key-until"]').exists()).toBe(false)
     expect(wrapper.get('[data-test="key-no-wait"]').text()).toContain('next run')

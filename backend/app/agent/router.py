@@ -50,7 +50,8 @@ from app.core.database import get_db_session
 from app.core.errors import ErrorClass, PanelError
 from app.core.ratelimit import rate_limit
 from app.core.state import Core, get_core, get_settings
-from app.ops.passport import passport_path, recipients_of
+from app.ops.passport import recipients_of
+from app.passports.models import Passport
 from app.projects.models import Server
 
 router = APIRouter(prefix="/agent/v1")
@@ -168,21 +169,23 @@ async def register(
 
 @router.get("/passport", response_model=PassportDelivery)
 async def passport(box: Box, core: Annotated[Core, Depends(get_core)]) -> Response:
-    """The box's passport (DM-241): the file of primer-ops as sops wrote it,
-    once the box's age key is among its recipients -- put there now if it is
-    not yet (what failed after the registration is done here);
-    ``passport-none`` until then."""
+    """The box's passport (DM-241; changed by DM-246: from the Panel's
+    base): the file made of the passport's version now, for the box's key
+    among others; made now when it is behind (``connect_box``: what failed
+    after the registration is done here). ``passport-none`` -- no passport in
+    the base, or none made for this box's key."""
     server_id = box.server.id
-    name = box.server.name
     key = box.server.age_key_public
-    await box.session.commit()  # the box's row let go: primer-ops may take time
+    await box.session.commit()  # the box's row let go: the file may take time
     if key is None or not await connect_box(core, server_id):
         raise AgentRefusalError("passport-none")
-    head = await core.ops.head()
-    found = None if head is None else await core.ops.file(head, passport_path(name))
-    if found is None or key not in recipients_of(found.content):
+    async with core.sessions() as session:
+        row = await session.get(Passport, server_id)
+        content = None if row is None else row.sops_file
+        fresh = row is not None and row.sops_version == row.version
+    if content is None or not fresh or key not in recipients_of(content.encode()):
         raise AgentRefusalError("passport-none")
-    delivery = PassportDelivery(passport=found.content.decode())
+    delivery = PassportDelivery(passport=content)
     return JSONResponse(delivery.model_dump(mode="json"))
 
 

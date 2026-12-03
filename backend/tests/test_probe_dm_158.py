@@ -2,6 +2,11 @@
 primer-ops the box decrypts; no answer of the API gives a secret's value;
 "apply" is the command ``update`` whose green verdict read the edit's commit.
 
+Changed by DM-246, by the dispatcher's word: the passport is kept in the
+Panel's base -- an edit is a version of the base, the box reads it from the
+Panel (``GET passport``), the copy in primer-ops follows (``work``); "apply"
+is applied by the version the box took.
+
 primer-ops is a bare repository of the test, the passports are encrypted by
 the real ``sops`` for the Panel's key and a box's (tests/ops.py)."""
 
@@ -21,7 +26,7 @@ from tests.conftest import execute, query_scalar
 from tests.failing import inner_app
 from tests.fake_box import RUN_ID, verdict
 from tests.ops import PASSPORT, SERVER, OpsSide
-from tests.people import World
+from tests.people import World, work
 from tests.test_agent import registered, server_of
 from tests.test_passport import apply, put_field, put_secret, read, server
 
@@ -36,20 +41,40 @@ def test_probe_DM_158_edit_is_an_ops_commit_the_box_decrypts(
     own key, reads the new value, the version one up, and the machine's loader
     passes what it reads. The pair: before the edit the box reads the old.
 
-    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
-    sid = server(ops_world)
-    base = ops_side.head()
-    assert "frontend: test.alpha.example" in ops_side.as_box(SERVER)
-    made = put_field(ops_world, sid, base, ["domains", "frontend"], "new.alpha.example")
-    assert made["commit"] == ops_side.head() != base
-    plain = ops_side.as_box(SERVER)
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral.
+
+    Changed by DM-246, by the dispatcher's word: the edit is a new version in
+    the Panel's base; the box, with its own key, reads it from the Panel --
+    the new value, the version one up, passed by the machine's loader -- and
+    the copy in primer-ops is that version. The pair: before the edit the box
+    reads the old."""
+    box = registered(ops_world, name=SERVER)
+    box.age_public = ops_side.box_public
+    execute(
+        ops_world.url,
+        f"UPDATE servers SET age_key_public = '{ops_side.box_public}' "  # noqa: S608
+        f"WHERE name = '{SERVER}'",
+    )
+    work(ops_world)  # the move from primer-ops, the box's file, the copy
+    sid = server_of(ops_world, box)
+
+    def taken() -> str:
+        got = box.send("GET", "/passport")
+        assert got.status_code == 200, got.text
+        return ops_side.opened(got.json()["passport"].encode(), ops_side.box_key)
+
+    assert "frontend: test.alpha.example" in taken()
+    made = put_field(ops_world, sid, 7, ["domains", "frontend"], "new.alpha.example")
+    assert made == {"version": 8}
+    plain = taken()
     assert "frontend: new.alpha.example" in plain
     copy = tmp_path / "passport.yaml"
     copy.write_text(plain)
     passport = load_passport(copy)
     assert passport.version == 8
     assert passport.domains["frontend"] == "new.alpha.example"
-    assert "frontend: test.alpha.example" in ops_side.as_box(SERVER, base)
+    work(ops_world)
+    assert ops_side.as_box(SERVER) == plain
 
 
 def _api_routes(routes: list[BaseRoute]) -> list[APIRoute]:
@@ -96,20 +121,18 @@ def test_probe_DM_158_no_answer_gives_a_secret(
         "      -----END PRIVATE KEY-----\n",
     )
     ops_side.put(SERVER, ops_side.encrypt(provided))
-    sid = server(ops_world)
+    sid = server(ops_world, age=ops_side.box_public)
     ops_world.person("pass_a", 7000000777)
     ops_world.join("pass_a", ops_world.invite("super", "a", ["passport"]))
     answers: list[str] = []
     made = put_secret(
-        ops_world, sid, ops_side.head(), MARKER, stack="comms", key="TELEGRAM_BOT_TOKEN"
+        ops_world, sid, 7, MARKER, stack="comms", key="TELEGRAM_BOT_TOKEN"
     )
     answers.append(json.dumps(made))
     key = f"-----BEGIN PRIVATE KEY-----\n{TLS_MARKER}\n-----END PRIVATE KEY-----\n"
-    made = put_secret(ops_world, sid, ops_side.head(), key, tls="key", who="pass_a")
+    made = put_secret(ops_world, sid, 8, key, tls="key", who="pass_a")
     answers.append(json.dumps(made))
-    refused = put_secret(
-        ops_world, sid, "0" * 40, MARKER, stack="comms", key="X", expect=409
-    )
+    refused = put_secret(ops_world, sid, 1, MARKER, stack="comms", key="X", expect=409)
     answers.append(json.dumps(refused))
 
     gets = [
@@ -136,6 +159,10 @@ def test_probe_DM_158_no_answer_gives_a_secret(
     passport = ops_world.call("super", "GET", f"/api/v1/servers/{sid}/passport")
     assert isinstance(passport, dict) and passport["state"] == "ready"
 
+    work(ops_world)  # changed by DM-246: the copy -- its commit message too
+    texts = query_scalar(ops_world.url, "SELECT string_agg(text, '') FROM passports")
+    assert isinstance(texts, str)
+    answers.append(texts)  # changed by DM-246: no value in the base in the clear
     for value in (MARKER, TLS_MARKER):
         for answer in answers:
             assert value not in answer
@@ -168,14 +195,19 @@ def test_probe_DM_158_apply_is_an_update_on_the_edit_commit(
     applied. The pair: a green ``update`` that read the commit before the edit
     leaves it pending.
 
-    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
-    box = registered(ops_world, name=SERVER)
-    sid = server_of(ops_world, box)
-    before = ops_side.head()
-    put_field(ops_world, sid, before, ["domains", "api"], "new-api.alpha.example")
-    edit = ops_side.head()
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral.
 
-    def send(run_id: str, ops_commit: str, command: str | None) -> None:
+    Changed by DM-246, by the dispatcher's word: applied by the version the
+    box took from the Panel (``fetch_passport``: ``source: panel``,
+    ``version``) -- the base keeps no commits."""
+    box = registered(ops_world, name=SERVER)
+    work(ops_world)  # the move of the fixture's passport into the base
+    sid = server_of(ops_world, box)
+    before = 7
+    put_field(ops_world, sid, before, ["domains", "api"], "new-api.alpha.example")
+    edit = 8
+
+    def send(run_id: str, version: int, command: str | None) -> None:
         raw = verdict(run_id, command)
         raw["verb"] = "update"
         raw["steps"] = [
@@ -185,11 +217,7 @@ def test_probe_DM_158_apply_is_an_update_on_the_edit_commit(
                 "phase": "main",
                 "order": 3,
                 "status": "ok",
-                "verify": {
-                    "source": "panel",
-                    "server": SERVER,
-                    "ops_commit": ops_commit,
-                },
+                "verify": {"source": "panel", "server": SERVER, "version": version},
             }
         ]
         envelope = {
@@ -202,7 +230,7 @@ def test_probe_DM_158_apply_is_an_update_on_the_edit_commit(
         assert answer.status_code == 204, answer.text
 
     send("2026-11-26T10:00:00Z-aa01", before, None)
-    assert read(ops_world, sid)["apply"] == {"commit": before, "state": "pending"}
+    assert read(ops_world, sid)["apply"] == {"version": before, "state": "pending"}
 
     # Changed by DM-241, by the dispatcher's word: the box takes its passport
     # from the Panel (``source: panel``); a box registers to the server its
@@ -221,7 +249,7 @@ def test_probe_DM_158_apply_is_an_update_on_the_edit_commit(
         {},
     )
     send("2026-11-26T11:00:00Z-aa02", edit, str(made["id"]))
-    assert read(ops_world, sid)["apply"] == {"commit": edit, "state": "applied"}
+    assert read(ops_world, sid)["apply"] == {"version": edit, "state": "applied"}
     state = ops_world.call("super", "GET", f"/api/v1/servers/{sid}/commands")
     assert isinstance(state, list)
     assert [c["state"] for c in state if c["id"] == made["id"]] == ["done"]

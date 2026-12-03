@@ -73,6 +73,9 @@ export function createPanelRouter(history: RouterHistory) {
       },
       { path: '/projects', name: 'projects', component: ProjectsView },
       { path: PROJECT, name: 'project', component: ProjectView, props: true },
+      // A new server, its project chosen on the screen (DM-244, the
+      // customer's comfort: "Подключить сервер" of the fleet)
+      { path: '/servers/new', name: 'connect', component: AddServerView },
       // A new server of a project (DM-157)
       {
         path: `${PROJECT}/servers/new`,

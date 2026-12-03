@@ -21,7 +21,6 @@
   table ``RULES``: the machine's model holds the limit, not the rule.
 """
 
-import json
 import os
 import tempfile
 from collections.abc import Iterator
@@ -229,7 +228,11 @@ def _leaves(node: object, prefix: Path_) -> list[tuple[Path_, object]]:
 
 
 def _state(value: object) -> str:
-    return "switched_off" if value == SWITCHED_OFF else "set"
+    """A secret's state: switched off, waiting for its value (``SECRET`` --
+    changed by DM-246: the base keeps no value for it yet), or set."""
+    if value == SWITCHED_OFF:
+        return "switched_off"
+    return "empty" if value == "SECRET" else "set"
 
 
 def view(data: dict[str, object]) -> dict[str, object]:
@@ -255,37 +258,6 @@ def view(data: dict[str, object]) -> dict[str, object]:
         if path in shown
     ]
     return {"fields": fields, "secrets": secrets, "tls": tls, "rules": rules}
-
-
-def _index(path: Path_) -> str:
-    return "".join(f"[{json.dumps(part)}]" for part in path)
-
-
-async def edited(
-    places: OpsPlaces, content: bytes, changes: list[tuple[Path_, object]]
-) -> bytes:
-    """The sops file with ``changes`` set by ``sops set``, each value on
-    stdin; its recipients as they were."""
-    with _scratch(places, content) as file:
-        for path, value in changes:
-            await run(
-                [
-                    *SOPS,
-                    "set",
-                    "--value-stdin",
-                    "--input-type",
-                    "yaml",
-                    "--output-type",
-                    "yaml",
-                    str(file),
-                    _index(path),
-                ],
-                what="sops set",
-                env=_env(places),
-                timeout_s=SOPS_TIMEOUT_S,
-                stdin=json.dumps(value).encode(),
-            )
-        return file.read_bytes()
 
 
 MAX_BYTES = 1024 * 1024
@@ -338,40 +310,6 @@ def recipients_of(content: bytes) -> list[str]:
     ]
 
 
-async def with_recipient(
-    places: OpsPlaces, content: bytes, recipient: str
-) -> bytes | None:
-    """The sops file with ``recipient`` added (``sops rotate --add-age``, the
-    Panel decrypting as a recipient); None -- it is one already: sops adds a
-    recipient twice when told to (measured on 3.13.3 at the gate of DM-241)."""
-    if recipient in recipients_of(content):
-        return None
-    with _scratch(places, content) as file:
-        ran = await run(
-            [
-                *SOPS,
-                "rotate",
-                "--in-place",
-                "--add-age",
-                recipient,
-                "--input-type",
-                "yaml",
-                "--output-type",
-                "yaml",
-                str(file),
-            ],
-            what="sops rotate",
-            env=_env(places),
-            timeout_s=SOPS_TIMEOUT_S,
-            expect=(0, NOT_RECIPIENT, *DAMAGED),
-        )
-        if ran.code == NOT_RECIPIENT:
-            raise NotRecipientError
-        if ran.code in DAMAGED:
-            raise DamagedError
-        return file.read_bytes()
-
-
 _CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 
 
@@ -405,9 +343,9 @@ def _convert(data: list[int], source: int, target: int, pad: bool) -> list[int]:
     return out
 
 
-def age_public_key(secret: str) -> str:
-    """The recipient of an age identity (``age-keygen -y``): bech32 of the
-    X25519 public key -- the one thing of the Panel's key it shows."""
+def age_secret_bytes(secret: str) -> bytes:
+    """The 32 bytes of an age identity (its X25519 secret) -- for the
+    Panel's own key of its base's secrets (DM-246, ``app.passports.crypto``)."""
     line = next(
         (s.strip() for s in secret.splitlines() if s.startswith("AGE-SECRET-KEY-1")),
         "",
@@ -416,7 +354,13 @@ def age_public_key(secret: str) -> str:
     words = [_CHARSET.index(c) for c in rest] if hrp == "age-secret-key-" else []
     if len(words) < 7 or _polymod(_expand(hrp) + words) != 1:
         raise ValueError("not a key of age")
-    raw = bytes(_convert(words[:-6], 5, 8, False))
+    return bytes(_convert(words[:-6], 5, 8, False))
+
+
+def age_public_key(secret: str) -> str:
+    """The recipient of an age identity (``age-keygen -y``): bech32 of the
+    X25519 public key -- the one thing of the Panel's key it shows."""
+    raw = age_secret_bytes(secret)
     public = (
         X25519PrivateKey.from_private_bytes(raw)
         .public_key()

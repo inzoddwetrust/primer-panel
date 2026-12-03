@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import ServerView from './ServerView.vue'
 import { page } from '../testing'
+import type { RunRow } from '../server'
 import type { Button } from '../server'
 
 // A server's card (DM-155). Changed by DM-229: the actions are tasks, each
@@ -583,6 +584,62 @@ describe('a server’s card', () => {
     const connected = await card()
     expect(connected.wrapper.find('[data-test="connect-box"]').exists()).toBe(false)
     expect(connected.wrapper.find('[data-test="installed"]').exists()).toBe(true)
+  })
+
+  it('says the installation going, stopped, and a server on an old copy (DM-246)', async () => {
+    const run = (extra: Partial<RunRow>): RunRow => ({
+      run_id: '2026-12-02T10:00:00Z-ab01',
+      verb: 'install',
+      started_at: new Date(Date.now() - 4 * 60000).toISOString(),
+      ended_at: null,
+      outcome: null,
+      verdict: null,
+      running: true,
+      started_by: { kind: 'panel', name: null },
+      ...extra,
+    })
+    const going = await card(components('test'), {
+      'GET /api/v1/servers/s1/runs': [run({})],
+      'GET /api/v1/servers/s1/runs/2026-12-02T10:00:00Z-ab01': {
+        progress: { done: 8, current: { name: 'build', stack: 'shop' } },
+      },
+    })
+    await flushPromises()
+    expect(going.wrapper.get('[data-test="install-step"]').text()).toBe('step 9 · 4 min going')
+    expect(going.wrapper.get('[data-test="install-now"]').text()).toContain('Now:')
+    // the first installation: no parts of the machine on the card
+    expect(going.wrapper.find('[data-test^="part-"]').exists()).toBe(false)
+    going.wrapper.unmount()
+    const red = run({
+      running: false,
+      ended_at: '2026-12-02T10:09:00Z',
+      verdict: { result: 'red', verified: true },
+      findings: {
+        steps: [
+          {
+            phase: 'main',
+            stack: 'shop',
+            name: 'render_env',
+            status: 'failed',
+            reason: { code: 'render_env:missing', fields: 'asked.comms.X' },
+            verify: null,
+          },
+        ],
+        doctor_diff: null,
+        incomplete: [],
+      },
+    })
+    const stopped = await card(
+      { ...components('test'), old_copy: { running: 1, newest: 3, why: 'down' } },
+      { 'GET /api/v1/servers/s1/runs': [red] },
+    )
+    expect(stopped.wrapper.get('[data-test="install-stopped"]').text()).toContain(
+      'The installation stopped at the step',
+    )
+    expect(stopped.wrapper.find('[data-test="install-retry"]').exists()).toBe(true)
+    expect(stopped.wrapper.get('[data-test="old-copy"]').text()).toContain(
+      'The server runs on the passport of version 1. It did not take the new one (version 3): down.',
+    )
   })
 
   it('copies each chosen database, one command each, all chosen at first (DM-238)', async () => {

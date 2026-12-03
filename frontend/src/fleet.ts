@@ -5,6 +5,8 @@
 export interface FleetServer {
   // DM-241: false -- the server waits for its box
   connected?: boolean
+  // DM-246 (B4): the server runs on an older copy of its passport
+  old_copy?: { running: number; newest: number; why: string | null } | null
   id: string
   name: string
   role: string

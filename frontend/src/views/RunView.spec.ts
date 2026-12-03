@@ -112,6 +112,24 @@ describe('a run', () => {
     expect(wrapper.get('[data-test="technical"] [data-test="step-build"]').text()).toContain('ok')
   })
 
+  it('opens the facts of a step on a press, and closes them (DM-246)', async () => {
+    const { wrapper, streams } = await view({ [PAGE]: runPage() })
+    streams[0]?.send('line', step('step_started', 2))
+    streams[0]?.send(
+      'line',
+      step('step_finished', 3, { status: 'ok', duration_s: 41, verify: { image: 'app:97634c4' } }),
+    )
+    await flushPromises()
+    expect(wrapper.find('[data-test="facts-build"]').exists()).toBe(false)
+    await wrapper.get('[data-step="build"]').trigger('click')
+    const facts = wrapper.get('[data-test="facts-build"]').text()
+    expect(facts).toContain('alpha')
+    expect(facts).toContain('image')
+    expect(facts).toContain('app:97634c4')
+    await wrapper.get('[data-step="build"]').trigger('click')
+    expect(wrapper.find('[data-test="facts-build"]').exists()).toBe(false)
+  })
+
   it('test_probe_DM_156_ladder_live', async () => {
     // Changed by DM-229, by the dispatcher's word: names of the data are neutral.
     // A step appears with its step_started and changes with its

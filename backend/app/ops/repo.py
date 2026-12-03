@@ -124,7 +124,7 @@ class OpsRepo:
         self,
         what: str,
         *args: str,
-        stdin: bytes = b"",
+        stdin: bytes | None = None,
         expect: tuple[int, ...] = (0,),
         index: Path | None = None,
     ) -> Ran:
@@ -235,3 +235,9 @@ class OpsRepo:
             "push", "push", "origin", f"{commit}:refs/heads/{BRANCH}", expect=(0, 1)
         )
         return pushed.code == 0
+
+
+def store_name(address: str) -> str:
+    """The name of primer-ops' repository, as the screen says it ("GitHub
+    <name>", DM-246): the last part of ``OPS_REPO``, without ``.git``."""
+    return address.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")

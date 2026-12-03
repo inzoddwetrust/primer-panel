@@ -25,7 +25,6 @@ The Panel's own server (``primer.team``) is the one exception: its passport is
 a file (R-25), it is in no fleet.
 """
 
-import asyncio
 import hashlib
 import secrets
 import uuid
@@ -36,7 +35,7 @@ from typing import Annotated, Literal
 import pridem
 from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, select
+from sqlalchemy import select
 
 from app.access.permissions import Permission
 from app.access.rules import ProjectWrite, Scope, ServerRead, ServerScope, ServerWrite
@@ -46,22 +45,17 @@ from app.audit.service import record
 from app.config import Settings
 from app.core.errors import ErrorClass, PanelError
 from app.core.state import Core, get_core, get_settings
+from app.ops.lock import ops_lock
 from app.ops.passport import (
     MAX_BYTES,
-    DamagedError,
-    NotRecipientError,
-    age_public_key,
     checked,
     decrypted,
-    edited,
-    encrypted,
-    passport_path,
     template,
-    with_recipient,
 )
 from app.ops.repo import OpsPlaces
-from app.ops.router import PUSH_TRIES, _unreachable, ops_lock
 from app.ops.run import OpsCommandError
+from app.passports.store import put, text_of
+from app.passports.work import build, fresh, secrets_key
 from app.projects.models import Server
 
 router = APIRouter(prefix="/api/v1")
@@ -250,13 +244,34 @@ async def refuse_unless_whole(places: OpsPlaces, content: bytes) -> None:
         )
 
 
-def secret_changes(values: Mapping[str, str]) -> list[tuple[tuple[str, ...], object]]:
-    """``sops set`` of each secret at ``asked.<stack>.<KEY>``."""
-    changes: list[tuple[tuple[str, ...], object]] = []
-    for path, value in values.items():
+def _with_secrets(
+    data: Mapping[str, object], secrets: Mapping[str, str]
+) -> dict[str, object]:
+    """The passport whole: its file's asked values, each the one typed in the
+    Panel (DM-244: the file's own value is never taken)."""
+    whole = _deep(data)
+    for path, value in secrets.items():
         stack, _, key = path.partition(".")
-        changes.append((("asked", stack, key), value))
-    return changes
+        asked = whole.get("asked")
+        if not isinstance(asked, dict):
+            asked = whole["asked"] = {}
+        keys = asked.get(stack)
+        if not isinstance(keys, dict):
+            keys = asked[stack] = {}
+        keys[key] = value
+    return whole
+
+
+def _deep(node: Mapping[str, object]) -> dict[str, object]:
+    def copy(value: object) -> object:
+        if isinstance(value, Mapping):
+            return {str(k): copy(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [copy(v) for v in value]
+        return value
+
+    found = copy(node)
+    return found if isinstance(found, dict) else {}
 
 
 @router.post("/projects/{project_id}/servers", status_code=201)
@@ -273,21 +288,19 @@ async def create_server(
     scope.session.add(server)
     await scope.session.flush()
     project_id, actor = scope.project.id, scope.actor.user_id
-    # the row holds the name while primer-ops is written; a passport that
-    # could not be put takes the row back
-    await scope.session.commit()
-    try:
-        commit = await _put_passport(
-            core, settings, checked_.name, body.passport.encode(), body.secrets
+    # changed by DM-246: the passport is kept in the Panel's base, in the
+    # transaction of its server -- no git nor sops on the way; the box's file
+    # and the copy in primer-ops follow in the background
+    whole = _with_secrets(_problems(body.passport.encode())[1], body.secrets)
+    after = checked(text_of(whole).encode())
+    if after.problems:
+        raise PanelError(
+            ErrorClass.INVALID, f"the passport is refused: {'; '.join(after.problems)}"
         )
-    except BaseException as error:
-        await scope.session.execute(delete(Server).where(Server.id == server.id))
-        await scope.session.commit()
-        if isinstance(error, (OpsCommandError, OSError)):
-            # changed by DM-244 fix: a refusal of git or sops in words, by its
-            # class -- not a 500 the page reads as "no connection"
-            raise _unreachable(error) from error
-        raise
+    passport = await put(
+        scope.session, await secrets_key(core), server.id, whole, actor=actor, base=None
+    )
+    core.wake.set()
     token, row = _token(server, scope)
     record(
         scope.session,
@@ -297,7 +310,7 @@ async def create_server(
         action="server.create",
         object_kind="server",
         object_id=str(server.id),
-        details={"name": server.name, "role": server.role, "commit": commit},
+        details={"name": server.name, "role": server.role, "version": passport.version},
     )
     await scope.session.flush()
     return Connection(
@@ -308,35 +321,6 @@ async def create_server(
         registered_at=None,
         install=None,
     )
-
-
-async def _put_passport(
-    core: Core, settings: Settings, name: str, plain: bytes, secrets: Mapping[str, str]
-) -> str:
-    """The passport encrypted as the person wrote it, then each secret set by
-    ``sops set`` with its value on stdin (DM-244): the file's own values of
-    ``asked`` never stay, and no value is on a disk or in an argument."""
-    repo = core.ops
-    where = passport_path(name)
-    async with ops_lock(core):
-        panel = age_public_key(await asyncio.to_thread(repo.places.age_key.read_text))
-        content = await encrypted(repo.places, plain, [panel, settings.ops_owner_age])
-        if secrets:
-            content = await edited(repo.places, content, secret_changes(secrets))
-        await refuse_unless_whole(repo.places, content)
-        message = f"passport {name}: made by the Panel\n"
-        for _ in range(PUSH_TRIES):
-            head = await repo.head()
-            if head is None:
-                raise PanelError(ErrorClass.UNAVAILABLE, "primer-ops has no branch")
-            if await repo.file(head, where) is not None:
-                raise PanelError(
-                    ErrorClass.CONFLICT, f"{where} is in primer-ops already"
-                )
-            commit = await repo.commit(head, where, content, message)
-            if await repo.push(commit):
-                return commit
-        raise PanelError(ErrorClass.CONFLICT, "primer-ops moved meanwhile: try again")
 
 
 @router.post("/servers/{server_id}/connect", status_code=201)
@@ -412,39 +396,21 @@ async def connection(found: AboutServer) -> Connection:
 
 
 async def connect_box(core: Core, server_id: uuid.UUID) -> bool:
-    """The box's age key among its passport's recipients, and ``install``
-    queued once; whether the passport opens for the box now. Done again
-    until it holds: each step is a no-op when it is done."""
-    async with core.sessions() as session:
-        server = await session.get(Server, server_id)
-        if server is None or server.age_key_public is None:
+    """The box registered: its file of the passport made for its key, and
+    ``install`` queued once (changed by DM-246: the passport is the base's --
+    the file is made for the box's key, no key goes into primer-ops' file);
+    whether the box has its file now. Done again on its GET passport."""
+    made = await fresh(core, server_id)
+    if not made:
+        try:
+            async with ops_lock(core):
+                made = await build(core, server_id)
+        except (OpsCommandError, OSError, PanelError):
             return False
-        name, key = server.name, server.age_key_public
-    repo = core.ops
-    where = passport_path(name)
-    try:
-        async with ops_lock(core):
-            for _ in range(PUSH_TRIES):
-                head = await repo.head()
-                current = None if head is None else await repo.file(head, where)
-                if head is None or current is None:
-                    return False
-                content = await with_recipient(repo.places, current.content, key)
-                if content is None:
-                    break
-                commit = await repo.commit(
-                    head, where, content, f"passport {name}: the box's key\n"
-                )
-                if await repo.push(commit):
-                    break
-            else:
-                return False
-    except (OpsCommandError, OSError, NotRecipientError, DamagedError, PanelError):
-        # primer-ops cannot take the key now: done again on the box's next
-        # GET passport -- the box hears passport-none meanwhile
-        return False
-    await _queue_install(core, server_id)
-    return True
+    if made:
+        await _queue_install(core, server_id)
+    core.wake.set()
+    return made
 
 
 async def _queue_install(core: Core, server_id: uuid.UUID) -> None:

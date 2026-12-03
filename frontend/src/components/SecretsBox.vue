@@ -5,7 +5,8 @@ import { useI18n } from 'vue-i18n'
 // The secrets of a passport (DM-244, the owner's word): every key of its
 // `asked` is typed here -- whatever the file writes there (SECRET by
 // agreement) is never taken; the values go to the encrypted passport at once
-// and are never shown again. A secret the server has already (on a
+// and are never shown again once kept. Changed by DM-244, the customer's
+// comfort: the fields are plain text while typed -- no masking. A secret the server has already (on a
 // replacement) is said known and not asked.
 
 const props = defineProps<{
@@ -41,8 +42,8 @@ function stackOf(path: string): string {
         <span class="mu small">{{ t('secrets.of', { stack: stackOf(path) }) }}</span>
       </span>
       <input
-        type="password"
-        autocomplete="new-password"
+        type="text"
+        autocomplete="off"
         spellcheck="false"
         :aria-label="path"
         :value="modelValue[path] ?? ''"

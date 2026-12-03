@@ -37,7 +37,9 @@ import {
 import { measured, type MachinePart } from '../fleet'
 import { ago, dayAndTime } from '../when'
 
-const props = defineProps<{ known: Known }>()
+// DM-246, the board "Установка": during the first installation the machine's
+// parts are not shown -- they are coming up, not broken
+const props = defineProps<{ known: Known; noParts?: boolean }>()
 const emit = defineEmits<{ open: [act: Act] }>()
 const { t, te, locale } = useI18n()
 
@@ -63,7 +65,7 @@ const machineVersion = computed(
   () => components.value?.machine.version ?? props.known.server.machine_version,
 )
 const newest = computed(() => newerMachines(props.known)[0] ?? null)
-const parts = computed(() => partsOf(props.known))
+const parts = computed(() => (props.noParts ? null : partsOf(props.known)))
 const machine = computed(() => machineAct(props.known))
 
 const brand = computed((): Brand[] => components.value?.brand ?? [])

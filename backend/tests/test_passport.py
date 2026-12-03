@@ -1,5 +1,8 @@
-"""A server's passport in the Panel, on the grid of DM-158: reading, an edit of
-a field and of a secret, the refusals, "apply" and its state.
+"""A server's passport in the Panel, on the grid of DM-158; changed by
+DM-246: the passport and its secrets are kept in the Panel's base -- reading,
+an edit of a field and of a secret, the refusals, "apply" and its state call
+no git nor sops; the box's file and the copy in primer-ops come from the
+background work (``work``), which the tests run themselves.
 
 The ops repository is a real bare repository of the test, the passports are
 encrypted by the real ``sops`` (tests/ops.py); nothing of ``git`` or ``sops`` is
@@ -11,32 +14,40 @@ import base64
 import hashlib
 import json
 import uuid
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import Mapping
 
 import pytest
 
 from app.ops.passport import age_public_key
 from app.ops.repo import OpsRepo, known_hosts
-from app.ops.run import Ran
-from app.ops.run import run as real_run
 from tests.conftest import execute, query_scalar
 from tests.ops import PASSPORT, SERVER, OpsSide
-from tests.people import World
+from tests.people import World, work
 
 API = "/api/v1/servers"
 SECRET = "stand-in-telegram-token-of-the-tests"
 
 
 def server(
-    world: World, name: str = SERVER, role: str = "test", project: str = "a"
+    world: World,
+    name: str = SERVER,
+    role: str = "test",
+    project: str = "a",
+    age: str | None = None,
 ) -> uuid.UUID:
+    """A server registered (its box's age key ``age``), its passport moved
+    from primer-ops into the Panel's base by one round of the background work
+    (changed by DM-246: the base keeps it), its file and copy made."""
     server_id = uuid.uuid4()
+    age_value = "NULL" if age is None else f"'{age}'"
     execute(
         world.url,
-        "INSERT INTO servers (id, project_id, name, role, box_id, box_key_public) "
+        "INSERT INTO servers (id, project_id, name, role, box_id, box_key_public, "
+        "age_key_public, registered_at) "
         f"VALUES ('{server_id}', '{world.projects[project]}', '{name}', '{role}', "
-        f"'{uuid.uuid4()}', 'key')",
+        f"'{uuid.uuid4()}', 'key', {age_value}, now())",
     )
+    work(world)
     return server_id
 
 
@@ -124,7 +135,16 @@ def verdict_row(
         "status": "ok",
         "verify": fact,
     }
-    body = json.dumps({"run_id": run_id, "result": result, "steps": [step]})
+    # changed by DM-246: with its verb and end -- the fleet's card reads them
+    body = json.dumps(
+        {
+            "run_id": run_id,
+            "verb": "update",
+            "result": result,
+            "finished": run_id[:20],
+            "steps": [step],
+        }
+    )
     execute(
         world.url,
         f"INSERT INTO runs (run_id, server_id) VALUES ('{run_id}', '{server_id}')",
@@ -162,11 +182,10 @@ def message_of(side: OpsSide) -> str:
 def test_reading_names_the_secrets_and_shows_none(
     ops_world: World, ops_side: OpsSide
 ) -> None:
-    sid = server(ops_world)
+    sid = server(ops_world, age=ops_side.box_public)
     found = read(ops_world, sid)
     assert found["state"] == "ready"
-    assert found["base"] == ops_side.head()
-    assert found["version"] == 7
+    assert found["base"] == 7 and found["version"] == 7
     assert found["secrets"] == [
         {"stack": "comms", "key": "TELEGRAM_BOT_TOKEN", "state": "set"},
         {"stack": "comms", "key": "MAILGUN_API_KEY", "state": "switched_off"},
@@ -179,7 +198,14 @@ def test_reading_names_the_secrets_and_shows_none(
     assert found["rules"] == [
         {"path": ["policies", "gc", "keep_releases"], "rule": "keep_releases"}
     ]
-    assert found["apply"] == {"commit": None, "state": "unknown"}
+    assert found["apply"] == {"version": None, "state": "unknown"}
+    assert found["copy"] == {
+        "version": 7,
+        "behind": False,
+        "error": None,
+        "next_at": None,
+    }
+    assert found["store"] == "primer-ops"
     assert found["panel_key"] == ops_side.panel_public
     assert SECRET not in json.dumps(found)
 
@@ -193,23 +219,28 @@ def test_any_member_reads_a_stranger_does_not(
         read(ops_world, sid, who=who, expect=404)
 
 
-def test_a_passport_not_in_ops_is_absent(ops_world: World, ops_side: OpsSide) -> None:
-    sid = server(ops_world, name="alpha-test-2")
-    found = read(ops_world, sid)
-    assert found == {"state": "absent", "panel_key": ops_side.panel_public}
-    base = ops_side.head()
-    put_field(ops_world, sid, base, ["domains", "frontend"], "x.example", expect=404)
-
-
-def test_a_passport_not_for_the_panel_s_key(
-    ops_world: World, ops_side: OpsSide
+@pytest.mark.parametrize("how", ["absent", "not-recipient", "sops-damaged"])
+def test_a_passport_that_did_not_move_says_why(
+    ops_world: World, ops_side: OpsSide, how: str
 ) -> None:
-    text = PASSPORT.format(name=SERVER)
-    base = ops_side.put(SERVER, ops_side.encrypt(text, [ops_side.box_public]))
-    sid = server(ops_world)
+    """The move from primer-ops (DM-246, after migration 0007): a file that is
+    not there, not for the Panel's key or not sops -- the server has no
+    passport in the base, the screen says why; an edit is "not found"."""
+    name = SERVER
+    if how == "absent":
+        name = "alpha-test-2"
+    elif how == "not-recipient":
+        text = PASSPORT.format(name=SERVER)
+        ops_side.put(SERVER, ops_side.encrypt(text, [ops_side.box_public]))
+    else:
+        ops_side.put(SERVER, b"not: a sops file\n")
+    sid = server(ops_world, name=name)
     found = read(ops_world, sid)
-    assert found == {"state": "not-recipient", "panel_key": ops_side.panel_public}
-    put_field(ops_world, sid, base, ["domains", "frontend"], "x.example", expect=409)
+    assert found["state"] == "not-moved"
+    assert isinstance(found["said"], str) and found["said"]
+    assert found["store"] == "primer-ops"
+    put_field(ops_world, sid, 7, ["domains", "frontend"], "x.example", expect=404)
+    apply(ops_world, sid, expect=409)
 
 
 def test_a_passport_the_machine_refuses_is_shown_and_mended(
@@ -226,11 +257,14 @@ def test_a_passport_the_machine_refuses_is_shown_and_mended(
     assert isinstance(problems, list) and problems
     assert all(p.startswith("policies.gc.keep_releases [") for p in problems)
     assert SECRET not in json.dumps(found)
+    refused = apply(ops_world, sid, expect=409)
+    assert "the machine refuses" in refused["error"]["message"]  # type: ignore[index]
     # an edit that leaves it refused is refused; the one that mends it passes
     base = found["base"]
     put_field(ops_world, sid, base, ["domains", "api"], "a.example", expect=422)
     put_field(ops_world, sid, base, ["policies", "gc", "keep_releases"], 1)
     assert read(ops_world, sid)["state"] == "ready"
+    assert apply(ops_world, sid)["verb"] == "update"
 
 
 def _pem(kind: str, body: str) -> str:
@@ -254,7 +288,7 @@ def test_tls_is_named_and_never_shown(ops_world: World, ops_side: OpsSide) -> No
         + _pem("PRIVATE KEY", "stand-in-private-key"),
     )
     ops_side.put(SERVER, ops_side.encrypt(provided))
-    sid = server(ops_world)
+    sid = server(ops_world, age=ops_side.box_public)
     found = read(ops_world, sid)
     assert found["tls"] == [
         {"key": "cert", "state": "set"},
@@ -267,35 +301,51 @@ def test_tls_is_named_and_never_shown(ops_world: World, ops_side: OpsSide) -> No
         "-----END CERTIFICATE-----\n"
     )
     put_secret(ops_world, sid, found["base"], cert, tls="cert")
+    work(ops_world)
     assert "a-new-certificate-0001" in ops_side.as_box(SERVER)
     assert "a-new-certificate-0001" not in json.dumps(read(ops_world, sid))
 
 
-def test_ops_out_of_reach_is_unavailable(world: World) -> None:
-    """The world's Panel has an address of primer-ops where nothing is: it
-    started, and the passport answers 503 -- the pair of the image's probe."""
-    sid = server(world)
-    read(world, sid, expect=503)
-    put_field(world, sid, "0" * 40, ["domains", "api"], "a.example", expect=503)
+def test_primer_ops_out_of_reach_changes_no_request(
+    ops_world: World, ops_side: OpsSide
+) -> None:
+    """Changed by DM-246: primer-ops is no part of a request -- gone out of
+    reach, the passport is read and edited all the same; the copy says it is
+    behind, with git's class of refusal, and its next try."""
+    sid = server(ops_world, age=ops_side.box_public)
+    ops_side.remote.rename(ops_side.remote.with_name("gone.git"))
+    assert read(ops_world, sid)["state"] == "ready"
+    put_field(ops_world, sid, 7, ["domains", "api"], "a.example")
+    work(ops_world)
+    copy = read(ops_world, sid)["copy"]
+    assert isinstance(copy, dict)
+    assert copy["version"] == 7 and copy["behind"] is True
+    assert isinstance(copy["error"], str) and copy["error"].startswith("git ")
+    assert copy["next_at"] is not None
 
 
 # --- edits ------------------------------------------------------------------------
 
 
-def test_an_edit_is_one_commit_the_box_reads(
+def test_an_edit_is_a_version_the_box_reads_and_the_copy_holds(
     ops_world: World, ops_side: OpsSide
 ) -> None:
-    sid = server(ops_world)
-    base = ops_side.head()
-    made = put_field(ops_world, sid, base, ["domains", "frontend"], "new.alpha.example")
-    assert made == {"commit": ops_side.head(), "version": 8}
+    sid = server(ops_world, age=ops_side.box_public)
+    made = put_field(ops_world, sid, 7, ["domains", "frontend"], "new.alpha.example")
+    assert made == {"version": 8}
+    copy = read(ops_world, sid)["copy"]
+    assert isinstance(copy, dict) and copy["behind"] is True
+    work(ops_world)
     plain = ops_side.as_box(SERVER)
     assert "frontend: new.alpha.example" in plain
     assert "version: 8" in plain
-    user = ops_world.people["super"].id
-    assert message_of(ops_side) == (
-        f"passport {SERVER}: v8, field domains.frontend\n\nEdited-By: {user}\n\n"
-    )
+    assert message_of(ops_side) == f"passport {SERVER}: v8, a copy of the Panel\n\n"
+    assert read(ops_world, sid)["copy"] == {
+        "version": 8,
+        "behind": False,
+        "error": None,
+        "next_at": None,
+    }
     assert (
         query_scalar(
             ops_world.url,
@@ -308,48 +358,27 @@ def test_an_edit_is_one_commit_the_box_reads(
 def test_a_secret_is_replaced_and_given_back_nowhere(
     ops_world: World, ops_side: OpsSide
 ) -> None:
-    sid = server(ops_world)
+    sid = server(ops_world, age=ops_side.box_public)
     value = "replaced-telegram-token-0002"
-    made = put_secret(
-        ops_world,
-        sid,
-        ops_side.head(),
-        value,
-        stack="comms",
-        key="TELEGRAM_BOT_TOKEN",
+    made = put_secret(ops_world, sid, 7, value, stack="comms", key="TELEGRAM_BOT_TOKEN")
+    assert made == {"version": 8}
+    # in the base: sealed, never in the clear
+    texts = query_scalar(ops_world.url, "SELECT string_agg(text, '') FROM passports")
+    assert isinstance(texts, str) and value not in texts
+    sealed = query_scalar(
+        ops_world.url,
+        "SELECT count(*) FROM passport_secrets WHERE "
+        f"position(convert_to('{value}', 'UTF8') in value_enc) > 0",
     )
-    assert set(made) == {"commit", "version"}
+    assert sealed == 0
+    work(ops_world)
     assert f"TELEGRAM_BOT_TOKEN: {value}" in ops_side.as_box(SERVER)
     assert value not in message_of(ops_side)
     assert value.encode() not in ops_side.raw(SERVER)  # sops holds it encrypted
     # a key of a stack the passport had none of is added
-    put_secret(
-        ops_world, sid, ops_side.head(), "new-key-of-alpha-0003", stack="alpha", key="K"
-    )
+    put_secret(ops_world, sid, 8, "new-key-of-alpha-0003", stack="alpha", key="K")
+    work(ops_world)
     assert "K: new-key-of-alpha-0003" in ops_side.as_box(SERVER)
-
-
-def test_a_secret_goes_to_sops_by_stdin(
-    ops_world: World, ops_side: OpsSide, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    seen: list[tuple[list[str], bytes]] = []
-
-    async def spy(argv: list[str], **kwargs: object) -> Ran:
-        stdin = kwargs.get("stdin", b"")
-        seen.append((list(argv), stdin if isinstance(stdin, bytes) else b""))
-        return await real_run(argv, **kwargs)  # type: ignore[arg-type]
-
-    monkeypatch.setattr("app.ops.passport.run", spy)
-    sid = server(ops_world)
-    value = "replaced-telegram-token-0004"
-    put_secret(
-        ops_world, sid, ops_side.head(), value, stack="comms", key="TELEGRAM_BOT_TOKEN"
-    )
-    # changed by DM-244 fix: sops' configuration comes first (SOPS)
-    sets = [(argv, stdin) for argv, stdin in seen if "set" in argv]
-    assert sets, "sops set ran"
-    assert all(value not in " ".join(argv) for argv, _ in seen)
-    assert json.dumps(value).encode() in [stdin for _, stdin in sets]
 
 
 @pytest.mark.parametrize(
@@ -366,39 +395,34 @@ def test_what_a_field_is_not(
     ops_world: World, ops_side: OpsSide, path: list[str], value: object
 ) -> None:
     sid = server(ops_world)
-    before = ops_side.head()
-    put_field(ops_world, sid, before, path, value, expect=422)
-    assert ops_side.head() == before
+    put_field(ops_world, sid, 7, path, value, expect=422)
+    assert read(ops_world, sid)["version"] == 7
 
 
 def test_a_secret_is_one_place(ops_world: World, ops_side: OpsSide) -> None:
     sid = server(ops_world)
-    base = ops_side.head()
-    put_secret(ops_world, sid, base, "value-of-the-test-0007", expect=422)
+    put_secret(ops_world, sid, 7, "value-of-the-test-0007", expect=422)
     put_secret(
         ops_world,
         sid,
-        base,
+        7,
         "value-of-the-test-0007",
         stack="comms",
         key="K",
         tls="cert",
         expect=422,
     )
-    put_secret(
-        ops_world, sid, base, "value-of-the-test-0007", stack="comms", expect=422
-    )
+    put_secret(ops_world, sid, 7, "value-of-the-test-0007", stack="comms", expect=422)
 
 
-def test_an_edit_the_machine_refuses_commits_nothing(
+def test_an_edit_the_machine_refuses_keeps_nothing(
     ops_world: World, ops_side: OpsSide
 ) -> None:
     sid = server(ops_world)
-    before = ops_side.head()
     refused = put_secret(
         ops_world,
         sid,
-        before,
+        7,
         "tiny-0008",
         stack="comms",
         key="TELEGRAM_BOT_TOKEN",
@@ -407,7 +431,7 @@ def test_an_edit_the_machine_refuses_commits_nothing(
     message = refused["error"]["message"]  # type: ignore[index]
     assert "asked.comms.TELEGRAM_BOT_TOKEN [" in message
     assert "tiny-0008" not in message
-    assert ops_side.head() == before
+    assert read(ops_world, sid)["version"] == 7
 
 
 @pytest.mark.parametrize(
@@ -425,96 +449,28 @@ def test_the_name_and_the_role_are_not_fields(
     """The name the box reads its passport by and the role that decides the
     permission of a deploy are no fields, by their path or by one above."""
     sid = server(ops_world)
-    before = ops_side.head()
-    refused = put_field(ops_world, sid, before, path, value, expect=422)
+    refused = put_field(ops_world, sid, 7, path, value, expect=422)
     assert refused["error"]["message"].startswith(why)  # type: ignore[index]
-    assert ops_side.head() == before
+    assert read(ops_world, sid)["version"] == 7
     # the pair: another field of server goes
-    put_field(ops_world, sid, before, ["server", "os"], "ubuntu-24.04")
+    put_field(ops_world, sid, 7, ["server", "os"], "ubuntu-24.04")
 
 
 def test_an_edit_needs_passport(ops_world: World, ops_side: OpsSide) -> None:
     sid = server(ops_world)
-    base = ops_side.head()
-    put_field(ops_world, sid, base, ["domains", "api"], "a.example", "staff_a", 403)
-    put_field(ops_world, sid, base, ["domains", "api"], "b.example", "admin_b", 404)
+    put_field(ops_world, sid, 7, ["domains", "api"], "a.example", "staff_a", 403)
+    put_field(ops_world, sid, 7, ["domains", "api"], "b.example", "admin_b", 404)
     who = passer(ops_world)
-    put_field(ops_world, sid, base, ["domains", "api"], "c.example", who)
-
-
-# --- the races of an edit, serially ------------------------------------------------
+    put_field(ops_world, sid, 7, ["domains", "api"], "c.example", who)
 
 
 def test_a_stale_base_is_refused(ops_world: World, ops_side: OpsSide) -> None:
-    sid = server(ops_world)
-    old = ops_side.head()
-    put_field(ops_world, sid, old, ["domains", "api"], "a.example")
-    put_field(ops_world, sid, old, ["domains", "api"], "b.example", expect=409)
-    put_field(ops_world, sid, "f" * 40, ["domains", "api"], "b.example", expect=409)
+    sid = server(ops_world, age=ops_side.box_public)
+    put_field(ops_world, sid, 7, ["domains", "api"], "a.example")
+    put_field(ops_world, sid, 7, ["domains", "api"], "b.example", expect=409)
+    put_field(ops_world, sid, 99, ["domains", "api"], "b.example", expect=409)
+    work(ops_world)
     assert "api: a.example" in ops_side.as_box(SERVER)
-
-
-def test_a_base_older_by_another_file_only_goes(
-    ops_world: World, ops_side: OpsSide
-) -> None:
-    sid = server(ops_world)
-    old = ops_side.head()
-    other = PASSPORT.format(name="alpha-test-2")
-    ops_side.put("alpha-test-2", ops_side.encrypt(other))
-    made = put_field(ops_world, sid, old, ["domains", "api"], "a.example")
-    assert made["commit"] == ops_side.head()
-    assert "version: 7" in ops_side.as_box("alpha-test-2")
-
-
-def _pushing_first(
-    ops_side: OpsSide, name: str
-) -> Callable[[OpsRepo, str], Coroutine[object, object, bool]]:
-    real = OpsRepo.push
-    done: list[bool] = []
-
-    async def push(self: OpsRepo, commit: str) -> bool:
-        if not done:
-            done.append(True)
-            ops_side.put(name, ops_side.encrypt(PASSPORT.format(name=name)))
-        return await real(self, commit)
-
-    return push
-
-
-def test_a_push_past_the_panel_is_tried_again(
-    ops_world: World, ops_side: OpsSide, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Someone pushes another file between the Panel's fetch and its push:
-    the push is refused, the Panel commits again on the new head."""
-    monkeypatch.setattr(OpsRepo, "push", _pushing_first(ops_side, "alpha-test-2"))
-    sid = server(ops_world)
-    made = put_field(ops_world, sid, ops_side.head(), ["domains", "api"], "a.example")
-    assert made["commit"] == ops_side.head()
-    assert "api: a.example" in ops_side.as_box(SERVER)
-    assert "version: 7" in ops_side.as_box("alpha-test-2")
-
-
-def test_a_push_past_the_panel_of_the_same_file_is_refused(
-    ops_world: World, ops_side: OpsSide, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(OpsRepo, "push", _pushing_first(ops_side, SERVER))
-    sid = server(ops_world)
-    before = ops_side.head()
-    put_field(ops_world, sid, before, ["domains", "api"], "a.example", expect=409)
-    assert "api: api-test.alpha.example" in ops_side.as_box(SERVER)
-
-
-# --- a passport from a file ----------------------------------------------------------
-
-
-def test_an_unverified_fact_of_a_file_counts_nothing(
-    ops_world: World, ops_side: OpsSide
-) -> None:
-    sid = server(ops_world)
-    verdict_row(
-        ops_world, sid, "2026-11-26T11:00:00Z-aa02", {"source": "file"}, verified=False
-    )
-    assert read(ops_world, sid)["state"] == "ready"
 
 
 # --- apply --------------------------------------------------------------------------
@@ -542,27 +498,25 @@ def test_apply_on_prod_is_confirmed_first(ops_world: World, ops_side: OpsSide) -
 
 
 def test_the_state_of_apply(ops_world: World, ops_side: OpsSide) -> None:
+    """Changed by DM-246: by the version the box took from the Panel."""
     sid = server(ops_world)
-    old = ops_side.head()
-    put_field(ops_world, sid, old, ["domains", "api"], "a.example")
-    new = ops_side.head()
+    put_field(ops_world, sid, 7, ["domains", "api"], "a.example")
     verdict_row(
-        ops_world,
-        sid,
-        "2026-11-26T10:00:00Z-aa01",
-        {"source": "panel", "ops_commit": old},
+        ops_world, sid, "2026-11-26T10:00:00Z-aa01", {"source": "panel", "version": 7}
     )
-    assert read(ops_world, sid)["apply"] == {"commit": old, "state": "pending"}
+    assert read(ops_world, sid)["apply"] == {"version": 7, "state": "pending"}
     # a red verdict and an unverified one do not apply it
-    fact = {"source": "panel", "ops_commit": new}
+    fact = {"source": "panel", "version": 8}
     verdict_row(ops_world, sid, "2026-11-26T11:00:00Z-aa02", fact, result="red")
     verdict_row(ops_world, sid, "2026-11-26T11:30:00Z-aa03", fact, verified=False)
-    assert read(ops_world, sid)["apply"] == {"commit": old, "state": "pending"}
+    assert read(ops_world, sid)["apply"] == {"version": 7, "state": "pending"}
+    # a copy taken by the box (source: copy) applies nothing
+    verdict_row(
+        ops_world, sid, "2026-11-26T11:45:00Z-aa05", {"source": "copy", "version": 8}
+    )
+    assert read(ops_world, sid)["apply"] == {"version": 7, "state": "pending"}
     verdict_row(ops_world, sid, "2026-11-26T12:00:00Z-aa04", fact)
-    assert read(ops_world, sid)["apply"] == {"commit": new, "state": "applied"}
-    # a later edit of another file keeps it applied: the server's file is the same
-    ops_side.put("alpha-test-2", ops_side.encrypt(PASSPORT.format(name="alpha-test-2")))
-    assert read(ops_world, sid)["apply"] == {"commit": new, "state": "applied"}
+    assert read(ops_world, sid)["apply"] == {"version": 8, "state": "applied"}
 
 
 # --- the parts ----------------------------------------------------------------------
@@ -612,64 +566,3 @@ def test_the_ssh_of_git(ops_side: OpsSide) -> None:
     ):
         assert part in ssh, part
     assert "accept-new" not in ssh
-
-
-# --- a passport primer-ops holds damaged (DM-158 B) ---------------------------------
-
-
-@pytest.mark.parametrize("reason", ["sops-damaged", "not-a-file"])
-def test_a_damaged_passport_is_a_state(
-    ops_world: World, ops_side: OpsSide, reason: str
-) -> None:
-    """What lies in primer-ops is wrong, not the request: the reading answers
-    200 with the state and its reason, an edit and "apply" 409. The pair: the
-    same server with its passport mended reads ``ready``."""
-    if reason == "sops-damaged":
-        base = ops_side.put(SERVER, b"not: a sops file\n")
-    else:
-        ops_side.put("alpha-test-2", ops_side.encrypt(PASSPORT.format(name=SERVER)))
-        base = ops_side.put_link(SERVER, "alpha-test-2.yaml")
-    sid = server(ops_world)
-    found = read(ops_world, sid)
-    assert found == {
-        "state": "damaged",
-        "reason": reason,
-        "base": base,
-        "panel_key": ops_side.panel_public,
-    }
-    refused = put_field(
-        ops_world, sid, base, ["domains", "api"], "a.example", expect=409
-    )
-    assert f"damaged ({reason})" in refused["error"]["message"]  # type: ignore[index]
-    refused = apply(ops_world, sid, expect=409)
-    assert f"damaged ({reason})" in refused["error"]["message"]  # type: ignore[index]
-    assert ops_side.head() == base
-    ops_side.put(SERVER, ops_side.encrypt(PASSPORT.format(name=SERVER)))
-    assert read(ops_world, sid)["state"] == "ready"
-
-
-def test_apply_refuses_what_the_box_would_fail_on(
-    ops_world: World, ops_side: OpsSide
-) -> None:
-    """No passport, or one the machine refuses: "apply" is refused before the
-    queue. The pair: a passport the Panel's key does not open is applied --
-    the box's key may open it."""
-    absent = server(ops_world, name="alpha-test-2")
-    refused = apply(ops_world, absent, expect=409)
-    assert "no passport" in refused["error"]["message"]  # type: ignore[index]
-    sid = server(ops_world)
-    broken = PASSPORT.format(name=SERVER).replace(
-        "keep_releases: 2", "keep_releases: 0"
-    )
-    ops_side.put(SERVER, ops_side.encrypt(broken))
-    refused = apply(ops_world, sid, expect=409)
-    assert "the machine refuses" in refused["error"]["message"]  # type: ignore[index]
-    assert query_scalar(ops_world.url, "SELECT count(*) FROM commands") == 0
-    text = PASSPORT.format(name=SERVER)
-    ops_side.put(SERVER, ops_side.encrypt(text, [ops_side.box_public]))
-    assert apply(ops_world, sid)["verb"] == "update"
-
-
-def test_apply_with_ops_out_of_reach_is_unavailable(world: World) -> None:
-    sid = server(world)
-    apply(world, sid, expect=503)

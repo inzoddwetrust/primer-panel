@@ -38,6 +38,7 @@ from app.fleet.reasons import (
     services,
     stacks,
 )
+from app.passports.models import Passport
 from app.projects.models import Project, Server
 from app.runs.who import SELF_UPDATE, MachineUpdate
 
@@ -124,6 +125,15 @@ class SslRef(BaseModel):
     renews_from: str | None
 
 
+class OldCopy(BaseModel):
+    """The box took a copy of its passport (``fetch_passport``: ``source:
+    copy``) older than the one the Panel holds -- and why (its ``panel``)."""
+
+    running: int
+    newest: int
+    why: str | None
+
+
 class FleetServer(BaseModel):
     id: uuid.UUID
     name: str
@@ -143,6 +153,9 @@ class FleetServer(BaseModel):
     resources: ResourcesRef | None = None  # DM-221
     # DM-221: the last green verified machine update -- "X -> Y"
     machine_update: MachineUpdate | None = None
+    # DM-246 (B4): the server runs on an older copy of its passport -- the
+    # version it took, the one the Panel holds, why it took no newer
+    old_copy: OldCopy | None = None
     # DM-238: the server's components as the machine says them (machine,
     # product, brand by slot, services -- TZ of the machine 0.7.47 Q) and the
     # parts of the machine -- its own form, as it comes (an unmeasured part
@@ -323,6 +336,42 @@ def _resources(snapshot: BoxSnapshot | None) -> ResourcesRef | None:
     return ResourcesRef(disk=disks, memory=memory)
 
 
+async def _old_copies(
+    session: AsyncSession, ids: list[uuid.UUID]
+) -> dict[uuid.UUID, OldCopy]:
+    """The newest verified verdict of each server that read its passport, and
+    the version the Panel holds: an old copy when it took one below it."""
+    finished = cast(Verdict.body["finished"].astext, TIMESTAMP(timezone=True))
+    rows = await session.execute(
+        select(Verdict.server_id, Verdict.body["steps"], Passport.version)
+        .join(Passport, Passport.server_id == Verdict.server_id)
+        .where(
+            Verdict.server_id.in_(ids),
+            Verdict.verified.is_(True),
+            Verdict.body.contains({"steps": [{"name": "fetch_passport"}]}),
+        )
+        .ext(distinct_on(Verdict.server_id))
+        .order_by(Verdict.server_id, finished.desc(), Verdict.run_id.desc())
+    )
+    found: dict[uuid.UUID, OldCopy] = {}
+    for server_id, steps, newest in rows.all():
+        for step in steps if isinstance(steps, list) else []:
+            if not isinstance(step, dict) or step.get("name") != "fetch_passport":
+                continue
+            fact = step.get("verify")
+            if not isinstance(fact, dict) or fact.get("source") != "copy":
+                continue
+            running = fact.get("version")
+            if isinstance(running, int) and running < newest:
+                why = fact.get("panel")
+                found[server_id] = OldCopy(
+                    running=running,
+                    newest=newest,
+                    why=why if isinstance(why, str) else None,
+                )
+    return found
+
+
 async def _machine_updates(
     session: AsyncSession, ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, MachineUpdate]:
@@ -381,6 +430,7 @@ async def describe(
         for server_id, run_id, verb, result, ended, verified in last.all()
     }
     updates = await _machine_updates(session, ids)
+    copies = await _old_copies(session, ids)
     now = datetime.now(UTC)
     fleet: list[FleetServer] = []
     for server, project, state in rows:
@@ -428,6 +478,7 @@ async def describe(
                 components=_components(snapshot),
                 machine_parts=_machine_parts(snapshot),
                 machine_update=updates.get(server.id),
+                old_copy=copies.get(server.id),
                 health=_health(snapshot),
                 ssl=_ssl(server.id, snapshot),
                 measured_at=None if snapshot is None else snapshot.measured_at,

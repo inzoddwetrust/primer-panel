@@ -90,6 +90,31 @@ class Repeat(BaseModel):
     name: bool
 
 
+class Progress(BaseModel):
+    """How far a run is, by its own lines (DM-246, the board "Установка"):
+    the steps that ended, and the one running now (its name and stack) --
+    none between two steps. How many steps the plan has, the machine does not
+    say before its verdict: no "of N" here."""
+
+    done: int
+    current: dict[str, object] | None
+
+
+def progress_of(lines: list[tuple[int, object]]) -> Progress:
+    done = 0
+    current: dict[str, object] | None = None
+    for _, line in lines:
+        if not isinstance(line, dict):
+            continue
+        kind = line.get("event")
+        if kind == "step_started":
+            current = {"name": line.get("name"), "stack": line.get("stack")}
+        elif kind == "step_finished":
+            done += 1
+            current = None
+    return Progress(done=done, current=current)
+
+
 class RunPage(BaseModel):
     run_id: str
     server_name: str
@@ -109,6 +134,8 @@ class RunPage(BaseModel):
     machine_update: MachineUpdate | None
     # DM-229: the verdict's steps with their facts; None -- no verdict yet
     findings: Findings | None = None
+    # DM-246 (the board "Установка"): how far the run is, by its lines
+    progress: Progress | None = None
 
 
 async def _state_of(session: AsyncSession, server_id: uuid.UUID, run: Run) -> RunStatus:
@@ -217,6 +244,7 @@ async def run_page(run_id: str, found: AboutServer) -> RunPage:
         started_by=(await started_by(session, [run]))[run.run_id],
         machine_update=await _machine_update(session, run, header, body),
         findings=findings_of(body),
+        progress=progress_of(lines),
     )
 
 

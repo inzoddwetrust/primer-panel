@@ -22,6 +22,8 @@ export interface Me {
   panel_grants: string[]
   // DM-229: the language the person chose; null -- none, the browser's
   language?: string | null
+  // DM-246: the name of the GitHub repository of the passports' copies
+  store?: string
 }
 
 export type LoadResult = 'signed_in' | 'unauthorized' | 'failed'

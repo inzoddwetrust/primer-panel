@@ -18,6 +18,7 @@ import ActionDialog from '../components/ActionDialog.vue'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConnectBox from '../components/ConnectBox.vue'
 import InstalledBox from '../components/InstalledBox.vue'
+import InstallState from '../components/InstallState.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
 import { attentionOf, awaitingFresh, type FleetServer } from '../fleet'
 import { shown, type Passport } from '../passport'
@@ -276,6 +277,41 @@ function say(text: Text): string {
 
 // Queued from a window: the command's screen, at once. Several (a copy of
 // each chosen database, DM-238) -- a command each, the screen of the first.
+// DM-246, the board "Установка": an installation running and none green yet
+const firstInstall = computed(
+  () =>
+    runs.value.some((run) => run.verb === 'install' && run.running) &&
+    !runs.value.some((run) => run.verb === 'install' && run.verdict?.result === 'green'),
+)
+
+// DM-246: "repeat the installation" of the card -- a new install queued
+async function retryInstall(): Promise<boolean> {
+  try {
+    await queue('install', [{}])
+    return true
+  } catch (failure: unknown) {
+    error.value = failure
+    return false
+  }
+}
+
+// DM-246 (B4): "apply" from the card -- the server takes its passport now
+async function applyPassport(): Promise<boolean> {
+  try {
+    const made = await api.post<CommandRow>(apiPath`${base()}/passport/apply`, {
+      confirmed: true,
+    })
+    await router.push({
+      name: 'command',
+      params: { serverId: props.serverId, commandId: made.id },
+    })
+    return true
+  } catch (failure: unknown) {
+    error.value = failure
+    return false
+  }
+}
+
 async function queue(verb: string, all: Record<string, unknown>[]): Promise<void> {
   const made: CommandRow[] = []
   for (const args of all) {
@@ -442,7 +478,35 @@ function sslLine(found: FleetServer): string {
           }}</span>
         </div>
 
+        <!-- DM-246, the board "Установка": the installation going or stopped -->
+        <InstallState
+          :server-id="serverId"
+          :runs="runs"
+          :product="head.project.name"
+          :retry="retryInstall"
+        />
         <KeyWaitNote v-if="keyWait" :wait="keyWait" :server-id="serverId" />
+        <!-- DM-246 (B4): the server runs on an older copy of its passport -->
+        <section v-if="head.old_copy" class="hint-note warn old-copy" data-test="old-copy">
+          <div>
+            <b>{{
+              t('install.old_copy', {
+                running: head.old_copy.running,
+                newest: head.old_copy.newest,
+                why: head.old_copy.why ?? t('install.old_copy_unknown'),
+              })
+            }}</b>
+            <div class="line">
+              <LiveButton
+                look="main"
+                :act="applyPassport"
+                :busy="t('live.saving')"
+                test-id="old-copy-apply"
+                >{{ t('passport.apply') }}</LiveButton
+              >
+            </div>
+          </div>
+        </section>
 
         <dl v-if="head.connected !== false" class="facts" data-test="facts">
           <div class="fact">
@@ -508,7 +572,7 @@ function sslLine(found: FleetServer): string {
            nothing of what is installed or of actions yet -->
       <ConnectBox v-if="head && head.connected === false" :server-id="serverId" />
       <div v-else-if="head" class="cols">
-        <InstalledBox v-if="known" :known="known" @open="open = $event" />
+        <InstalledBox v-if="known" :known="known" :no-parts="firstInstall" @open="open = $event" />
         <section class="box">
           <h2>{{ t('server.actions') }}</h2>
           <p v-if="board.groups.length === 0" class="empty" data-test="no-buttons">

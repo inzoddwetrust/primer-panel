@@ -6,9 +6,9 @@ The SQL of these tests carries the tests' own values only."""
 
 from app.ops.passport import checked, recipients_of
 from tests.ops import PASSPORT, SERVER, OpsSide
-from tests.people import World
-from tests.test_agent import waiting
+from tests.people import World, work
 from tests.test_connect import TYPED, create
+from tests.test_passport import server as moved
 
 KNOWN = "stand-in-telegram-token-of-the-tests"  # the fixture's passport now
 NEW_KEY = "comms.MAIL_RELAY_TOKEN"
@@ -45,7 +45,7 @@ def path(world: World, server: object, tail: str) -> str:
 def test_a_new_passport_says_its_known_and_its_new_secrets(
     ops_world: World, ops_side: OpsSide
 ) -> None:
-    server = waiting(ops_world, SERVER)
+    server = moved(ops_world, SERVER, age=ops_side.box_public)
     said = ops_world.call(
         "super", "POST", path(ops_world, server, "file/check"), {"passport": new_file()}
     )
@@ -58,7 +58,7 @@ def test_a_new_passport_says_its_known_and_its_new_secrets(
 def test_a_replaced_passport_keeps_the_known_and_takes_the_typed(
     ops_world: World, ops_side: OpsSide
 ) -> None:
-    server = waiting(ops_world, SERVER)
+    server = moved(ops_world, SERVER, age=ops_side.box_public)
     before = ops_side.raw(SERVER)
     version, _ = read(ops_side.opened(before, ops_side.box_key))
     made = ops_world.call(
@@ -68,6 +68,7 @@ def test_a_replaced_passport_keeps_the_known_and_takes_the_typed(
         {"passport": new_file(), "secrets": {NEW_KEY: NEW_VALUE}},
     )
     assert isinstance(made, dict) and made["version"] == version + 1
+    work(ops_world)  # changed by DM-246: the copy follows in the background
     after = ops_side.raw(SERVER)
     version_after, comms = read(ops_side.opened(after, ops_side.box_key))
     assert comms["TELEGRAM_BOT_TOKEN"] == KNOWN
@@ -82,7 +83,7 @@ def test_a_replaced_passport_keeps_the_known_and_takes_the_typed(
 def test_a_replacement_is_refused_without_its_new_secret_or_for_another_server(
     ops_world: World, ops_side: OpsSide
 ) -> None:
-    server = waiting(ops_world, SERVER)
+    server = moved(ops_world, SERVER, age=ops_side.box_public)
     head = ops_side.head()
     for body, words in (
         ({"passport": new_file()}, f"secrets not given: {NEW_KEY}"),
@@ -133,7 +134,7 @@ def test_a_secret_of_another_server_is_never_taken(
     replaced passport keeps this server's value, the other's is nowhere."""
     other = PASSPORT.format(name="alpha-test-9")
     create(ops_world, other)  # its TELEGRAM_BOT_TOKEN is TYPED's
-    server = waiting(ops_world, SERVER)
+    server = moved(ops_world, SERVER, age=ops_side.box_public)
     ops_world.call(
         "super",
         "PUT",
@@ -153,7 +154,7 @@ def test_the_secrets_the_machine_found_missing_are_asked(
     it, until the passport has it."""
     from tests.test_dm_229 import verdict
 
-    server = waiting(ops_world, SERVER)
+    server = moved(ops_world, SERVER, age=ops_side.box_public)
     verdict(
         ops_world,
         server,
@@ -188,3 +189,50 @@ def test_the_secrets_the_machine_found_missing_are_asked(
     )
     again = ops_world.call("super", "GET", path(ops_world, server, ""))
     assert isinstance(again, dict) and again["missing"] == []
+
+
+def test_the_new_file_s_word_is_first(ops_world: World, ops_side: OpsSide) -> None:
+    """DM-244 FIX 2 / DM-246, B1: ``primer-switched-off`` in the new file stays
+    switched off, whatever the server had; a path the new file has not goes;
+    a secret the new file writes itself (not ``SECRET``) is typed again --
+    the file's value is never taken; ``SECRET`` and known -- kept."""
+    server = moved(ops_world, SERVER, age=ops_side.box_public)
+    text = (
+        PASSPORT.format(name=SERVER)
+        .replace(KNOWN, "primer-switched-off")  # was set: now off
+        .replace("    MAILGUN_API_KEY: primer-switched-off\n", "")  # gone
+        + ""
+    )
+    text = text.replace(
+        "asked:\n  comms:\n",
+        "asked:\n  alpha:\n    ZOOM: written-in-the-file-0001\n  comms:\n",
+    )
+    said = ops_world.call(
+        "super", "POST", path(ops_world, server, "file/check"), {"passport": text}
+    )
+    assert isinstance(said, dict)
+    assert said["known"] == [] and said["secrets"] == ["alpha.ZOOM"]
+    # a known secret the new file writes a value of itself: asked again --
+    # the file's value is never taken, nor is the one the server had kept
+    written = text.replace(
+        "TELEGRAM_BOT_TOKEN: primer-switched-off", "TELEGRAM_BOT_TOKEN: written-0002"
+    )
+    again = ops_world.call(
+        "super", "POST", path(ops_world, server, "file/check"), {"passport": written}
+    )
+    assert isinstance(again, dict)
+    assert again["known"] == []
+    assert sorted(again["secrets"]) == ["alpha.ZOOM", "comms.TELEGRAM_BOT_TOKEN"]
+    ops_world.call(
+        "super",
+        "PUT",
+        path(ops_world, server, "file"),
+        {"passport": text, "secrets": {"alpha.ZOOM": "typed-zoom-0123456789"}},
+    )
+    work(ops_world)
+    data = checked(ops_side.as_box(SERVER).encode()).data
+    asked = data["asked"]
+    assert isinstance(asked, dict)
+    assert asked["comms"] == {"TELEGRAM_BOT_TOKEN": "primer-switched-off"}
+    assert asked["alpha"] == {"ZOOM": "typed-zoom-0123456789"}
+    assert "written-in-the-file-0001" not in ops_side.as_box(SERVER)

@@ -14,6 +14,7 @@ sign-in, DM-150).
 """
 
 import uuid
+from contextlib import suppress
 from dataclasses import dataclass, field
 
 from fastapi import Request
@@ -208,3 +209,20 @@ def build_world(access_client: TestClient, migrated_db: str) -> World:
     w.grants["admin_b"] = uuid.UUID(made["id"])
     w.call("super", "POST", f"/api/v1/projects/{w.projects['z']}/archive", expect=200)
     return w
+
+
+def work(world: World) -> None:
+    """One round of the passports' background work of the world's Panel
+    (DM-246): the move from primer-ops, the box's files, the copies. A
+    Panel whose primer-ops cannot be reached does no round -- as in the
+    background, where the next round comes."""
+    from app.core.errors import PanelError
+    from app.ops.run import OpsCommandError
+    from app.passports.work import work_once
+    from tests.failing import inner_app
+
+    core = inner_app(world.client.app).state.core
+    portal = world.client.portal
+    assert portal is not None, "the world's client is not entered"
+    with suppress(OpsCommandError, PanelError, OSError):
+        portal.call(work_once, core)

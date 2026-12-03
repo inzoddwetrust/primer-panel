@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import CopyButton from '../components/CopyButton.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, useApi } from '../api/client'
@@ -8,6 +7,7 @@ import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConfirmBox from '../components/ConfirmBox.vue'
 import LiveButton from '../components/LiveButton.vue'
 import SecretsBox from '../components/SecretsBox.vue'
+import { draftOf, dropDraft, keepDraft } from '../drafts'
 import { codeText } from '../codes'
 import type { FleetServer } from '../fleet'
 import {
@@ -15,7 +15,6 @@ import {
   kindOf,
   mayEdit,
   ruleOf,
-  short,
   shown,
   textOf,
   valueOf,
@@ -82,6 +81,72 @@ async function act(run: () => Promise<unknown>): Promise<boolean> {
   }
 }
 
+// --- DM-246: "refresh from GitHub <name>" ---------------------------------
+interface Difference {
+  base: number | null
+  store_version: number | null
+  fields: { path: string; panel: unknown; store: unknown }[]
+  secrets: { path: string; change: 'changed' | 'added' | 'removed' }[]
+  same: boolean
+}
+const storeOpen = ref(false)
+const difference = ref<Difference | null>(null)
+const storeName = computed(() => {
+  const found = passport.value
+  return found && 'store' in found ? found.store : (me.me?.store ?? '')
+})
+
+async function openStore(): Promise<void> {
+  storeOpen.value = true
+  difference.value = null
+  error.value = null
+  try {
+    difference.value = await api.long<Difference>(
+      'GET',
+      apiPath`/api/v1/servers/${props.serverId}/passport/store`,
+    )
+  } catch (failure: unknown) {
+    error.value = failure
+    storeOpen.value = false
+  }
+}
+
+function closeStore(): void {
+  storeOpen.value = false
+  difference.value = null
+}
+
+async function takeStore(): Promise<boolean> {
+  if (!difference.value) return false
+  error.value = null
+  try {
+    saved.value = await api.long<Edited>(
+      'POST',
+      apiPath`/api/v1/servers/${props.serverId}/passport/store`,
+      { base: difference.value.base },
+    )
+    closeStore()
+    await load()
+    return true
+  } catch (failure: unknown) {
+    error.value = failure
+    return false
+  }
+}
+
+function shownValue(value: unknown): string {
+  if (value === null || value === undefined) return '—'
+  return typeof value === 'string' ? value : JSON.stringify(value)
+}
+
+// The time of a moment, as the screen says the next try.
+function at(moment: string | null): string {
+  if (!moment) return '—'
+  return new Intl.DateTimeFormat(locale.value, { hour: '2-digit', minute: '2-digit' }).format(
+    new Date(moment),
+  )
+}
+
 // --- DM-244: the passport replaced by a new file -------------------------
 interface Problem {
   path: string
@@ -91,8 +156,17 @@ interface NewChecked {
   problems: Problem[]
   secrets: string[]
   known: string[]
+  name: string | null
+  role: string | null
+  domains: Record<string, string>
 }
 const replacing = ref(false)
+// G7: the frame lights up while a file is held over it
+const over = ref(false)
+function dropped(event: DragEvent): void {
+  over.value = false
+  void dropNew(event.dataTransfer?.files[0])
+}
 const picker = ref<HTMLInputElement | null>(null)
 const newText = ref<string | null>(null)
 const newChecked = ref<NewChecked | null>(null)
@@ -127,6 +201,23 @@ async function dropNew(file: File | undefined): Promise<void> {
   } catch (failure: unknown) {
     error.value = failure
   }
+}
+
+// The new passport said in one line once taken (changed by DM-244, the
+// customer's comfort): the frame goes, "replace" and "remove" stay.
+const newAdded = computed(() => {
+  const found = newChecked.value
+  if (found === null || found.name === null) return ''
+  return [found.name, found.role ? t(`w.role.${found.role}`) : '', ...Object.values(found.domains)]
+    .filter(Boolean)
+    .join(' · ')
+})
+
+function removeNew(): void {
+  newText.value = null
+  newChecked.value = null
+  newSecrets.value = {}
+  error.value = null
 }
 
 function closeReplace(): void {
@@ -179,7 +270,7 @@ async function saveMissing(): Promise<boolean> {
         apiPath`/api/v1/servers/${props.serverId}/passport/secret`,
         { base, stack, key, value: missingValues.value[path] },
       )
-      base = made.commit
+      base = made.version
       saved.value = made
     }
     missingValues.value = {}
@@ -243,9 +334,54 @@ function saveField(): Promise<boolean | null> {
   })
 }
 
+// The draft's key of a secret on this page (DM-246, B3).
+function draftKey(stack: string, key: string, tls: 'cert' | 'key' | null): string {
+  return `${props.serverId}:${tls === null ? `${stack}.${key}` : `tls.${tls}`}`
+}
+
 function startSecret(stack: string, key: string, tls: 'cert' | 'key' | null): void {
   saved.value = null
-  secret.value = { stack, key, tls, known: stack !== '' || tls !== null, value: '' }
+  const value = draftOf(draftKey(stack, key, tls))
+  secret.value = { stack, key, tls, known: stack !== '' || tls !== null, value }
+}
+
+function pathOf(item: { stack: string; key: string }): string {
+  return [item.stack, item.key].join('.')
+}
+
+// A secret the passport names with no value yet (DM-246, ``empty``): its
+// field on its own row, kept in the tab until saved.
+const inline = ref<Record<string, string>>({})
+
+function inlineValue(stack: string, key: string): string {
+  const path = `${stack}.${key}`
+  return inline.value[path] ?? draftOf(draftKey(stack, key, null))
+}
+
+function inlineTyped(stack: string, key: string, value: string): void {
+  inline.value = { ...inline.value, [`${stack}.${key}`]: value }
+  keepDraft(draftKey(stack, key, null), value)
+}
+
+function saveInline(stack: string, key: string): Promise<boolean | null> {
+  const found = passport.value
+  const value = inlineValue(stack, key)
+  if (!shown(found) || value === '') return Promise.resolve(null)
+  const body = { base: found.base, stack, key, value }
+  return actThenLoad(async () => {
+    saved.value = await api.put<Edited>(apiPath`${base()}/passport/secret`, body)
+    dropDraft(draftKey(stack, key, null))
+    inline.value = Object.fromEntries(
+      Object.entries(inline.value).filter(([path]) => path !== `${stack}.${key}`),
+    )
+  })
+}
+
+function typed(value: string): void {
+  const edit = secret.value
+  if (!edit) return
+  edit.value = value
+  keepDraft(draftKey(edit.stack, edit.key, edit.tls), value)
 }
 
 function saveSecret(): Promise<boolean | null> {
@@ -254,10 +390,11 @@ function saveSecret(): Promise<boolean | null> {
   const body: Record<string, unknown> = { base: passport.value.base, value: edit.value }
   if (edit.tls !== null) body['tls'] = edit.tls
   else Object.assign(body, { stack: edit.stack, key: edit.key })
-  // the value leaves the page with this request: wiped after any answer
-  edit.value = ''
+  // changed by DM-246 (B3): the typed value stays on an error -- kept in the
+  // tab until it is saved, then wiped
   return actThenLoad(async () => {
     saved.value = await api.put<Edited>(apiPath`${base()}/passport/secret`, body)
+    dropDraft(draftKey(edit.stack, edit.key, edit.tls))
     secret.value = null
   })
 }
@@ -331,18 +468,11 @@ function valueText(field: Field): string {
     return te(`w.role.${field.value}`) ? t(`w.role.${field.value}`) : field.value
   }
   if (typeof field.value === 'boolean') return field.value ? t('passport.on') : t('passport.off')
+  // changed by DM-246 (V1): an option as the product names it
   if (dotted(field.path) === 'options' && Array.isArray(field.value)) {
-    return field.value
-      .map((o) =>
-        te(`passport.option.${String(o)}`) ? t(`passport.option.${String(o)}`) : String(o),
-      )
-      .join(' · ')
+    return field.value.map((o) => String(o)).join(' · ')
   }
   return textOf(field.value)
-}
-
-function secretWord(key: string): string {
-  return te(`passport.s.${key}`) ? t(`passport.s.${key}`) : key
 }
 
 // The role is the owner's (DM-158 A): shown, never a button.
@@ -365,13 +495,22 @@ function changeable(field: Field): boolean {
       <div class="head">
         <h1>{{ t('passport.heading', { name: head?.name ?? '' }) }}</h1>
         <button
-          v-if="editable && !replacing"
+          v-if="editable && storeName"
           type="button"
           class="btn right"
+          data-test="store-open"
+          @click="openStore"
+        >
+          {{ t('passport.from_store', { store: storeName }) }}
+        </button>
+        <button
+          v-if="editable && !replacing"
+          type="button"
+          class="btn"
           data-test="replace-passport"
           @click="replacing = true"
         >
-          {{ t('passport.replace') }}
+          {{ t('passport.replace_passport') }}
         </button>
         <LiveButton :class="{ right: !editable }" :act="load" :disabled="busy" test-id="reread">
           {{ t('passport.reread') }}
@@ -384,28 +523,108 @@ function changeable(field: Field): boolean {
       </p>
       <p v-if="queued" class="hint-note ok" data-test="queued">{{ t('passport.queued') }}</p>
 
+      <!-- DM-246: "refresh from GitHub <name>": the difference, then the word -->
+      <section v-if="storeOpen" class="box store" role="dialog" data-test="store-box">
+        <b>{{ t('passport.from_store', { store: storeName }) }}</b>
+        <p v-if="!difference" class="mu">
+          <span class="spin small"></span> {{ t('passport.store_reading') }}
+        </p>
+        <template v-else>
+          <p v-if="difference.same" data-test="store-same">
+            {{ t('passport.store_same', { store: storeName }) }}
+          </p>
+          <template v-else>
+            <p data-test="store-versions">
+              {{
+                t('passport.store_versions', {
+                  store: storeName,
+                  theirs: difference.store_version ?? '—',
+                  ours: difference.base ?? '—',
+                })
+              }}
+            </p>
+            <div class="scroll">
+              <table class="diff" data-test="store-diff">
+                <thead>
+                  <tr>
+                    <th>{{ t('passport.store_field') }}</th>
+                    <th>{{ t('passport.store_ours') }}</th>
+                    <th>{{ t('passport.store_theirs', { store: storeName }) }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="change in difference.fields" :key="change.path">
+                    <td>
+                      <code>{{ change.path }}</code>
+                    </td>
+                    <td>{{ shownValue(change.panel) }}</td>
+                    <td>{{ shownValue(change.store) }}</td>
+                  </tr>
+                  <tr v-for="change in difference.secrets" :key="change.path">
+                    <td>
+                      <code>{{ change.path }}</code>
+                    </td>
+                    <td colspan="2">{{ t(`passport.store_secret.${change.change}`) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </template>
+        </template>
+        <div class="btns">
+          <LiveButton
+            v-if="difference && !difference.same"
+            look="main"
+            :act="takeStore"
+            :busy="t('live.saving')"
+            test-id="store-take"
+            >{{ t('passport.store_take') }}</LiveButton
+          >
+          <button type="button" class="btn" data-test="store-close" @click="closeStore">
+            {{ difference?.same ? t('common.close') : t('common.cancel') }}
+          </button>
+        </div>
+      </section>
+
       <!-- DM-244: the server's passport replaced by a new file -->
       <section v-if="replacing" class="box replace" data-test="replace-box">
+        <input
+          ref="picker"
+          class="hidden"
+          type="file"
+          accept=".yaml,.yml,text/yaml,application/yaml"
+          :aria-label="t('connect.choose')"
+          data-test="replace-file"
+          @change="dropNew(($event.target as HTMLInputElement).files?.[0])"
+        />
+        <div v-if="newText !== null" class="added" data-test="replace-added">
+          <span
+            ><b>{{ t('connect.added') }}</b>
+            <span data-test="replace-added-what">{{ newAdded }}</span></span
+          >
+          <span class="btns">
+            <button type="button" class="btn" data-test="replace-again" @click="picker?.click()">
+              {{ t('connect.replace_file') }}
+            </button>
+            <button type="button" class="btn" data-test="replace-remove" @click="removeNew">
+              {{ t('connect.remove_file') }}
+            </button>
+          </span>
+        </div>
         <div
+          v-else
           class="drop"
+          :class="{ over: over }"
           data-test="replace-drop"
-          @dragover.prevent
-          @drop.prevent="dropNew($event.dataTransfer?.files[0])"
+          @dragover.prevent="over = true"
+          @dragleave="over = false"
+          @drop.prevent="dropped($event)"
         >
           <b>{{ t('passport.replace_drop') }}</b>
           <span class="mu">{{ t('connect.or') }}</span>
           <button type="button" class="btn" data-test="replace-choose" @click="picker?.click()">
             {{ t('connect.choose') }}
           </button>
-          <input
-            ref="picker"
-            class="hidden"
-            type="file"
-            accept=".yaml,.yml,text/yaml,application/yaml"
-            :aria-label="t('connect.choose')"
-            data-test="replace-file"
-            @change="dropNew(($event.target as HTMLInputElement).files?.[0])"
-          />
         </div>
         <ul
           v-if="newChecked && newChecked.problems.length"
@@ -445,6 +664,7 @@ function changeable(field: Field): boolean {
           look="main"
           :act="saveMissing"
           :disabled="!missingReady"
+          :busy="t('live.saving')"
           test-id="missing-save"
           >{{ t('passport.missing_save') }}</LiveButton
         >
@@ -452,34 +672,50 @@ function changeable(field: Field): boolean {
 
       <template v-if="passport">
         <p v-if="passport.state === 'absent'" class="hint-note" data-test="state-absent">
-          {{ t('passport.absent') }}
+          {{ t('passport.absent', { store: passport.store }) }}
         </p>
-        <p v-else-if="passport.state === 'damaged'" class="hint-note err" data-test="state-damaged">
-          {{ t(`passport.damaged.${passport.reason}`) }}
-        </p>
-        <div
-          v-else-if="passport.state === 'not-recipient'"
-          class="hint-note"
-          data-test="state-not-recipient"
+        <!-- DM-246: the move from GitHub failed -- why, and the way back -->
+        <p
+          v-else-if="passport.state === 'not-moved'"
+          class="hint-note err copy-line"
+          data-test="state-not-moved"
         >
-          <div>
-            <b>{{ t('passport.not_recipient') }}</b>
-            <div class="link">
-              <code id="panel-key" data-test="panel-key">{{ passport.panel_key }}</code>
-              <CopyButton
-                :text="passport.panel_key"
-                target="panel-key"
-                :label="t('passport.copy_key')"
-                test-id="copy-key"
-              />
-            </div>
-          </div>
-        </div>
+          <span class="cdot bad"></span>
+          {{ t('passport.not_moved', { store: passport.store, said: passport.said }) }}
+          <button
+            v-if="editable"
+            type="button"
+            class="link-btn"
+            data-test="store-from-not-moved"
+            @click="openStore"
+          >
+            {{ t('passport.from_store', { store: passport.store }) }}
+          </button>
+        </p>
+        <p v-else-if="passport.state === 'unread'" class="hint-note err" data-test="state-unread">
+          {{ t('passport.unread', { version: passport.version }) }}
+        </p>
 
         <template v-else>
-          <p class="cap" data-test="version">
-            {{ t('passport.version') }} {{ passport.version }} · {{ t('passport.base') }}
-            {{ short(passport.base) }}
+          <!-- DM-246: the copy in GitHub -- one of three lines of the board -->
+          <p class="copy-line" data-test="copy">
+            <span
+              class="cdot"
+              :class="passport.copy.behind ? (passport.copy.error ? 'warn' : 'idle') : 'ok'"
+            ></span>
+            {{ t('passport.version_n', { n: passport.version }) }} ·
+            <template v-if="!passport.copy.behind">{{
+              t('passport.copy_same', { store: passport.store, n: passport.copy.version })
+            }}</template>
+            <template v-else-if="passport.copy.error">{{
+              t('passport.copy_behind', {
+                store: passport.store,
+                n: passport.copy.version ?? '—',
+                said: passport.copy.error,
+                at: at(passport.copy.next_at),
+              })
+            }}</template>
+            <template v-else>{{ t('passport.copy_coming', { store: passport.store }) }}</template>
           </p>
           <div
             v-if="passport.problems.length"
@@ -603,18 +839,43 @@ function changeable(field: Field): boolean {
                 class="f"
                 :data-test="`secret-${item.stack}.${item.key}`"
               >
-                <span class="k">{{ secretWord(item.key) }}</span>
+                <!-- changed by DM-246 (V1, the board): as the product names it, with
+                     its stack; its state; "replace" -- or its field when empty -->
+                <code class="k">{{ item.stack }}.{{ item.key }}</code>
                 <span class="sec">
-                  <span>{{ item.stack }} · {{ t(`passport.state.${item.state}`) }}</span>
-                  <button
-                    v-if="editable"
-                    type="button"
-                    class="btn"
-                    data-test="replace"
-                    @click="startSecret(item.stack, item.key, null)"
-                  >
-                    {{ t('passport.replace') }}
-                  </button>
+                  <template v-if="item.state === 'empty' && editable">
+                    <input
+                      type="text"
+                      autocomplete="off"
+                      spellcheck="false"
+                      :aria-label="pathOf(item)"
+                      :value="inlineValue(item.stack, item.key)"
+                      data-test="inline-value"
+                      @input="
+                        inlineTyped(item.stack, item.key, ($event.target as HTMLInputElement).value)
+                      "
+                    />
+                    <LiveButton
+                      look="main"
+                      :act="() => saveInline(item.stack, item.key)"
+                      :disabled="busy || inlineValue(item.stack, item.key) === ''"
+                      :busy="t('live.saving')"
+                      test-id="inline-save"
+                      >{{ t('common.save') }}</LiveButton
+                    >
+                  </template>
+                  <template v-else>
+                    <span>{{ t(`passport.state.${item.state}`) }}</span>
+                    <button
+                      v-if="editable && item.state === 'set'"
+                      type="button"
+                      class="btn"
+                      data-test="replace"
+                      @click="startSecret(item.stack, item.key, null)"
+                    >
+                      {{ t('passport.replace_secret') }}
+                    </button>
+                  </template>
                 </span>
               </div>
               <div
@@ -633,7 +894,7 @@ function changeable(field: Field): boolean {
                     data-test="replace"
                     @click="startSecret('', '', part.key)"
                   >
-                    {{ t('passport.replace') }}
+                    {{ t('passport.replace_secret') }}
                   </button>
                 </span>
               </div>
@@ -650,7 +911,9 @@ function changeable(field: Field): boolean {
             </div>
             <form v-if="secret" class="form" data-test="secret-form" @submit.prevent="saveSecret">
               <p v-if="secret.tls">{{ t(`passport.tls.${secret.tls}`) }}</p>
-              <p v-else-if="secret.known">{{ secretWord(secret.key) }} · {{ secret.stack }}</p>
+              <p v-else-if="secret.known">
+                <code>{{ secret.stack }}.{{ secret.key }}</code>
+              </p>
               <div v-else class="line">
                 <input
                   v-model="secret.stack"
@@ -667,23 +930,28 @@ function changeable(field: Field): boolean {
               </div>
               <textarea
                 v-if="secret.tls"
-                v-model="secret.value"
+                :value="secret.value"
                 autocomplete="off"
                 spellcheck="false"
                 data-test="secret-value"
+                @input="typed(($event.target as HTMLTextAreaElement).value)"
               ></textarea>
+              <!-- changed by DM-244, the customer's comfort: plain text while typed -->
               <input
                 v-else
-                v-model="secret.value"
-                type="password"
-                autocomplete="new-password"
+                :value="secret.value"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
                 data-test="secret-value"
+                @input="typed(($event.target as HTMLInputElement).value)"
               />
               <div class="line">
                 <LiveButton
                   look="main"
                   :act="saveSecret"
                   :disabled="busy || secret.value === ''"
+                  :busy="t('live.saving')"
                   test-id="secret-save"
                 >
                   {{ t('common.save') }}
@@ -698,11 +966,18 @@ function changeable(field: Field): boolean {
           <div class="actions">
             <span class="mu" data-test="apply-state"
               >{{ t(`passport.apply_state.${passport.apply.state}`) }}
-              <template v-if="passport.apply.commit">
-                · {{ short(passport.apply.commit) }}</template
+              <template v-if="passport.apply.version !== null">
+                · {{ t('passport.version_n', { n: passport.apply.version }) }}</template
               >
             </span>
-            <LiveButton v-if="editable" look="main" :act="apply" :disabled="busy" test-id="apply">
+            <LiveButton
+              v-if="editable"
+              look="main"
+              :act="apply"
+              :disabled="busy"
+              :busy="t('live.saving')"
+              test-id="apply"
+            >
               {{ t('passport.apply') }}
             </LiveButton>
           </div>
@@ -761,5 +1036,58 @@ details.box summary {
 }
 .hidden {
   display: none;
+}
+.replace .drop.over {
+  border-color: var(--ac);
+  background: var(--ac-bg);
+}
+.store {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  margin-bottom: 16px;
+  min-width: 0;
+}
+.store .scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.store table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.store td,
+.store th {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--bd);
+  word-break: break-word;
+}
+.copy-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cdot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 8px;
+  background: var(--mu);
+}
+.cdot.ok {
+  background: var(--ok);
+}
+.cdot.warn {
+  background: var(--warn);
+}
+.cdot.bad {
+  background: var(--err);
+}
+code.k {
+  word-break: break-all;
+  min-width: 0;
 }
 </style>

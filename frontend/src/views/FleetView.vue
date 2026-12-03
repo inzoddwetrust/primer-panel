@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useApi } from '../api/client'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
+import StoreEvery from '../components/StoreEvery.vue'
 import { attentionOf, awaitingFresh, updateDue, type FleetServer } from '../fleet'
 import { useMeStore } from '../stores/me'
 import { ago, date, dayAndTime } from '../when'
@@ -83,16 +84,16 @@ const summary = computed(() => {
   }
 })
 
-// "Подключить сервер": the project to connect to -- the one project the
-// person may add a server to, or the list of projects to choose.
-const connect = computed(() => {
-  const mine = (me.value?.projects ?? []).filter(
-    (p) => me.value?.is_superadmin || p.permissions.includes('servers'),
-  )
-  return mine.length === 1
-    ? { name: 'add-server', params: { projectId: mine[0]!.project.id } }
-    : { name: 'projects' }
-})
+// "Подключить сервер": the connection's own screen, its project chosen there
+// (changed by DM-244, the customer's comfort: not the list of projects).
+const connect = { name: 'connect' }
+const storeOpen = ref(false)
+// shown to who may add a server somewhere
+const mayConnect = computed(
+  () =>
+    (me.value?.is_superadmin ?? false) ||
+    (me.value?.projects ?? []).some((p) => p.permissions.includes('servers')),
+)
 
 function lastAction(server: FleetServer): string {
   const verdict = server.verdict
@@ -105,10 +106,26 @@ function lastAction(server: FleetServer): string {
   <main class="wrap fleet">
     <div class="head">
       <h1>{{ t('fleet.heading') }}</h1>
-      <RouterLink class="btn main right" :to="connect" data-test="connect">{{
-        t('fleet.connect')
-      }}</RouterLink>
+      <button
+        v-if="me?.store && (me.is_superadmin || mayConnect)"
+        type="button"
+        class="btn right"
+        data-test="store-every-open"
+        @click="storeOpen = true"
+      >
+        {{ t('fleet.store_button', { store: me.store }) }}
+      </button>
+      <RouterLink
+        v-if="mayConnect"
+        class="btn main"
+        :class="{ right: !me?.store }"
+        :to="connect"
+        data-test="connect"
+        >{{ t('fleet.connect') }}</RouterLink
+      >
     </div>
+    <!-- DM-246: every server's passport against its copy in GitHub -->
+    <StoreEvery v-if="storeOpen && me?.store" :store="me.store" @close="storeOpen = false" />
     <ApiErrorNote v-if="error" :error="error" />
     <template v-if="servers === null">
       <div class="cards" aria-busy="true" data-test="loading">

@@ -17,6 +17,7 @@ describe('the projects', () => {
     expect(plain.wrapper.get('[data-test="projects"]').text()).toContain('A')
     expect(plain.wrapper.get('[data-test="projects"]').text()).toContain('service')
     expect(plain.wrapper.find('[data-test="new-project"]').exists()).toBe(false)
+    expect(plain.wrapper.find('[data-test="open-new-project"]').exists()).toBe(false)
     const none = await page(ProjectsView, {}, ME(false), { 'GET /api/v1/projects': [] })
     expect(none.wrapper.find('[data-test="no-projects"]').exists()).toBe(true)
   })
@@ -29,6 +30,9 @@ describe('the projects', () => {
           status: 409,
         }),
     })
+    // changed by DM-244, the customer's comfort: the form is closed at first
+    expect(wrapper.find('[data-test="new-project"]').exists()).toBe(false)
+    await wrapper.get('[data-test="open-new-project"]').trigger('click')
     await wrapper.get('[data-test="slug"]').setValue('a')
     await wrapper.get('[data-test="name"]').setValue('A')
     await wrapper.get('[data-test="repo"]').setValue('git@github.com:o/a.git')

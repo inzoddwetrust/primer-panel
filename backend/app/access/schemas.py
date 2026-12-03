@@ -159,6 +159,9 @@ class MeOut(Answer):
     panel_grants: list[str]
     # DM-229: the language the person chose, None -- none chosen
     language: str | None
+    # DM-246: the name of primer-ops' repository, as the screens say it
+    # ("Обновить из GitHub <name>") -- the last part of OPS_REPO
+    store: str
 
 
 LANGUAGE = r"^[a-z]{2,3}$"

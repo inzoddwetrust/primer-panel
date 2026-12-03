@@ -8,9 +8,10 @@ The lifespan runs the access checks of ``app.access.startup`` before the
 first request and disposes of the engine and closes Redis at the end.
 """
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from functools import partial
 
 import httpx
@@ -43,6 +44,9 @@ from app.fleet.router import router as fleet_router
 from app.ops.replace import router as replace_router
 from app.ops.repo import OpsPlaces, OpsRepo
 from app.ops.router import router as passport_router
+from app.passports.storage import fleet_router as every_store_router
+from app.passports.storage import router as store_router
+from app.passports.work import worker
 from app.runs.router import router as runs_router
 from app.seams import PROVIDES, requires_satisfied, settings_values
 from primer_report import Limits, PrimerReport, Seams
@@ -54,6 +58,11 @@ SERVICE = "primer-panel"
 MAX_UPLOAD_MB = 1
 
 logger = logging.getLogger(__name__)
+
+
+BACKGROUND = True
+"""The passports' background work runs in the app (DM-246); the tests turn it
+off and run its rounds themselves (``work_once``)."""
 
 
 def create_app(
@@ -98,10 +107,19 @@ def create_app(
                 "ctx": {"edition": settings.edition, "script_head": head},
             },
         )
+        work = None
         try:
             await check_at_start(engine, redis, settings, head)
+            if BACKGROUND:
+                # DM-246: the passports' background work -- the box's files,
+                # the copies in primer-ops, the move after migration 0007
+                work = asyncio.create_task(worker(core, core.wake))
             yield
         finally:
+            if work is not None:
+                work.cancel()
+                with suppress(asyncio.CancelledError):
+                    await work
             await engine.dispose()
             await redis.aclose()
             if comms is not None:
@@ -136,6 +154,8 @@ def create_app(
     app.include_router(servers_router)
     app.include_router(connect_router)  # DM-241
     app.include_router(replace_router)  # DM-244
+    app.include_router(store_router)  # DM-246
+    app.include_router(every_store_router)  # DM-246
     app.include_router(agent_router)
     app.include_router(fleet_router)
     app.include_router(runs_router)
