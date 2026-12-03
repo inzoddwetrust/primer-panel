@@ -16,6 +16,7 @@ from app.access.permissions import ALL, Permission
 from app.access.router import router
 from app.access.rules import AnyActor, Rule
 from app.agent.connect import router as connect_router
+from app.agent.manage import router as manage_router
 from app.agent.people import router as servers_router
 from app.agent.router import router as agent_router
 from app.fleet.router import router as fleet_router
@@ -237,7 +238,9 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
     counts are by router, in the order of ``every``. Changed by DM-244, by the
     dispatcher's word: the replacement of a passport (two routes of a router of
     its own). Changed by DM-246, by the dispatcher's word: "refresh from the
-    store" (two routes of a router of its own, two more for every server)."""
+    store" (two routes of a router of its own, two more for every server).
+    Changed by DM-252, by the dispatcher's word: a server's role changed and a
+    server removed (two routes of a router of their own)."""
     # The machine's verbs are actions, each with its permission or READ.
     assert {action.value for action in MACHINE_VERBS} == set(VERBS)
     assert set(ACTION_PERMISSION) == set(Action)
@@ -265,11 +268,12 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
         *replace_router.routes,
         *store_router.routes,
         *every_store_router.routes,
+        *manage_router.routes,
     ]
     counted = _rules_of(every)
     # login 3, servers 7, agent 8, fleet 2, runs 3, passport 4, connect 4,
-    # replace 2, store 2, the store of every server 2
-    assert len(counted) == len(_routes()) + 3 + 7 + 8 + 2 + 3 + 4 + 4 + 2 + 2 + 2
+    # replace 2, store 2, the store of every server 2, the role and the removal 2
+    assert len(counted) == len(_routes()) + 3 + 7 + 8 + 2 + 3 + 4 + 4 + 2 + 2 + 2 + 2
     assert set(counted.values()) == {1}, counted
     for route in every:
         assert isinstance(route, APIRoute)

@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent import queue
 from app.agent.box import AgentRefusalError
+from app.agent.manage import removed_by_verdict
 from app.agent.models import Event, Run, Verdict
 from app.agent.signature import public_key, verdict_holds
 from app.core.errors import ErrorClass, PanelError
@@ -153,6 +154,11 @@ async def keep_verdict(
         .on_conflict_do_nothing(index_elements=["run_id"])
     )
     await queue.finish(session, run)
+    # DM-252: the destroy --all a removal waits for, green and verified --
+    # the server goes with its history
+    await removed_by_verdict(
+        session, server.id, run.command_id, verified and verdict.result == "green"
+    )
     if not verified:
         logger.warning(
             "a verdict whose signature does not hold, kept unverified",

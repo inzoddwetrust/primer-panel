@@ -134,6 +134,13 @@ class OldCopy(BaseModel):
     why: str | None
 
 
+class Removal(BaseModel):
+    command: uuid.UUID
+    state: str
+    run_id: str | None
+    result: str | None
+
+
 class FleetServer(BaseModel):
     id: uuid.UUID
     name: str
@@ -156,6 +163,9 @@ class FleetServer(BaseModel):
     # DM-246 (B4): the server runs on an older copy of its passport -- the
     # version it took, the one the Panel holds, why it took no newer
     old_copy: OldCopy | None = None
+    # DM-252: the destroy --all the server's removal waits for -- the command,
+    # its state, and its run's result once it ended (red: the server stays)
+    removal: Removal | None = None
     # DM-238: the server's components as the machine says them (machine,
     # product, brand by slot, services -- TZ of the machine 0.7.47 Q) and the
     # parts of the machine -- its own form, as it comes (an unmeasured part
@@ -336,6 +346,26 @@ def _resources(snapshot: BoxSnapshot | None) -> ResourcesRef | None:
     return ResourcesRef(disk=disks, memory=memory)
 
 
+async def _removals(
+    session: AsyncSession, servers: list[Server]
+) -> dict[uuid.UUID, Removal]:
+    """The removal each server waits for (DM-252)."""
+    waiting = {s.removal_command: s.id for s in servers if s.removal_command}
+    if not waiting:
+        return {}
+    found: dict[uuid.UUID, Removal] = {}
+    rows = await session.execute(
+        select(Command.id, Command.state, Command.run_id, Verdict.body["result"].astext)
+        .outerjoin(Verdict, Verdict.run_id == Command.run_id)
+        .where(Command.id.in_(list(waiting)))
+    )
+    for command, state, run_id, result in rows.all():
+        found[waiting[command]] = Removal(
+            command=command, state=state, run_id=run_id, result=result
+        )
+    return found
+
+
 async def _old_copies(
     session: AsyncSession, ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, OldCopy]:
@@ -431,6 +461,7 @@ async def describe(
     }
     updates = await _machine_updates(session, ids)
     copies = await _old_copies(session, ids)
+    removals = await _removals(session, [s for s, _, _ in rows])
     now = datetime.now(UTC)
     fleet: list[FleetServer] = []
     for server, project, state in rows:
@@ -479,6 +510,7 @@ async def describe(
                 machine_parts=_machine_parts(snapshot),
                 machine_update=updates.get(server.id),
                 old_copy=copies.get(server.id),
+                removal=removals.get(server.id),
                 health=_health(snapshot),
                 ssl=_ssl(server.id, snapshot),
                 measured_at=None if snapshot is None else snapshot.measured_at,

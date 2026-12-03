@@ -228,6 +228,38 @@ describe('the page of a passport', () => {
     expect(wrapper.find('[data-test="store-box"]').exists()).toBe(false)
   })
 
+  it('changes the role, the owner alone; a refusal said by the machine rules (DM-252)', async () => {
+    const ROLE = 'POST /api/v1/servers/s1/role'
+    const owner = me(['passport'], true)
+    const { wrapper, asked } = await open(
+      {
+        [PASSPORT]: ready(),
+        [ROLE]: () =>
+          new Response(
+            JSON.stringify({
+              error: {
+                class: 'invalid',
+                message: 'the passport is refused as prod: product.ref [R4.ref-tag]',
+              },
+            }),
+            { status: 422 },
+          ),
+      },
+      owner,
+    )
+    await wrapper.get('[data-test="role-open"]').trigger('click')
+    expect(wrapper.get('[data-test="role-from-to"]').text()).toBe('Now: test. Will be: production.')
+    await wrapper.get('[data-test="role-go"]').trigger('click')
+    await flushPromises()
+    expect(asked.filter((a) => a.method === 'POST').map((a) => a.body)).toEqual([
+      { role: 'prod', base: BASE },
+    ])
+    expect(wrapper.get('[data-test="role-rules"]').text()).toContain('product.ref: passport rule 4')
+    // no owner -- no button
+    const plain = await open({ [PASSPORT]: ready() })
+    expect(plain.wrapper.find('[data-test="role-open"]').exists()).toBe(false)
+  })
+
   it.each([
     // changed by DM-246: the passport is the Panel's -- none, one whose move
     // from GitHub failed, one whose secrets the Panel's key does not open

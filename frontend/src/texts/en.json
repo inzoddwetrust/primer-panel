@@ -1125,5 +1125,27 @@
   },
   "live": {
     "saving": "Saving…"
+  },
+  "remove": {
+    "title": "Remove the server {name}",
+    "panel": "Only from the Panel — the server goes on working, the Panel forgets it",
+    "destroy": "First tear down everything on the server (destroy --all: the product, volumes, secrets), then remove it from the Panel",
+    "history": "The passport stays in GitHub {store} as its history.",
+    "agent": "The machine's agent stays on the server and keeps knocking at the Panel — the Panel will not answer it. Take the machine off the server yourself, or tear the server down.",
+    "sure": "I understand what I am doing",
+    "go": "Remove",
+    "open": "Remove the server",
+    "going": "Tearing everything down on the server, then removing it from the Panel",
+    "failed": "The teardown failed — the server stays in the Panel.",
+    "again": "Repeat",
+    "run": "the run"
+  },
+  "role": {
+    "title": "Change the role",
+    "from_to": "Now: {from}. Will be: {to}.",
+    "means_prod": "Only people with the right “Deploy: prod” will deploy; on prod the product's version is a release tag.",
+    "means_test": "People with the right “Deploy: test” will deploy.",
+    "go": "Change the role",
+    "open": "Change the role"
   }
 }

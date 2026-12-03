@@ -642,6 +642,44 @@ describe('a server’s card', () => {
     )
   })
 
+  it('removes a server: only from the Panel, or destroy --all first (DM-252)', async () => {
+    const owner = { ...ME, is_superadmin: true, store: 'primer-ops' }
+    const { wrapper, asked } = await page(ServerView, { serverId: 's1' }, owner, {
+      ...answers(standing('test'), {}),
+      'DELETE /api/v1/servers/s1': { removed: false, command: { id: 'c9' } },
+    })
+    await wrapper.get('[data-test="remove-server"]').trigger('click')
+    expect(wrapper.get('[data-test="remove-agent"]').text()).toContain('keeps knocking')
+    const go = () => wrapper.get('[data-test="remove-go"]').element as HTMLButtonElement
+    expect(go().disabled).toBe(true)
+    await wrapper.get('[data-test="remove-destroy"]').setValue(true)
+    await wrapper.get('[data-test="remove-sure"]').setValue(true)
+    expect(go().disabled).toBe(false)
+    await wrapper.get('[data-test="remove-go"]').trigger('click')
+    await flushPromises()
+    expect(asked.filter((a) => a.method === 'DELETE').map((a) => a.body)).toEqual([
+      { how: 'destroy', confirmed: true },
+    ])
+    // one without the permission servers sees no removal
+    const member = { ...ME, is_superadmin: false, projects: [] }
+    const plain = await page(ServerView, { serverId: 's1' }, member, answers(standing('test'), {}))
+    expect(plain.wrapper.find('[data-test="remove-server"]').exists()).toBe(false)
+  })
+
+  it('says a removal going, and one whose teardown failed (DM-252)', async () => {
+    const going = await card({
+      ...standing('test'),
+      removal: { command: 'c9', state: 'taken', run_id: null, result: null },
+    })
+    expect(going.wrapper.get('[data-test="removal"]').text()).toContain(BUILT_IN.en?.remove.going)
+    expect(going.wrapper.find('[data-test="remove-server"]').exists()).toBe(false)
+    const red = await card({
+      ...standing('test'),
+      removal: { command: 'c9', state: 'done', run_id: 'r1', result: 'red' },
+    })
+    expect(red.wrapper.get('[data-test="removal"]').text()).toContain(BUILT_IN.en?.remove.failed)
+  })
+
   it('copies each chosen database, one command each, all chosen at first (DM-238)', async () => {
     const server = components('test')
     const both = {

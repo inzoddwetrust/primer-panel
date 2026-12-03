@@ -6,6 +6,7 @@ import { apiPath } from '../api/paths'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConfirmBox from '../components/ConfirmBox.vue'
 import LiveButton from '../components/LiveButton.vue'
+import RoleChange from '../components/RoleChange.vue'
 import SecretsBox from '../components/SecretsBox.vue'
 import { draftOf, dropDraft, keepDraft } from '../drafts'
 import { codeText } from '../codes'
@@ -79,6 +80,14 @@ async function act(run: () => Promise<unknown>): Promise<boolean> {
   } finally {
     busy.value = false
   }
+}
+
+// --- DM-252: the role --------------------------------------------------------
+const roleOpen = ref(false)
+
+async function roleChanged(): Promise<void> {
+  roleOpen.value = false
+  await load() // the head and the passport, both of the new role
 }
 
 // --- DM-246: "refresh from GitHub <name>" ---------------------------------
@@ -494,10 +503,21 @@ function changeable(field: Field): boolean {
       </div>
       <div class="head">
         <h1>{{ t('passport.heading', { name: head?.name ?? '' }) }}</h1>
+        <!-- DM-252: the role, the owner's alone -->
+        <button
+          v-if="me.me?.is_superadmin && shown(passport) && head && head.role !== 'preview'"
+          type="button"
+          class="btn right"
+          data-test="role-open"
+          @click="roleOpen = true"
+        >
+          {{ t('role.open') }}
+        </button>
         <button
           v-if="editable && storeName"
           type="button"
-          class="btn right"
+          class="btn"
+          :class="{ right: !me.me?.is_superadmin }"
           data-test="store-open"
           @click="openStore"
         >
@@ -522,6 +542,15 @@ function changeable(field: Field): boolean {
         {{ t('passport.saved') }} {{ saved.version }}
       </p>
       <p v-if="queued" class="hint-note ok" data-test="queued">{{ t('passport.queued') }}</p>
+
+      <RoleChange
+        v-if="roleOpen && head && shown(passport)"
+        :server-id="serverId"
+        :role="head.role"
+        :base="passport.base"
+        @close="roleOpen = false"
+        @changed="roleChanged"
+      />
 
       <!-- DM-246: "refresh from GitHub <name>": the difference, then the word -->
       <section v-if="storeOpen" class="box store" role="dialog" data-test="store-box">

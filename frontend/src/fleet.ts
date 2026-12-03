@@ -7,6 +7,8 @@ export interface FleetServer {
   connected?: boolean
   // DM-246 (B4): the server runs on an older copy of its passport
   old_copy?: { running: number; newest: number; why: string | null } | null
+  // DM-252: the destroy --all the server's removal waits for
+  removal?: { command: string; state: string; run_id: string | null; result: string | null } | null
   id: string
   name: string
   role: string

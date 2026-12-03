@@ -1,52 +1,40 @@
-"""The routes of a server's passport (DM-158).
+"""The routes of a server's passport (DM-158; changed by DM-246: the passport
+and its secrets are kept in the Panel's own base -- ``app.passports``).
 
     GET  /api/v1/servers/{id}/passport          any member of the project
     PUT  /api/v1/servers/{id}/passport/field    ``passport``
     PUT  /api/v1/servers/{id}/passport/secret   ``passport``
     POST /api/v1/servers/{id}/passport/apply    ``passport``
 
-- **States of the reading**: ``ready`` (the view of ``app.ops.passport``, the
-  commit it was read at as ``base``), ``invalid`` (the same view of a passport
-  the pinned machine's loader refuses, with its findings -- paths and codes,
-  no values: an edit whose result passes mends it), ``absent`` (no such file in
-  ``primer-ops``), ``not-recipient`` (the Panel's age key does not open it --
-  its public key is shown, for the owner to add). Changed by DM-241: no
-  ``file`` -- every server of the fleet has its passport in the Panel (the
-  owner's word of 30.11; the Panel's own box, R-25, is in no fleet). ``damaged``
-  (changed by DM-158 B): the file is no sops file the Panel decrypts
-  (``reason: sops-damaged``) or the path is no file (``not-a-file``) -- what
-  lies in primer-ops is wrong, not the request; an edit and "apply" answer it
-  409.
-- **An edit** is one commit under the Panel's lock of ``primer-ops`` (a
-  Postgres advisory lock: one operation on the clone at a time); its message
-  names the server, the version, the path -- never a value -- and the person
-  in the trailer ``Edited-By: <user id>``. ``server.name``, ``server.role``,
+- **States of the reading**: ``ready`` (the view of ``app.ops.passport``, its
+  version as ``base``; its copy in GitHub -- ``copy``, the name of the
+  repository -- ``store``), ``invalid`` (the same view of a passport the
+  pinned machine's loader refuses, with its findings -- paths and codes, no
+  values: an edit whose result passes mends it), ``absent`` (no passport of
+  the server in the base), ``not-moved`` (its move from primer-ops after
+  migration 0007 failed -- and why), ``unread`` (its secrets do not open with
+  the Panel's key). A secret is ``set``, ``switched_off`` or ``empty`` (named,
+  no value typed yet).
+- **An edit** is one version of the base, in one transaction under the row's
+  lock, asked on ``base`` -- the version the person read: another version at
+  the row refuses it 409, no merge. ``server.name``, ``server.role``,
   ``version`` and the secrets are not the field route's, by their path, one
-  under it or one above it (``UNTOUCHABLE``, DM-211); the result must pass the
-  pinned machine's loader,
-  or the edit is refused 422 with its findings. It carries
-  ``base``, the commit the person read: when the server's file differs at the
-  head from what it was at ``base``, the edit is refused 409 -- no merge. A
-  push the remote refuses (someone pushed past the Panel) is tried again on
-  the new head while the file there is still the one of ``base``, three times
-  at most.
+  under it or one above it (``UNTOUCHABLE``, DM-211); the whole passport must
+  pass the pinned machine's loader, or the edit is refused 422 with its
+  findings. No ``git`` nor ``sops`` runs on its way: the box's file and the
+  copy in primer-ops follow in the background (``app.passports.work``); the
+  audit row names the path and the version, never a value.
 - **"Apply"** is the command ``update`` of the queue, through the one way in
   (``app.agent.people.enqueue``: not a button, prod's "are you sure?"), with
-  the permission ``passport`` (PRIMER-PANEL-TZ-1). Changed by DM-158 B: it
-  reads primer-ops first (503 when it is out of reach) and refuses 409 a
-  passport the box's ``update`` would fail on -- ``absent``, ``damaged``,
-  ``invalid`` (``UNAPPLIABLE``); the permission is asked before anything that
-  tells the state. It is **applied** when the
-  newest green verified verdict whose ``fetch_passport`` read ``primer-ops``
-  read the server's file as it is at the head: the same blob at its
-  ``ops_commit`` (contract 2, the step's fact).
-- **The database over primer-ops** (DM-211): a route lets its transaction go
-  before it waits for the lock -- no connection of the pool and no lock of the
-  project's row is held while ``git``, ``ssh`` or ``sops`` run -- and takes
-  the project again (``write_scope``, locked, read anew) in the transaction
-  that writes: an edit before its push, "apply" where it queues. The lock is
-  waited for ``OPS_WAIT_S`` at most: ``primer-ops is busy`` (503). A refusal of
-  ``git`` answers 503 with the class of its cause, never what it said.
+  the permission ``passport`` (PRIMER-PANEL-TZ-1); it refuses 409 a passport
+  the base has not or the machine's loader refuses (``UNAPPLIABLE``). It is
+  **applied** when the newest green verified verdict whose ``fetch_passport``
+  took it from the Panel (``source: panel``) names its version or a later one.
+- **primer-ops on a person's button** (``app.passports.storage``, "refresh
+  from GitHub"): it waits for the lock of primer-ops ``OPS_WAIT_S`` at most --
+  ``primer-ops is busy`` (503); a refusal of ``git`` answers 503 with the
+  class of its cause, never what it said; one of ``sops`` -- ``encryption``,
+  with its words.
 - No answer, log line or audit row carries a secret's value.
 """
 

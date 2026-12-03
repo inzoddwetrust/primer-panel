@@ -19,7 +19,7 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -76,5 +76,7 @@ class Server(Base):
     box_id: Mapped[str | None] = mapped_column(String(64), unique=True)
     box_key_public: Mapped[str | None] = mapped_column(String(64))
     age_key_public: Mapped[str | None] = mapped_column(String(62))
+    # DM-252: the destroy --all whose green verdict removes the server
+    removal_command: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     registered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     detached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

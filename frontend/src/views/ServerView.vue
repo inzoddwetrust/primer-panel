@@ -20,6 +20,7 @@ import ConnectBox from '../components/ConnectBox.vue'
 import InstalledBox from '../components/InstalledBox.vue'
 import InstallState from '../components/InstallState.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
+import RemoveServer from '../components/RemoveServer.vue'
 import { attentionOf, awaitingFresh, type FleetServer } from '../fleet'
 import { shown, type Passport } from '../passport'
 import type { KeyWait } from '../run'
@@ -277,6 +278,25 @@ function say(text: Text): string {
 
 // Queued from a window: the command's screen, at once. Several (a copy of
 // each chosen database, DM-238) -- a command each, the screen of the first.
+// DM-252: who may remove the server -- the permission `servers` of its project
+const removing = ref(false)
+const mayRemove = computed(() => {
+  const found = head.value
+  const mine = me.value
+  if (!found || !mine) return false
+  return (
+    mine.is_superadmin ||
+    mine.projects.some(
+      (p) => p.project.id === found.project.id && p.permissions.includes('servers'),
+    )
+  )
+})
+
+async function removalQueued(): Promise<void> {
+  removing.value = false
+  await load()
+}
+
 // DM-246, the board "Установка": an installation running and none green yet
 const firstInstall = computed(
   () =>
@@ -486,6 +506,21 @@ function sslLine(found: FleetServer): string {
           :retry="retryInstall"
         />
         <KeyWaitNote v-if="keyWait" :wait="keyWait" :server-id="serverId" />
+        <!-- DM-252: the removal the server waits for -- going, or failed -->
+        <section
+          v-if="head.removal"
+          class="hint-note"
+          :class="head.removal.result === 'red' ? 'err' : 'warn'"
+          data-test="removal"
+        >
+          <b v-if="head.removal.result === 'red'">{{ t('remove.failed') }}</b>
+          <b v-else>{{ t('remove.going') }}</b>
+          <RouterLink
+            :to="{ name: 'command', params: { serverId, commandId: head.removal.command } }"
+            data-test="removal-command"
+            >{{ t('remove.run') }}</RouterLink
+          >
+        </section>
         <!-- DM-246 (B4): the server runs on an older copy of its passport -->
         <section v-if="head.old_copy" class="hint-note warn old-copy" data-test="old-copy">
           <div>
@@ -609,6 +644,25 @@ function sslLine(found: FleetServer): string {
               </div>
             </div>
           </div>
+          <!-- DM-252: the removal of the server, at the end of the actions -->
+          <div v-if="mayRemove && !head.removal" class="remove-line">
+            <button
+              type="button"
+              class="btn danger"
+              data-test="remove-server"
+              @click="removing = true"
+            >
+              {{ t('remove.open') }}
+            </button>
+          </div>
+          <RemoveServer
+            v-if="removing"
+            :server-id="serverId"
+            :name="head.name"
+            :store="me?.store ?? ''"
+            @close="removing = false"
+            @queued="removalQueued"
+          />
         </section>
       </div>
 
