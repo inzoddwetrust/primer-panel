@@ -32,7 +32,6 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
-import pridem
 from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -40,6 +39,7 @@ from sqlalchemy import select
 from app.access.permissions import Permission
 from app.access.rules import ProjectWrite, Scope, ServerRead, ServerScope, ServerWrite
 from app.agent.models import Command, CommandState, RegistrationToken
+from app.agent.verbs import MACHINE_PIN
 from app.audit.models import ActorKind
 from app.audit.service import record
 from app.config import Settings
@@ -176,7 +176,7 @@ def command_line(token: str, settings: Settings) -> str:
     form: ``PRIDEM_REGISTER_TOKEN``, ``PRIDEM_PANEL``). The token is in the
     environment, never an argument (DM-139); the line starts with a space,
     which keeps it out of root's bash history on Ubuntu (DM-157)."""
-    install = f"{RELEASES}/v{pridem.__version__}/install.sh"
+    install = f"{RELEASES}/{MACHINE_PIN}/install.sh"  # changed by DM-252
     return (
         f" curl -fsSLO {install} && PRIDEM_REGISTER_TOKEN={token} "
         f"PRIDEM_PANEL={settings.api_origin} bash install.sh"

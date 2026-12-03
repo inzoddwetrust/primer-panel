@@ -243,6 +243,10 @@ describe('a server’s card', () => {
     // Changed by DM-238, by the dispatcher's word: the updates left the
     // actions for the components' own buttons -- written out the same way;
     // the claim is the same.
+    // Changed by DM-252, by the dispatcher's word: on test the product's
+    // update puts the version typed (the passport's ref at first) by deploy,
+    // and a test box rolls back too (the machine's DM-248); the claim is the
+    // same.
     const expected: Record<
       string,
       Record<string, { verb: string; args: Record<string, unknown> }>
@@ -261,7 +265,8 @@ describe('a server’s card', () => {
         destroy: { verb: 'destroy', args: { confirm: 'alpha-test' } },
         'update-machine': { verb: 'self-update', args: { tag: 'v0.1.13' } },
         'update-brand': { verb: 'update', args: { component: 'brand' } },
-        'update-shop': { verb: 'update', args: { component: 'shop' } },
+        'update-shop': { verb: 'deploy', args: { ref: 'dev' } },
+        rollback: { verb: 'rollback', args: {} },
         'update-store': { verb: 'update', args: { component: 'store' } },
         'restart-shop': { verb: 'restart', args: { stack: 'shop' } },
         'stop-shop': { verb: 'stop', args: { stack: 'shop' } },
@@ -322,11 +327,9 @@ describe('a server’s card', () => {
   it('has the buttons of its role; an update is at each component, none in the actions', async () => {
     // changed by DM-238: no update, deploy or machine update in the actions
     const test = await card(components('test'))
-    expect(ids(test.wrapper, 'product')).toEqual(['seed'])
+    // changed by DM-252 (the machine's DM-248): a test box rolls back anywhere
+    expect(ids(test.wrapper, 'product')).toEqual(['rollback', 'seed'])
     expect(ids(test.wrapper, 'server')).toEqual(['doctor', 'gc'])
-    expect(test.wrapper.get('[data-test="group-product"]').text()).toContain(
-      BUILT_IN.en?.act.note.no_rollback,
-    )
     const prod = await card(components('prod'))
     expect(ids(prod.wrapper, 'product')).toEqual(['rollback'])
     expect(prod.wrapper.get('[data-test="button-rollback"]').text()).toBe('Roll back to v1.0.0')
@@ -586,6 +589,19 @@ describe('a server’s card', () => {
     expect(connected.wrapper.find('[data-test="installed"]').exists()).toBe(true)
   })
 
+  it('puts the version typed on test, the passport ref at first, none without it (DM-252)', async () => {
+    const { wrapper } = await card(components('test'))
+    await wrapper.get('[data-test="button-update-shop"]').trigger('click')
+    const field = wrapper.get('[data-test="dialog-field"]')
+    expect((field.element as HTMLInputElement).value).toBe('dev')
+    const go = () => wrapper.get('[data-test="dialog-confirm"]').element as HTMLButtonElement
+    expect(go().disabled).toBe(false)
+    await field.setValue('')
+    expect(go().disabled).toBe(true) // the version is needed
+    await field.setValue('a1b2c3d')
+    expect(go().disabled).toBe(false)
+  })
+
   it('says the installation going, stopped, and a server on an old copy (DM-246)', async () => {
     const run = (extra: Partial<RunRow>): RunRow => ({
       run_id: '2026-12-02T10:00:00Z-ab01',
@@ -601,11 +617,14 @@ describe('a server’s card', () => {
     const going = await card(components('test'), {
       'GET /api/v1/servers/s1/runs': [run({})],
       'GET /api/v1/servers/s1/runs/2026-12-02T10:00:00Z-ab01': {
-        progress: { done: 8, current: { name: 'build', stack: 'shop' } },
+        progress: { done: 8, current: { name: 'build', stack: 'shop', index: 9, total: 31 } },
       },
     })
     await flushPromises()
-    expect(going.wrapper.get('[data-test="install-step"]').text()).toBe('step 9 · 4 min going')
+    // changed by DM-252: "of M" by the machine's index and total
+    expect(going.wrapper.get('[data-test="install-step"]').text()).toBe(
+      'step 9 of 31 · 4 min going',
+    )
     expect(going.wrapper.get('[data-test="install-now"]').text()).toContain('Now:')
     // the first installation: no parts of the machine on the card
     expect(going.wrapper.find('[data-test^="part-"]').exists()).toBe(false)

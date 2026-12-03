@@ -97,10 +97,16 @@ describe('the updates of the components', () => {
   })
 
   it('the product: update <product> on test and preview, a release tag on prod', () => {
+    // changed by DM-252 (the owner's word in DM-248): on test and preview the
+    // version typed, the passport's ref at first, by deploy -- never inactive
     for (const role of ['test', 'preview']) {
       const update = productAct(at(role))
-      expect(update?.verb, role).toBe('update')
-      expect(update?.dialog.args(null), role).toEqual({ component: 'shop' })
+      expect(update?.verb, role).toBe('deploy')
+      expect(update?.off, role).toBeNull()
+      const ref = (components().product as { ref: string }).ref
+      expect(update?.dialog.field?.initial, role).toBe(ref)
+      expect(update?.dialog.field?.required, role).toBe(true)
+      expect(update?.dialog.args(null, 'a1b2c3d'), role).toEqual({ ref: 'a1b2c3d' })
     }
     const deploy = productAct(at('prod'))
     expect(deploy?.verb).toBe('deploy')

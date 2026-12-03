@@ -93,8 +93,8 @@ class Repeat(BaseModel):
 class Progress(BaseModel):
     """How far a run is, by its own lines (DM-246, the board "Установка"):
     the steps that ended, and the one running now (its name and stack) --
-    none between two steps. How many steps the plan has, the machine does not
-    say before its verdict: no "of N" here."""
+    none between two steps. Changed by DM-252: and its ``index`` and
+    ``total`` of the main phase, as the machine says them since DM-250."""
 
     done: int
     current: dict[str, object] | None
@@ -109,6 +109,10 @@ def progress_of(lines: list[tuple[int, object]]) -> Progress:
         kind = line.get("event")
         if kind == "step_started":
             current = {"name": line.get("name"), "stack": line.get("stack")}
+            # DM-252 (the machine's DM-250): "step N of M" of the main phase
+            for part in ("index", "total"):
+                if isinstance(line.get(part), int):
+                    current[part] = line[part]
         elif kind == "step_finished":
             done += 1
             current = None

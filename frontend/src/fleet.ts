@@ -76,7 +76,8 @@ export interface Components {
         stack: string
         release: string | Unmeasured
         ref: string
-        kind: 'branch' | 'tag'
+        // DM-252 (the machine's DM-248): a test box takes any ref
+        kind: 'branch' | 'tag' | 'commit'
         instance?: string
         // DM-241: the run that put the instance on the server
         instance_set?: { at: string; run_id: string; via: string; command?: string }

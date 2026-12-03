@@ -13,6 +13,9 @@ The box is ``tests.fake_box``: a box of contract 4, signing every request.
 The SQL of these tests carries the tests' own values only."""
 # ruff: noqa: S608
 
+import re
+from pathlib import Path
+
 import pytest
 from pridem.protocol import verdict_bytes
 
@@ -152,8 +155,8 @@ def test_the_releases_the_panel_knows_are_written_out() -> None:
     pin to v0.1.13 adds its row. Changed by DM-238, by the dispatcher's word:
     the raise to v0.1.14 adds its row. Changed by DM-241, by the dispatcher's
     word: the raise to v0.1.15 adds its row. Changed by DM-244, by the
-    dispatcher's word: the raise to v0.1.16 adds its row."""
-    import pridem
+    dispatcher's word: the raise to v0.1.16 adds its row. Changed by DM-252, by
+    the dispatcher's word: the raise to v0.1.18 adds v0.1.17 and v0.1.18."""
 
     assert verbs.MACHINE_RELEASES == (
         "v0.1.12",
@@ -161,5 +164,16 @@ def test_the_releases_the_panel_knows_are_written_out() -> None:
         "v0.1.14",
         "v0.1.15",
         "v0.1.16",
+        "v0.1.17",
+        "v0.1.18",
     )
-    assert verbs.MACHINE_RELEASES[-1] == f"v{pridem.__version__}"
+    # Changed by DM-252: the machine keeps no release number in its tree since
+    # DM-250 -- the Panel's pin is MACHINE_PIN, the last release, the one of the
+    # wheel requirements.lock and pyproject.toml name
+    assert verbs.MACHINE_RELEASES[-1] == verbs.MACHINE_PIN
+    for named in ("requirements.lock", "pyproject.toml"):
+        text = (Path(__file__).parents[1] / named).read_text()
+        found = r"releases/download/(v[0-9.]+)/pridem-([0-9.]+)-py3"
+        wheel = re.search(found, text)
+        assert wheel is not None, named
+        assert wheel.group(1) == verbs.MACHINE_PIN == f"v{wheel.group(2)}", named

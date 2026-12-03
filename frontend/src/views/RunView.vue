@@ -58,6 +58,25 @@ const keyWait = ref<KeyWait | null>(null)
 let stream: StreamSource | undefined
 
 const steps = computed(() => ladder(lines.value))
+// DM-252 (the machine's DM-250): how many steps the main phase has, as its
+// started steps say it; none -- a machine before it
+const planTotal = computed(() => {
+  for (const line of [...lines.value].reverse()) {
+    const total = (line as Record<string, unknown>)['total']
+    if (
+      (line as Record<string, unknown>)['event'] === 'step_started' &&
+      typeof total === 'number'
+    ) {
+      return total
+    }
+  }
+  return null
+})
+const doneCount = computed(
+  () =>
+    lines.value.filter((line) => (line as Record<string, unknown>)['event'] === 'step_finished')
+      .length,
+)
 // the step whose facts are open (DM-246, G5)
 const opened = ref<string | null>(null)
 const log = computed(() => logLines(lines.value, all.value))
@@ -326,7 +345,12 @@ function seconds(value: unknown): string {
       </div>
       <KeyWaitNote v-if="keyWait" :wait="keyWait" />
       <section class="box" :aria-label="t('run.steps')">
-        <h2>{{ t('run.happened') }}</h2>
+        <h2>
+          {{ t('run.happened') }}
+          <span v-if="planTotal !== null" class="r mu" data-test="plan-count">{{
+            t('run.plan_count', { total: planTotal, done: doneCount })
+          }}</span>
+        </h2>
         <p v-if="checkedClean && steps.length === 0" class="empty" data-test="checks-clean">
           {{ t('outcome.doctor_all') }}
         </p>

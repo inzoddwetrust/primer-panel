@@ -59,6 +59,24 @@ watch(
 )
 onBeforeUnmount(() => clearTimeout(timer))
 
+// DM-252 (the machine's DM-250): "step N of M" of the main phase, as the
+// running step says it; a machine before it -- "step N"
+const step = computed(() => {
+  const current = page.value?.progress?.current
+  return {
+    n: current?.index ?? (page.value?.progress?.done ?? 0) + 1,
+    m: current?.total ?? null,
+  }
+})
+const stepLine = computed(() =>
+  step.value.m === null
+    ? t('install.step', { n: step.value.n, m: minutes.value })
+    : t('install.step_of', { n: step.value.n, total: step.value.m, m: minutes.value }),
+)
+const share = computed(() =>
+  step.value.m === null ? '33%' : String(Math.round((step.value.n / step.value.m) * 100)) + '%',
+)
+
 const minutes = computed(() => {
   const started = running.value?.started_at
   return started ? Math.max(0, Math.round((Date.now() - Date.parse(started)) / 60000)) : 0
@@ -81,11 +99,9 @@ const why = computed(() => {
   <section v-if="running" class="install going" data-test="install-going">
     <div class="row">
       <b>{{ t('install.going', { product }) }}</b>
-      <span class="mu" data-test="install-step">{{
-        t('install.step', { n: (page?.progress?.done ?? 0) + 1, m: minutes })
-      }}</span>
+      <span class="mu" data-test="install-step">{{ stepLine }}</span>
     </div>
-    <div class="bar"><span :style="{ width: '33%' }"></span></div>
+    <div class="bar"><span :style="{ width: share }"></span></div>
     <span v-if="page?.progress?.current" class="mu" data-test="install-now">{{
       t('install.now', { step: stepWord(page.progress.current.name, locale) })
     }}</span>

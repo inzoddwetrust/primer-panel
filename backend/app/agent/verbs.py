@@ -67,12 +67,21 @@ MACHINE_RELEASES: tuple[str, ...] = (
     "v0.1.14",
     "v0.1.15",
     "v0.1.16",
+    "v0.1.17",
+    "v0.1.18",
 )
 """The releases of the machine a box can be updated to from the Panel
 (DM-218): those that have ``self-update``, from the first, ``v0.1.12``
 (DM-163), to the Panel's own pin, which is the last -- a box below the first
 has no such verb, and one turned below it would have none to come back by.
 Every raise of the Panel's pin adds its row; no other source, no network."""
+
+MACHINE_PIN = MACHINE_RELEASES[-1]
+"""The Panel's pin of the machine, ``vX.Y.Z`` (DM-252): the last of its
+releases -- the one of the wheel ``requirements.lock`` names (a test holds
+them equal). Not the machine's ``__version__``: since DM-250 its tree keeps
+no release number (``0.0.0.dev0``), and CI installs it from the tree."""
+
 
 NameMode = Literal["always", "when", "ask", "never"]
 

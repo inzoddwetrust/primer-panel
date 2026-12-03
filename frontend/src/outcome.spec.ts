@@ -108,6 +108,21 @@ describe('the outcome of a run by its facts', () => {
     expect(outcomeOf('self-update', 'green', put, SAY)?.title.key).toBe('outcome.machine_put.title')
   })
 
+  it('of an install, update or deploy that changed nothing: it stands already (DM-252)', () => {
+    for (const verb of ['install', 'update', 'deploy']) {
+      expect(outcomeOf(verb, 'green', findings({ acted: [] }), SAY)?.title.key, verb).toBe(
+        'outcome.stood.title',
+      )
+    }
+    // something acted, or a machine before DM-250 -- not said so
+    const acted = findings({ acted: ['alpha/up'] })
+    expect(outcomeOf('update', 'green', acted, SAY)?.title.key).not.toBe('outcome.stood.title')
+    expect(outcomeOf('update', 'green', findings(), SAY)?.title.key).not.toBe('outcome.stood.title')
+    expect(outcomeOf('doctor', 'green', findings({ acted: [] }), SAY)?.title.key).not.toBe(
+      'outcome.stood.title',
+    )
+  })
+
   it('of a red run: where it stopped and why, in the words of its code (DM-238)', () => {
     const red = (reason: Record<string, unknown> | null) =>
       findings({

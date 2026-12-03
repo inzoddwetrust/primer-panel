@@ -297,9 +297,10 @@ def test_the_readme_says_the_machine_and_the_limits() -> None:
     dispatcher's word: the raise of the machine's pin to v0.1.13. Changed by
     DM-238, by the dispatcher's word: the raise of the machine's pin to v0.1.14.
     Changed by DM-241, by the dispatcher's word: the raise to v0.1.15.
-    Changed by DM-244, by the dispatcher's word: the raise to v0.1.16."""
+    Changed by DM-244, by the dispatcher's word: the raise to v0.1.16.
+    Changed by DM-252, by the dispatcher's word: the raise to v0.1.18."""
     text = (REPO / "README.md").read_text()
-    assert "release v0.1.16" in text and "release v0.1.10" not in text
+    assert "release v0.1.18" in text and "release v0.1.10" not in text
     assert "`/me` -- the person of" in text
     for said in ("20 each", "10 each", "`/64`", "try_later", "429"):
         assert said in text, said

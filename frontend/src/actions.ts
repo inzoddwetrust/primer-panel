@@ -42,6 +42,10 @@ export interface Option {
   hint?: Text[]
 }
 
+// A ref of git a test box takes (DM-248): a branch, a tag, a commit by its
+// hex -- the machine checks it; the page asks no space, no control sign.
+export const REF = '^[^\\s~^:?*\\[\\\\]+$'
+
 export interface Dialog {
   title: Text
   lines: Text[]
@@ -51,7 +55,15 @@ export interface Dialog {
   many: boolean
   // DM-238: an optional field to type, with its pattern (a service's version):
   // empty -- the machine chooses
-  field: { label: Text; hint: Text; pattern: string } | null
+  // DM-252: ``initial`` -- typed in at first (the passport's ref);
+  // ``required`` -- the action needs a value
+  field: {
+    label: Text
+    hint: Text
+    pattern: string
+    initial?: string
+    required?: boolean
+  } | null
   // Lines that follow the choice (what a restore loses, by its copy).
   chosen: ((choice: string | null) => Text[]) | null
   // A red line of what the person risks, without a tick (a stop on prod).
@@ -280,6 +292,38 @@ function productActs(known: Known, installed: boolean | null): { acts: Act[]; no
     }
     return { acts, notes }
   }
+  // DM-252 (the machine's DM-248): a test box rolls back to any ref -- a
+  // branch, a tag or a commit, typed; none -- the previous release
+  if (known.server.role === 'test' && can(known, 'rollback')) {
+    acts.push({
+      id: 'rollback',
+      verb: 'rollback',
+      main: false,
+      label: text('act.label.rollback_bare'),
+      why: null,
+      off: unknown,
+      tag: null,
+      dialog: {
+        title: text('act.dialog.rollback.title_test', { product }),
+        lines: [text('act.dialog.rollback.test_any')],
+        choice: null,
+        many: false,
+        field: {
+          label: text('act.dialog.rollback.ref'),
+          hint: text('act.dialog.rollback.ref_hint'),
+          pattern: REF,
+        },
+        chosen: null,
+        warn: null,
+        dangerous: false,
+        confirm: (_: string | null, typed?: string) =>
+          typed
+            ? text('act.dialog.rollback.confirm_ref', { ref: typed })
+            : text('act.label.rollback_bare'),
+        args: (_: string | null, typed?: string) => (typed ? { ref: typed } : {}),
+      },
+    })
+  }
   if (!test && can(known, 'rollback')) {
     const previous = known.releases?.previous ?? null
     const current = known.releases?.current ?? null
@@ -307,7 +351,6 @@ function productActs(known: Known, installed: boolean | null): { acts: Act[]; no
   if (test && can(known, 'seed')) acts.push(seedAct(known, unknown))
   // DM-238: an update is at each component, in "Что установлено"
   notes.push(text(test ? 'act.note.update_where_test' : 'act.note.update_where_prod'))
-  if (test) notes.push(text('act.note.no_rollback'))
   return { acts, notes }
 }
 

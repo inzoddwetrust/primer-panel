@@ -70,6 +70,10 @@ class KeyWait(BaseModel):
     at: str
     state: Literal["waiting", "granted", "not_granted", "ended"]
     reason: str | None
+    # DM-252 (the machine's DM-247): the last look of the wait -- its time,
+    # its number, what GitHub answered (its last line), the next look in, the
+    # time left; None -- no look yet, or a machine before it
+    attempt: dict[str, object] | None = None
 
 
 class _Notice(BaseModel):
@@ -187,7 +191,9 @@ async def key_wait(
         given = after.get("reason")
         if isinstance(given, dict) and isinstance(given.get("code"), str):
             reason = given["code"]
+    attempt = await _last_attempt(session, run_id, seq, notice.repo)
     return KeyWait(
+        attempt=attempt,
         run_id=run_id,
         repo=notice.repo,
         key=notice.key,
@@ -200,6 +206,40 @@ async def key_wait(
         state=state,
         reason=reason,
     )
+
+
+async def _last_attempt(
+    session: AsyncSession, run_id: str, after: int, repo: str
+) -> dict[str, object] | None:
+    """The newest ``key_attempt`` of the wait (the machine's DM-247), read as
+    it is: its time, number, result, the last line of GitHub's answer, the
+    next look and the time left."""
+    body = await session.scalar(
+        select(Event.body)
+        .where(
+            Event.run_id == run_id,
+            Event.seq > after,
+            Event.body["event"].astext == "notice",
+            Event.body["notice"]["kind"].astext == "key_attempt",
+        )
+        .order_by(Event.seq.desc())
+        .limit(1)
+    )
+    if not isinstance(body, dict):
+        return None
+    notice = body.get("notice")
+    if not isinstance(notice, dict) or notice.get("repo") != repo:
+        return None
+    answer = notice.get("answer")
+    last = answer[-1] if isinstance(answer, list) and answer else None
+    return {
+        "at": body.get("at"),
+        "attempt": notice.get("attempt"),
+        "result": notice.get("result"),
+        "answer": last if isinstance(last, str) else None,
+        "next_s": notice.get("next_s"),
+        "left_s": notice.get("left_s"),
+    }
 
 
 async def running_run(session: AsyncSession, server_id: object) -> str | None:

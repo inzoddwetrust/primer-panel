@@ -289,6 +289,10 @@ function serviceRelease(release: string | { unmeasured: string }): string {
           <span class="st" :class="ring(stacksOf(known, 'product'))"></span>
           <span class="n">{{ product.stack }}</span>
           <span class="mono mu">{{ shortRelease(releaseOf(product.release)) ?? '' }}</span>
+          <!-- DM-252: a product pinned by a commit says so -->
+          <span v-if="product.kind === 'commit'" class="mu" data-test="product-commit">{{
+            t('comp.product.kind_commit', { commit: product.ref.slice(0, 7) })
+          }}</span>
           <span class="m"
             >{{ containersLine(stacksOf(known, 'product'))
             }}<template v-if="productBehind && test">

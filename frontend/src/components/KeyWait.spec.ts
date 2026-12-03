@@ -217,4 +217,37 @@ describe('a wait the box counts oddly takes no screen down (DM-210)', () => {
     expect(wrapper.find('[data-test="key-until"]').exists()).toBe(false)
     expect(wrapper.get('[data-test="key-key"]').text()).toBe(KEY)
   })
+
+  it('says the live line of the looks; a key accepted (DM-252)', async () => {
+    const looking = await shown(
+      wait({
+        attempt: {
+          at: '2026-12-03T18:41:08Z',
+          attempt: 7,
+          result: 'refused',
+          answer: 'ERROR: Repository not found.',
+          next_s: 10,
+          left_s: 1500,
+        },
+      }),
+    )
+    const line = looking.get('[data-test="key-attempt"]').text()
+    expect(line).toContain('trying every 10 s')
+    expect(line).toContain('GitHub: ERROR: Repository not found.')
+    const accepted = await shown(
+      wait({
+        attempt: {
+          at: '2026-12-03T18:41:18Z',
+          attempt: 8,
+          result: 'access',
+          answer: null,
+          next_s: 0,
+          left_s: 1490,
+        },
+      }),
+    )
+    expect(accepted.get('[data-test="key-attempt"]').text()).toContain('accepted')
+    const none = await shown(wait())
+    expect(none.find('[data-test="key-attempt"]').exists()).toBe(false)
+  })
 })

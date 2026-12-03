@@ -24,7 +24,7 @@ const { t } = useI18n()
 const dialog = computed(() => props.act.dialog)
 const choice = ref<string | null>(dialog.value.choice?.initial ?? null)
 const chosenMany = ref<string[]>(dialog.value.choice?.options.map((o) => o.value) ?? [])
-const typed = ref('')
+const typed = ref(dialog.value.field?.initial ?? '')
 const understood = ref(false)
 const error = ref<unknown>(null)
 const root = ref<HTMLElement | null>(null)
@@ -35,7 +35,9 @@ function say(text: Text): string {
 
 const typedWell = computed(() => {
   const field = dialog.value.field
-  return field === null || typed.value === '' || new RegExp(field.pattern).test(typed.value)
+  if (field === null) return true
+  if (typed.value === '') return !field.required
+  return new RegExp(field.pattern).test(typed.value)
 })
 
 const ready = computed(

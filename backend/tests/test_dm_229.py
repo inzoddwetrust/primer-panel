@@ -414,6 +414,7 @@ def test_a_run_page_has_its_verdict_s_facts(world: World) -> None:
             {"stack": "shop", "name": "fetch_root", "code": "fetch_root:fetch"}
         ],
         "incomplete": [{"stack": "shop", "name": "x", "code": "x:y"}],
+        "acted": None,  # changed by DM-252: a machine before DM-250
     }
 
 
@@ -445,7 +446,13 @@ def test_a_verdict_that_is_no_doctor_has_no_doctor_diff(world: World) -> None:
     )
     page = world.call("super", "GET", f"{API}/{sid}/runs/{run_id(3)}", expect=200)
     assert isinstance(page, dict)
-    assert page["findings"] == {"steps": [], "doctor_diff": None, "incomplete": []}
+    # changed by DM-252: "acted" -- none from a machine before DM-250
+    assert page["findings"] == {
+        "steps": [],
+        "doctor_diff": None,
+        "incomplete": [],
+        "acted": None,
+    }
 
 
 # --- the person's language ----------------------------------------------------

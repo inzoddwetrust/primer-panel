@@ -14,7 +14,8 @@ export type RunStatus = 'running' | 'finished' | 'abandoned' | 'silent'
 // its verdict.
 export interface Progress {
   done: number
-  current: { name: string; stack: string } | null
+  // DM-252: `index` and `total` -- "step N of M" of the main phase
+  current: { name: string; stack: string; index?: number; total?: number } | null
 }
 
 export interface RunPage {
@@ -51,6 +52,8 @@ export interface Findings {
   }[]
   doctor_diff: Record<string, unknown>[] | null
   incomplete: Record<string, unknown>[]
+  // DM-252: the steps that changed the box; [] -- nothing changed
+  acted?: string[] | null
 }
 
 // A run waiting for a key to a repository (DM-159), as the API reads it from
@@ -67,6 +70,16 @@ export interface KeyWait {
   at: string
   state: 'waiting' | 'granted' | 'not_granted' | 'ended'
   reason: string | null
+  // DM-252 (the machine's DM-247): the last look -- its time, number, result,
+  // GitHub's last line, the next look in, the time left
+  attempt?: {
+    at: string | null
+    attempt: number | null
+    result: 'access' | 'refused' | null
+    answer: string | null
+    next_s: number | null
+    left_s: number | null
+  } | null
 }
 
 // When a wait ends: its start and its seconds; null -- the run does not wait

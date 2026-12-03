@@ -106,6 +106,22 @@ export function outcomeOf(
 ): Outcome | null {
   if (findings === null || verb === null || result === null) return null
   if (result === 'red') return stopped(findings, say)
+  // DM-252 (the machine's DM-250): a green install, update or deploy that
+  // changed nothing -- "it stands already"; no `acted` -- a machine before it
+  if (
+    result === 'green' &&
+    ['install', 'update', 'deploy'].includes(verb) &&
+    findings.acted !== undefined &&
+    findings.acted !== null &&
+    findings.acted.length === 0
+  ) {
+    return {
+      look: 'ok',
+      title: text('outcome.stood.title'),
+      text: text('outcome.stood.text'),
+      link: null,
+    }
+  }
   if (verb === 'doctor') {
     const diff = findings.doctor_diff
     if (diff === null) return null

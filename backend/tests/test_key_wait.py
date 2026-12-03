@@ -107,6 +107,7 @@ def test_a_notice_opens_the_wait(world: World) -> None:
         "at": "2026-11-26T12:00:03.000Z",
         "state": "waiting",
         "reason": None,
+        "attempt": None,  # changed by DM-252: no look yet
     }
 
 
@@ -307,3 +308,47 @@ def test_a_key_that_did_not_come_stays_so_whatever_follows(
     assert [(k["state"], k["reason"]) for k in told] == [
         ("not_granted", "deploy_key:no-access")
     ]
+
+
+def attempt(seq: int, number: int, result: str = "refused") -> dict[str, object]:
+    """A line ``notice`` ``key_attempt`` of the machine's DM-247, written out."""
+    return {
+        "event": "notice",
+        "seq": seq,
+        "at": f"2026-11-26T12:00:{seq:02d}.000Z",
+        "notice": {
+            "kind": "key_attempt",
+            "repo": "git@github.com:o/alpha.git",
+            "attempt": number,
+            "result": result,
+            "answer": [
+                "ERROR: Repository not found.",
+                "fatal: Could not read from remote",
+            ],
+            "row": number,
+            "steady": 10,
+            "next_s": 10.0,
+            "left_s": 1790.0,
+        },
+    }
+
+
+def test_the_wait_says_its_last_look(world: World) -> None:
+    """DM-252 (the machine's DM-247): the last ``key_attempt`` of the wait --
+    its time, number, GitHub's last line, the next look and the time left;
+    none before the first look."""
+    target = waiting_run(world, notice(3))
+    first = wait_of(world, target)
+    assert isinstance(first, dict) and first["attempt"] is None
+    line(world, RUN, attempt(4, 1))
+    line(world, RUN, attempt(5, 2))
+    found = wait_of(world, target)
+    assert isinstance(found, dict)
+    assert found["attempt"] == {
+        "at": "2026-11-26T12:00:05.000Z",
+        "attempt": 2,
+        "result": "refused",
+        "answer": "fatal: Could not read from remote",
+        "next_s": 10.0,
+        "left_s": 1790.0,
+    }

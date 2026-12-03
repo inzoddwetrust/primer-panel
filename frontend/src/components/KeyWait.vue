@@ -16,6 +16,16 @@ import { dayAndTime } from '../when'
 const props = defineProps<{ wait: KeyWait; serverId?: string }>()
 const { t, locale } = useI18n()
 const until = computed(() => waitsUntil(props.wait))
+
+// The time of a look, to the second.
+function clock(moment: string | null): string {
+  if (!moment) return '—'
+  return new Intl.DateTimeFormat(locale.value, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).format(new Date(moment))
+}
 // A link only of an `https` address; anything else the box wrote is neither a
 // link nor a text on the page (DM-210).
 const page = computed(() => httpsPage(props.wait.page))
@@ -86,6 +96,18 @@ const minutesLeft = computed(() => {
           <span v-else class="mu" data-test="key-no-wait">{{ t('key.no_wait') }}</span>
         </template>
       </div>
+      <!-- DM-252 (the machine's DM-247): the live line of the looks -->
+      <span v-if="wait.state === 'waiting' && wait.attempt" class="mu look" data-test="key-attempt">
+        <span class="cdot" :class="wait.attempt.result === 'access' ? 'ok' : 'warn'"></span>
+        <template v-if="wait.attempt.result === 'access'">{{ t('key.granted_now') }}</template>
+        <template v-else>{{
+          t('key.attempt', {
+            every: Math.round(wait.attempt.next_s ?? 0),
+            at: clock(wait.attempt.at),
+            answer: wait.attempt.answer ?? '—',
+          })
+        }}</template>
+      </span>
       <span v-if="wait.state === 'waiting' && wait.again" class="mu" data-test="key-again">{{
         t('key.again')
       }}</span>
@@ -117,5 +139,24 @@ const minutesLeft = computed(() => {
   width: 16px;
   height: 16px;
   margin-top: 3px;
+}
+.look {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cdot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 8px;
+  background: var(--mu);
+}
+.cdot.ok {
+  background: var(--ok);
+}
+.cdot.warn {
+  background: var(--warn);
 }
 </style>

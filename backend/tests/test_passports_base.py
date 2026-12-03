@@ -325,3 +325,35 @@ def test_the_progress_of_a_run_is_read_from_its_lines() -> None:
     assert now.done == 1 and now.current == {"name": "build", "stack": "alpha"}
     between = progress_of(lines[:3])
     assert between.done == 1 and between.current is None
+
+
+def test_the_steps_say_their_number_of_the_plan_and_what_acted() -> None:
+    """DM-252 (the machine's DM-250): ``index`` and ``total`` of a started
+    step of the main phase; the verdict's ``acted`` -- empty when nothing
+    changed, none from a machine before it."""
+    from app.runs.findings import findings_of
+    from app.runs.router import progress_of
+
+    lines: list[tuple[int, object]] = [
+        (
+            1,
+            {
+                "event": "step_started",
+                "name": "build",
+                "stack": "a",
+                "index": 9,
+                "total": 31,
+            },
+        ),
+    ]
+    assert progress_of(lines).current == {
+        "name": "build",
+        "stack": "a",
+        "index": 9,
+        "total": 31,
+    }
+    body: dict[str, object] = {"steps": [], "report": {"incomplete": [], "acted": []}}
+    found = findings_of(body)
+    assert found is not None and found.acted == []
+    older = findings_of({"steps": [], "report": {"incomplete": []}})
+    assert older is not None and older.acted is None

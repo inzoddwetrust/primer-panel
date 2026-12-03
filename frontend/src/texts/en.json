@@ -249,7 +249,8 @@
       "incomplete": "With a remark"
     },
     "step_stack": "stack",
-    "step_reason": "reason"
+    "step_reason": "reason",
+    "plan_count": "{total} · done {done}"
   },
   "add_server": {
     "link": "Connect a server"
@@ -359,7 +360,9 @@
     "left": "{n} min more",
     "need": "The server needs access to the repository",
     "hint_read": "Add this key to the repository's “Deploy keys”, without write access. The installation goes on by itself.",
-    "hint_write": "Add this key to the repository's “Deploy keys”, with write access. The installation goes on by itself."
+    "hint_write": "Add this key to the repository's “Deploy keys”, with write access. The installation goes on by itself.",
+    "attempt": "trying every {every} s · last try {at} · GitHub: {answer}",
+    "granted_now": "the key is accepted — the installation goes on"
   },
   "w": {
     "verb": {
@@ -730,7 +733,6 @@
       "no_bases": "No stack has a database."
     },
     "note": {
-      "no_rollback": "A test server is not rolled back: it puts the code of its branch. To bring the old code back, revert the commit on the branch.",
       "ssl_auto": "HTTPS renews itself. A renewal button appears here only when it is time or a renewal failed.",
       "ssl_passport": "The certificate comes with the server's passport.",
       "update_where_test": "Update — an icon at each component in “What is installed”. On a test server a service can be tried at another version; on production the product's release gives it.",
@@ -755,7 +757,12 @@
         "title": "Roll {product} back to {release}",
         "now": "{release} stands now.",
         "refuse": "If the database changed between the versions, the machine refuses: only a copy brings it back.",
-        "confirm": "Roll back to {release}"
+        "confirm": "Roll back to {release}",
+        "title_test": "Roll {product} back",
+        "test_any": "A test server rolls back anywhere: a branch, a tag or a commit. Empty — to the previous release.",
+        "confirm_ref": "Roll back to {ref}",
+        "ref": "Where to (optional)",
+        "ref_hint": "A branch, a tag or a commit."
       },
       "seed": {
         "title": "Fill {product} with samples",
@@ -955,7 +962,11 @@
       "title": "Too early to renew",
       "text": "The HTTPS certificate is valid until {date}; the machine renews it itself when it is time."
     },
-    "finding": "{stack} · {words}"
+    "finding": "{stack} · {words}",
+    "stood": {
+      "title": "It stands already, nothing changed",
+      "text": "The server already stood as asked: the machine changed nothing."
+    }
   },
   "config_details": "Technical details",
   "comp": {
@@ -1023,7 +1034,11 @@
       "services": "The services follow the product's lock.",
       "confirm": "Update {name}",
       "update_title": "Update {name} to the newest code of its branch",
-      "deploy_hint": "Deploy another version of {name}"
+      "deploy_hint": "Deploy another version of {name}",
+      "which": "Which version to put",
+      "which_hint": "A branch, a tag or a commit — the passport's at first.",
+      "put": "Put {ref}",
+      "kind_commit": "commit {commit}"
     },
     "service": {
       "title": "Update {name}",
@@ -1121,7 +1136,8 @@
     "retry": "Repeat the installation",
     "all_and_log": "all steps and the log",
     "old_copy": "The server runs on the passport of version {running}. It did not take the new one (version {newest}): {why}.",
-    "old_copy_unknown": "the machine named no reason"
+    "old_copy_unknown": "the machine named no reason",
+    "step_of": "step {n} of {total} · {m} min going"
   },
   "live": {
     "saving": "Saving…"

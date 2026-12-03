@@ -25,6 +25,9 @@ class Findings(BaseModel):
     steps: list[StepFact]
     doctor_diff: list[dict[str, object]] | None
     incomplete: list[dict[str, object]]
+    # DM-252 (the machine's DM-250): ``<stack>/<step>`` of every step that
+    # changed the box; empty -- nothing changed; None -- a machine before it
+    acted: list[str] | None = None
 
 
 def findings_of(body: dict[str, object] | None) -> Findings | None:
@@ -55,4 +58,7 @@ def findings_of(body: dict[str, object] | None) -> Findings | None:
         incomplete=[]
         if not isinstance(incomplete, list)
         else [item for item in incomplete if isinstance(item, dict)],
+        acted=None
+        if not isinstance(report.get("acted"), list)
+        else [str(item) for item in report["acted"]],
     )

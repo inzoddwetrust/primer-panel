@@ -14,7 +14,7 @@ shows the reasons and the order the API gives.
 - ``service-unhealthy`` -- in the last full ``box-state.v1`` a service's
   ``health`` is ``unhealthy`` (``starting`` is not);
 - ``machine-behind`` -- ``server_states.machine_version`` is below the pinned
-  release of the Panel's machine (``pridem.__version__``);
+  release of the Panel's machine (``MACHINE_PIN``, DM-252);
 - ``ssl-due`` -- in the last full ``box-state.v1``, ``now >= renews_from``
   (the machine's own moment); ``provided``, which has none, ``now >=
   expires``.
@@ -35,12 +35,15 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
-import pridem
 from packaging.version import InvalidVersion, Version
 from pridem.report.box_snapshot import BoxSnapshot, StackPart, Unmeasured
 
+from app.agent.verbs import MACHINE_PIN
+
 HEARTBEAT_SILENCE = timedelta(seconds=90)
-PINNED_RELEASE = pridem.__version__
+# changed by DM-252: the Panel's own pin -- the machine's tree keeps no
+# release number since DM-250
+PINNED_RELEASE = MACHINE_PIN.removeprefix("v")
 
 
 class RedReason(StrEnum):

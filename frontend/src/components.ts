@@ -19,6 +19,7 @@
 //   product's release gives its version.
 
 import {
+  REF,
   can,
   compareVersions,
   raw,
@@ -215,19 +216,17 @@ export function productAct(known: Known): Act | null {
       ),
     }
   }
-  if (!can(known, 'update')) return null
+  // changed by DM-252 (the owner's word in DM-248): on test "Обновить" puts
+  // the version typed -- a branch, a tag or a commit, the passport's ref at
+  // first -- by `deploy <ref>`; never inactive
+  if (!can(known, 'deploy')) return null
   const behind = behindHead(release, product.remote)
-  const lines: Text[] = [
-    product.kind === 'branch'
-      ? text('comp.product.what_branch', { branch: product.ref })
-      : text('comp.product.what_tag', { tag: product.ref }),
-    text('comp.product.now', { release: shown }),
-  ]
+  const lines: Text[] = [text('comp.product.now', { release: shown })]
   if (behind) lines.push(text('comp.product.behind'))
   lines.push(text('comp.product.services'))
   return {
     id: `update-${name}`,
-    verb: 'update',
+    verb: 'deploy',
     main: false,
     label: text('comp.update'),
     why: null,
@@ -236,8 +235,17 @@ export function productAct(known: Known): Act | null {
     dialog: dialog(
       text('comp.product.title', { name }),
       lines,
-      () => text('comp.product.confirm', { name }),
-      () => ({ component: name }),
+      (_, typed) => text('comp.product.put', { ref: typed ?? '' }),
+      (_, typed) => ({ ref: typed }),
+      {
+        field: {
+          label: text('comp.product.which'),
+          hint: text('comp.product.which_hint'),
+          pattern: REF,
+          initial: product.ref,
+          required: true,
+        },
+      },
     ),
   }
 }

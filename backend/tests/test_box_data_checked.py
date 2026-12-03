@@ -142,9 +142,11 @@ def test_keys_the_panel_does_not_know_are_passed_over(world: World) -> None:
     target = waiting_run(world, notice(2, hint="add it as a deploy key", ttl_s=5))
     found = wait_of(world, target)
     assert isinstance(found, dict)
+    # changed by DM-252: and the wait's last look (the machine's key_attempt)
     assert sorted(found) == [
         "again",
         "at",
+        "attempt",
         "key",
         "page",
         "reason",

@@ -50,23 +50,16 @@ def test_the_role_is_the_owner_s_and_the_machine_s_rules_decide(
     refused = role(ops_world, sid, "prod", 7, expect=422)
     assert "R4." in refused["error"]["message"]  # type: ignore[index]
     assert read(ops_world, sid)["version"] == 7
-    ops_world.call(
-        "super",
-        "PUT",
-        f"{API}/{sid}/passport/field",
-        {"base": 7, "path": ["product", "ref"], "value": "v1.0.0"},
-        expect=422,  # on test a branch (v0.1.16): the ref goes with the role
-    )
     # the same role -- refused; a stale version -- 409
     role(ops_world, sid, "test", 7, expect=422)
     role(ops_world, sid, "prod", 6, expect=409)
 
 
-def test_a_prod_server_keeps_its_tag_as_test_until_the_machine_takes_any_ref(
+def test_a_prod_server_becomes_test_with_its_tag(
     ops_world: World, ops_side: OpsSide
 ) -> None:
-    """Prod -> test with a release tag: the pinned machine (v0.1.16) asks a
-    branch on test -- refused by its rule 4, said; DM-248 lifts it."""
+    """Prod -> test with a release tag (changed by DM-252: the machine's DM-248
+    -- a test box takes any ref): the role changes, the tag stays."""
     prod = (
         PASSPORT.format(name=SERVER)
         .replace("role: test", "role: prod")
@@ -74,10 +67,11 @@ def test_a_prod_server_keeps_its_tag_as_test_until_the_machine_takes_any_ref(
     )
     ops_side.put(SERVER, ops_side.encrypt(prod))
     sid = server(ops_world, role="prod", age=ops_side.box_public)
-    refused = role(ops_world, sid, "test", 7, expect=422)
-    assert "R4." in refused["error"]["message"]  # type: ignore[index]
+    assert role(ops_world, sid, "test", 7) == {"role": "test", "version": 8}
     owned = f"SELECT role FROM servers WHERE id = '{sid}'"
-    assert query_scalar(ops_world.url, owned) == "prod"
+    assert query_scalar(ops_world.url, owned) == "test"
+    work(ops_world)
+    assert "ref: v1.0.0" in ops_side.as_box(SERVER)
 
 
 def test_a_role_from_test_to_prod_with_a_tag_goes(

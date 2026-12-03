@@ -29,8 +29,9 @@ describe('the actions of a server', () => {
   it('are by role; no update in the actions -- it is at each component (DM-238)', () => {
     // changed by DM-238: "update to the latest code", "deploy" and "update the
     // machine" left the actions for the components' own updates
+    // changed by DM-252: a test box rolls back anywhere (the machine's DM-248)
     expect(ids(known())).toEqual({
-      product: ['seed'],
+      product: ['rollback', 'seed'],
       server: ['doctor', 'gc'],
       data: ['backup', 'db-dump', 'db-restore'],
       danger: ['reinstall', 'destroy'],
@@ -39,7 +40,7 @@ describe('the actions of a server', () => {
     expect(ids(known({ server: server({ role: 'prod' }) })).product).toEqual(['rollback'])
     const notes = (role: string) =>
       serverBoard(known({ server: server({ role }) })).groups[0]?.notes.map((n) => n.key)
-    expect(notes('test')).toEqual(['act.note.update_where_test', 'act.note.no_rollback'])
+    expect(notes('test')).toEqual(['act.note.update_where_test'])
     expect(notes('prod')).toEqual(['act.note.update_where_prod'])
   })
 
