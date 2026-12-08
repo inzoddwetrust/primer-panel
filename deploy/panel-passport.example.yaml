@@ -68,7 +68,9 @@ params:
     # the owner's public age key: a passport the Panel makes is encrypted for it (DM-241)
     OPS_OWNER_AGE: "<the owner's public age key, age1...>"
     # DM-228: the backup server -- its address, its user, its port and its
-    # host key (`ssh-keyscan -t ed25519 <host>`: the key part, "ssh-ed25519 AAAA...")
+    # host key: one key, of one type -- the line of `ssh-keyscan -t ed25519 <host>`
+    # as it is ("<host> ssh-ed25519 AAAA...") or its key part ("ssh-ed25519 AAAA...");
+    # the Panel asks the server for exactly that type
     BACKUP_HOST: "<the backup server's address>"
     BACKUP_USER: "<the user of the backup server>"
     BACKUP_PORT: "22"

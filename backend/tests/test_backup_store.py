@@ -111,3 +111,66 @@ def test_a_host_of_another_key_is_never_trusted(
 
     with pytest.raises(StoreError):
         asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("kind", ["ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa"])
+@pytest.mark.parametrize("form", ["bare", "keyscan"])
+def test_the_host_is_trusted_by_the_one_key_the_passport_writes(
+    backup_server: Double, kind: str, form: str
+) -> None:
+    """DM-228 fix: the server offers three keys; the passport writes one --
+    bare (``<type> <key>``) or as ``ssh-keyscan`` says it (``<host> <type>
+    <key>``). The Panel asks for exactly that type and trusts that key."""
+    from app.backups.sftp import host_key_of
+
+    line = backup_server.host_keys[kind]
+    written = line if form == "bare" else f"{backup_server.host} {line} comment"
+    key_type, key = host_key_of(written)
+    where = Where(
+        backup_server.host,
+        backup_server.port,
+        backup_server.user,
+        f"{key_type} {key}",
+        backup_server.key_file,
+    )
+
+    async def scenario() -> None:
+        async with store_of(where) as store:
+            assert await store.tree("nowhere") == []
+
+    asyncio.run(scenario())
+
+
+def test_a_written_host_key_of_no_key_is_not_set() -> None:
+    from app.backups.sftp import StoreUnsetError, host_key_of
+
+    with pytest.raises(StoreUnsetError):
+        host_key_of("5.45.76.50 nothing-of-a-key")
+
+
+def test_the_passport_s_keyscan_line_is_read_to_its_key(
+    backup_server: Double, migrated_db: str
+) -> None:
+    """The live case of primer.team: BACKUP_HOST_KEY as ssh-keyscan writes it
+    (its host first) -- the Panel's place of the backup server holds the type
+    and the key only, and the store reaches the server by it."""
+    from app.backups.sftp import where_of
+    from tests.conftest import settings_for
+
+    settings = settings_for(migrated_db, "redis://127.0.0.1:6379/0")
+    line = backup_server.host_keys["ecdsa-sha2-nistp256"]
+    for name, value in (
+        ("backup_host", backup_server.host),
+        ("backup_port", backup_server.port),
+        ("backup_user", backup_server.user),
+        ("backup_host_key", f"{backup_server.host} {line}"),
+    ):
+        object.__setattr__(settings, name, value)
+    where = where_of(settings, backup_server.key_file)
+    assert where.host_key == line
+
+    async def scenario() -> None:
+        async with store_of(where) as store:
+            assert await store.tree("nowhere") == []
+
+    asyncio.run(scenario())

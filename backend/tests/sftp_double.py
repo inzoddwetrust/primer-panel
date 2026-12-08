@@ -25,6 +25,9 @@ class Double:
     key_file: Path
     # the targets the proxy's double opened, "host:port"
     tunnels: list[str]
+    # DM-228 fix: every host key the server offers, by its type -- three, as
+    # the backup server of the owner (OpenSSH 7.9): ed25519, ecdsa, rsa
+    host_keys: dict[str, str]
 
 
 class _Sftp(asyncssh.SFTPServer):
@@ -71,6 +74,10 @@ def backup_server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[D
     (root / ".ssh").mkdir()
     (root / ".ssh" / "authorized_keys").write_text("the owner's key of entry\n")
     host_key = asyncssh.generate_private_key("ssh-ed25519")
+    others = [
+        asyncssh.generate_private_key("ecdsa-sha2-nistp256"),
+        asyncssh.generate_private_key("ssh-rsa", key_size=2048),
+    ]
     client = asyncssh.generate_private_key("ssh-ed25519")
     key_file = tmp_path / "backup.key"
     key_file.write_bytes(client.export_private_key())
@@ -88,7 +95,7 @@ def backup_server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[D
             server = await asyncssh.listen(
                 "127.0.0.1",
                 0,
-                server_host_keys=[host_key],
+                server_host_keys=[*others, host_key],
                 authorized_client_keys=authorized,
                 sftp_factory=lambda chan: _Sftp(chan, root),
                 allow_scp=False,
@@ -111,7 +118,11 @@ def backup_server(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[D
     public = host_key.export_public_key().decode().split()
     line = f"{public[0]} {public[1]}"
     monkeypatch.setenv("HTTPS_PROXY", f"http://127.0.0.1:{holder['proxy_port']}")
-    yield Double(root, "127.0.0.1", port, "acc_test", line, key_file, tunnels)
+    keys = {}
+    for key in (host_key, *others):
+        kind, data = key.export_public_key().decode().split()[:2]
+        keys[kind] = f"{kind} {data}"
+    yield Double(root, "127.0.0.1", port, "acc_test", line, key_file, tunnels, keys)
 
     async def stop() -> None:
         server = holder["server"]
