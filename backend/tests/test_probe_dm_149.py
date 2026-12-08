@@ -19,6 +19,8 @@ from app.agent.connect import router as connect_router
 from app.agent.manage import router as manage_router
 from app.agent.people import router as servers_router
 from app.agent.router import router as agent_router
+from app.backups.agent import router as backups_agent_router
+from app.backups.people import router as backups_router
 from app.fleet.router import router as fleet_router
 from app.ops.replace import router as replace_router
 from app.ops.router import router as passport_router
@@ -240,7 +242,10 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
     its own). Changed by DM-246, by the dispatcher's word: "refresh from the
     store" (two routes of a router of its own, two more for every server).
     Changed by DM-252, by the dispatcher's word: a server's role changed and a
-    server removed (two routes of a router of their own)."""
+    server removed (two routes of a router of their own). Changed by DM-228, by
+    the dispatcher's word: the backups -- five routes of the agent's protocol,
+    five of the people's (a server's backups, a project's, the Panel's copies, a
+    copy of the Panel now, re-read the backup server)."""
     # The machine's verbs are actions, each with its permission or READ.
     assert {action.value for action in MACHINE_VERBS} == set(VERBS)
     assert set(ACTION_PERMISSION) == set(Action)
@@ -269,11 +274,16 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
         *store_router.routes,
         *every_store_router.routes,
         *manage_router.routes,
+        *backups_agent_router.routes,
+        *backups_router.routes,
     ]
     counted = _rules_of(every)
     # login 3, servers 7, agent 8, fleet 2, runs 3, passport 4, connect 4,
-    # replace 2, store 2, the store of every server 2, the role and the removal 2
-    assert len(counted) == len(_routes()) + 3 + 7 + 8 + 2 + 3 + 4 + 4 + 2 + 2 + 2 + 2
+    # replace 2, store 2, the store of every server 2, the role and the removal 2,
+    # the backups' agent 5 and people 5
+    assert len(counted) == (
+        len(_routes()) + 3 + 7 + 8 + 2 + 3 + 4 + 4 + 2 + 2 + 2 + 2 + 5 + 5
+    )
     assert set(counted.values()) == {1}, counted
     for route in every:
         assert isinstance(route, APIRoute)

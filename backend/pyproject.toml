@@ -23,13 +23,17 @@ dependencies = [
     "redis>=5.3,<6.0",
     "httpx>=0.28,<0.29",
     "cryptography>=50,<51",
+    # DM-228: SFTP to the backup server, by the Panel alone (the owner's word:
+    # the program sftp takes no stream -- "local /dev/stdin is not a regular
+    # file", measured); 2.24.1, 04.10 -- the rule of 14 days (2.24.2 is of 27.11)
+    "asyncssh==2.24.1",
     # fleet/reasons.py compares the machine's versions (DM-212: used, so declared)
     "packaging>=26,<27",
     # The deploy machine's release, for contract 4 (the protocol of the
     # agent) and its verbs (DM-153): the wheel of its GitHub Release by its
     # address and hash -- the one exception to the rule of 14 days, the
     # machine's own release (the owner's word of 24.11).
-    "pridem @ https://github.com/inzoddwetrust/primer/releases/download/v0.1.18/pridem-0.1.18-py3-none-any.whl",
+    "pridem @ https://github.com/inzoddwetrust/primer/releases/download/v0.1.19/pridem-0.1.19-py3-none-any.whl",
 ]
 
 [project.optional-dependencies]

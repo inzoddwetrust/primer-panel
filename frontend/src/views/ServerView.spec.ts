@@ -178,6 +178,7 @@ const ALL: Button[] = [
   button('destroy', { name: 'always' }),
   button('db', { name: 'when', destructive_options: { action: ['restore', 'reset'] } }),
   button('backup'),
+  button('restore', { name: 'when' }),
   button('seed', { name: 'when' }),
   button('gc'),
   button('ssl', { preset: { action: 'renew' } }),
@@ -200,6 +201,33 @@ const RELEASES = {
 }
 const COMMAND = '0b9f7a52-7c1e-4d3a-9f10-2a6c5e8d4b71'
 
+// DM-228: a backup of this server and one of another of the project
+const BACKUPS = {
+  store: true,
+  own: [
+    {
+      id: 'b1',
+      made_at: '2026-12-08T03:00:00Z',
+      bytes: 50331648,
+      databases: 1,
+      volumes: 1,
+      server: 'alpha-test',
+      place: 'a/alpha-test/2026-12-08T03-00-00Z',
+    },
+  ],
+  others: [
+    {
+      id: 'b2',
+      made_at: '2026-12-07T03:00:00Z',
+      bytes: 1048576,
+      databases: 1,
+      volumes: 0,
+      server: 'alpha-prod',
+      place: 'a/alpha-prod/2026-12-07T03-00-00Z',
+    },
+  ],
+}
+
 function answers(server: unknown, extra: Record<string, unknown> = {}) {
   return {
     'GET /api/v1/servers/s1': server,
@@ -209,6 +237,8 @@ function answers(server: unknown, extra: Record<string, unknown> = {}) {
     'GET /api/v1/servers/s1/releases': RELEASES,
     'GET /api/v1/servers/s1/copies': [COPY],
     'GET /api/v1/servers/s1/key-wait': null,
+    // DM-228: the server's backups
+    'GET /api/v1/servers/s1/backups': BACKUPS,
     'POST /api/v1/servers/s1/commands': { id: COMMAND, state: 'queued', run_id: null },
     ...extra,
   }
@@ -600,6 +630,45 @@ describe('a server’s card', () => {
     expect(go().disabled).toBe(true) // the version is needed
     await field.setValue('a1b2c3d')
     expect(go().disabled).toBe(false)
+  })
+
+  it('lists the backups, restores one of another server -- a move (DM-228)', async () => {
+    const { wrapper, asked } = await card(standing('prod'))
+    expect(wrapper.get('[data-test="backup-b1"]').text()).toContain('48.0 MB')
+    // "take a backup" is the block's, out of the actions' data
+    expect(wrapper.get('[data-test="backups"] [data-test="button-backup"]').text()).toBe(
+      'Take a backup',
+    )
+    expect(wrapper.find('[data-test="group-data"] [data-test="button-backup"]').exists()).toBe(
+      false,
+    )
+    await wrapper.get('[data-test="backup-restore-open"]').trigger('click')
+    expect(wrapper.get('[data-test="backup-restore"]').text()).toContain('a backup of alpha-prod')
+    const go = () => wrapper.get('[data-test="restore-go"]').element as HTMLButtonElement
+    expect(go().disabled).toBe(true)
+    await wrapper.get('[data-test="choose-b2"]').setValue(true)
+    expect(go().disabled).toBe(true) // a copy chosen, not yet "I understand"
+    await wrapper.get('[data-test="restore-sure"]').setValue(true)
+    expect(go().disabled).toBe(false)
+    await wrapper.get('[data-test="restore-go"]').trigger('click')
+    await flushPromises()
+    // prod: the machine asks the server's name
+    expect(asked.filter((a) => a.method === 'POST').map((a) => a.body)).toEqual([
+      { verb: 'restore', args: { backup: 'panel:b2', confirm: 'alpha-test' }, confirmed: true },
+    ])
+    // the manual way: folded, its commands with no product's name
+    expect(wrapper.find('[data-test="backups-manual"]').exists()).toBe(false)
+    await wrapper.get('[data-test="backups-manual-open"]').trigger('click')
+    expect(wrapper.get('[data-test="backups-manual"]').text()).toContain('pridem backup seal')
+  })
+
+  it('says the backup server is not set; one without restore has no restore (DM-228)', async () => {
+    const plain = await card(standing('test'), {
+      'GET /api/v1/servers/s1/backups': { store: false, own: [], others: [] },
+      'GET /api/v1/servers/s1/verbs': ALL.filter((b) => b.verb !== 'restore'),
+    })
+    expect(plain.wrapper.find('[data-test="backups-no-store"]').exists()).toBe(true)
+    expect(plain.wrapper.find('[data-test="backup-restore-open"]').exists()).toBe(false)
   })
 
   it('says the installation going, stopped, and a server on an old copy (DM-246)', async () => {

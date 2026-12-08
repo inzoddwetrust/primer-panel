@@ -18,9 +18,9 @@ permissions:
 
 env:
   # The machine whose loader, pridem check and conformance read the Panel,
-  # and whose contract 4 the Panel speaks to boxes (DM-153): release v0.1.18
+  # and whose contract 4 the Panel speaks to boxes (DM-153): release v0.1.19
   # of inzoddwetrust/primer -- the commit of the wheel in requirements.lock.
-  PRIDEM_COMMIT: a488c9f6778dac7d6bf3b15063f40f8849776114
+  PRIDEM_COMMIT: bd936283b09d0e4f3ed0b269b86e322b2921620b
 
 jobs:
   backend:
@@ -85,7 +85,8 @@ jobs:
           mypy --config-file pyproject.toml ../probes
       - name: Selftest of the fence of singletons
         run: python -m tests.singletons --selftest
-      # age and sops for the tests of the passports of primer-ops (DM-158):
+      # age and sops for the tests of the passports of primer-ops (DM-158);
+      # changed by DM-228: and pg_dump, for the Panel's own copy:
       # age from apt -- age-keygen makes the tests' keys; sops at the pin of
       # the backend's Dockerfile, checked by its sha256.
       - name: age and sops at the pin of the Dockerfile
@@ -96,7 +97,9 @@ jobs:
             echo "the Dockerfile pins no sops"
             exit 1
           fi
-          sudo apt-get -o DPkg::Lock::Timeout=600 install -y age
+          sudo apt-get -o DPkg::Lock::Timeout=600 install -y age postgresql-client
+          # DM-228: pg_dump of the Panel's own copy -- not below the server's 16
+          test "$(pg_dump --version | sed -E 's/[^0-9]*([0-9]+).*/\1/')" -ge 16
           curl -fsSL -o "$RUNNER_TEMP/sops" "https://github.com/getsops/sops/releases/download/$sops_version/sops-$sops_version.linux.amd64"
           echo "$sops_sha256  $RUNNER_TEMP/sops" | sha256sum -c --strict
           sudo install -m 0755 "$RUNNER_TEMP/sops" /usr/local/bin/sops

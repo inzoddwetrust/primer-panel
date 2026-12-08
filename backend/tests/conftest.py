@@ -385,3 +385,8 @@ def no_background_work(monkeypatch: pytest.MonkeyPatch) -> None:
     import app.main
 
     monkeypatch.setattr(app.main, "BACKGROUND", False)
+
+
+# DM-228: the backup server's double, a fixture of every test
+from tests.backups_help import backups  # noqa: E402, F401
+from tests.sftp_double import backup_server  # noqa: E402, F401

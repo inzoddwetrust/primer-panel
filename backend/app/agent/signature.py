@@ -57,9 +57,12 @@ def request_holds(
     path: str,
     time: int,
     body: bytes,
+    digest: str | None = None,
 ) -> bool:
-    """The request's signature holds for its method, path, time and body."""
-    message = signing_string(method, path, time, body).encode()
+    """The request's signature holds for its method, path, time and body --
+    or, for a body sent as a stream (DM-228: a file of a backup), for the
+    sha256 it declares (``digest``), the body checked against it as it comes."""
+    message = signing_string(method, path, time, body, digest=digest).encode()
     return _holds(key, signature, message)
 
 

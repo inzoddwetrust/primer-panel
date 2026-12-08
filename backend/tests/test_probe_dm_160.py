@@ -78,7 +78,13 @@ def test_probe_DM_160_the_passport_sample_has_no_value() -> None:
         stack: {key: value.get_secret_value() for key, value in keys.items()}
         for stack, keys in passport.asked.items()
     }
-    assert sorted(asked["primer-panel"]) == ["OPS_AGE_KEY", "OPS_WRITE_KEY"]
+    # Changed by DM-228, by the dispatcher's word: the Panel's key to the
+    # backup server, a file
+    assert sorted(asked["primer-panel"]) == [
+        "BACKUP_SSH_KEY",
+        "OPS_AGE_KEY",
+        "OPS_WRITE_KEY",
+    ]
     assert sorted(asked["comms"]) == [
         "TELEGRAM_BOT_TOKEN",
         "TELEGRAM_LOGIN_CLIENT_SECRET",
@@ -87,13 +93,18 @@ def test_probe_DM_160_the_passport_sample_has_no_value() -> None:
         for value in keys.values():
             assert value.startswith("<"), value
     text = sample.read_text()
-    for key in ("OPS_WRITE_KEY", "OPS_AGE_KEY"):
+    for key in ("OPS_WRITE_KEY", "OPS_AGE_KEY", "BACKUP_SSH_KEY"):
         assert asked["primer-panel"][key].endswith("\n"), key
         assert f"    {key}: |\n" in text, key
     params = passport.params
     # Changed by DM-241, by the dispatcher's word: the owner's public age key,
     # a param of the Panel's passport
+    # Changed by DM-228, by the dispatcher's word: the backup server's
     assert sorted(params["primer-panel"]) == [
+        "BACKUP_HOST",
+        "BACKUP_HOST_KEY",
+        "BACKUP_PORT",
+        "BACKUP_USER",
         "OPS_OWNER_AGE",
         "OPS_REPO",
         "SUPERADMIN_TELEGRAM_ID",

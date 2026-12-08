@@ -159,6 +159,8 @@ async function save(): Promise<boolean> {
     made.value = await api.post<Connection>(base(), {
       passport: text.value,
       secrets: secrets.value,
+      // DM-228: install with the restore of a backup of the project
+      ...(withRestore.value && restoreId.value ? { restore: restoreId.value } : {}),
     })
     secrets.value = {}
     return true
@@ -171,8 +173,40 @@ async function save(): Promise<boolean> {
 const good = computed(() => checked.value !== null && checked.value.problems.length === 0)
 
 // "Save" only with every secret typed (DM-244).
-const typed = computed(() =>
-  (checked.value?.secrets ?? []).every((path) => Boolean(secrets.value[path])),
+const typed = computed(
+  () =>
+    (checked.value?.secrets ?? []).every((path) => Boolean(secrets.value[path])) &&
+    (!withRestore.value || restoreId.value !== ''),
+)
+
+// DM-228: the project's backups, for an install with a restore
+interface BackupRow {
+  id: string
+  made_at: string
+  server: string | null
+}
+const projectBackups = ref<BackupRow[]>([])
+const withRestore = ref(false)
+const restoreId = ref('')
+
+async function loadBackups(): Promise<void> {
+  projectBackups.value = []
+  if (!chosen.value) return
+  try {
+    const found = await api.get<{ others: BackupRow[] }>(
+      apiPath`/api/v1/projects/${chosen.value}/backups`,
+    )
+    projectBackups.value = found.others
+  } catch {
+    // no list -- no install with a restore; the connection goes on
+  }
+}
+// asked once the passport is good -- nothing asked of a project before
+watch(
+  () => (good.value ? chosen.value : ''),
+  (project) => {
+    if (project) void loadBackups()
+  },
 )
 
 const facts = computed(() =>
@@ -280,6 +314,28 @@ onBeforeUnmount(() => {
       v-model="secrets"
       :secrets="checked.secrets"
     />
+    <!-- DM-228: install with the restore of a backup of the project -->
+    <section
+      v-if="made === null && checked && good && projectBackups.length"
+      class="box restore-with"
+      data-test="restore-with"
+    >
+      <label class="choice">
+        <input v-model="withRestore" type="checkbox" data-test="restore-with-check" />
+        <span>{{ t('backups.connect.with') }}</span>
+      </label>
+      <select
+        v-if="withRestore"
+        v-model="restoreId"
+        :aria-label="t('backups.connect.pick')"
+        data-test="restore-with-pick"
+      >
+        <option value="" disabled>{{ t('backups.connect.pick') }}</option>
+        <option v-for="row in projectBackups" :key="row.id" :value="row.id">
+          {{ row.server }} · {{ new Date(row.made_at).toLocaleString(locale) }}
+        </option>
+      </select>
+    </section>
     <div v-if="made === null && checked && good" class="btns save-row">
       <LiveButton
         look="main"
@@ -336,5 +392,17 @@ onBeforeUnmount(() => {
 .res ul {
   margin: 8px 0;
   padding-left: 18px;
+}
+.restore-with {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  margin-top: 12px;
+}
+.choice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
 }
 </style>

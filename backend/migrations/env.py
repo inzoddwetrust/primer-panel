@@ -16,6 +16,7 @@ from sqlalchemy.engine import Connection
 import app.access.models
 import app.agent.models
 import app.audit.models
+import app.backups.models
 import app.passports.models
 import app.projects.models  # noqa: F401
 from app.core.database import Base, database_url, make_engine

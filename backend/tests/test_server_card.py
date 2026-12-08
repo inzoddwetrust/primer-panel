@@ -86,6 +86,7 @@ ALL_BUTTONS = [
     "destroy",
     "db",
     "backup",
+    "restore",
     "seed",
     "gc",
     "ssl:renew",
@@ -147,7 +148,11 @@ def test_probe_DM_155_no_button_without_permission(world: World) -> None:
     list has it, the staff's of ``deploy_test`` has not), and the buttons come
     in the machine's groups. The assertions are as they were.
 
-    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral.
+
+    Changed by DM-228, by the dispatcher's word: the pin v0.1.19 has the verb
+    ``restore`` (a backup put back) -- of ``destructive``, in the superadmin's
+    list."""
     test, prod = server(world, "alpha-test"), server(world, "alpha-prod", "prod")
     staff = labels(world, "staff_a", test)  # deploy_test
     assert sorted(staff) == sorted(READING + DEPLOY)

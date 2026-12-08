@@ -156,7 +156,9 @@ def test_the_releases_the_panel_knows_are_written_out() -> None:
     the raise to v0.1.14 adds its row. Changed by DM-241, by the dispatcher's
     word: the raise to v0.1.15 adds its row. Changed by DM-244, by the
     dispatcher's word: the raise to v0.1.16 adds its row. Changed by DM-252, by
-    the dispatcher's word: the raise to v0.1.18 adds v0.1.17 and v0.1.18."""
+    the dispatcher's word: the raise to v0.1.18 adds v0.1.17 and v0.1.18.
+    Changed by DM-228, by the dispatcher's word: the raise to v0.1.19 adds its
+    row."""
 
     assert verbs.MACHINE_RELEASES == (
         "v0.1.12",
@@ -166,6 +168,7 @@ def test_the_releases_the_panel_knows_are_written_out() -> None:
         "v0.1.16",
         "v0.1.17",
         "v0.1.18",
+        "v0.1.19",
     )
     # Changed by DM-252: the machine keeps no release number in its tree since
     # DM-250 -- the Panel's pin is MACHINE_PIN, the last release, the one of the

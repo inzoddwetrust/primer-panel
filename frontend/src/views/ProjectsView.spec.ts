@@ -46,4 +46,35 @@ describe('the projects', () => {
     })
     expect(wrapper.get('[data-test="error-class"]').text()).toBe('conflict')
   })
+
+  it('gives the owner the Panel own backups: opened, taken, re-read (DM-228)', async () => {
+    const { wrapper, asked } = await page(ProjectsView, {}, ME(true), {
+      'GET /api/v1/projects': [],
+      'GET /api/v1/panel/backups': {
+        store: true,
+        own: [{ id: 'p1', made_at: '2026-12-08T03:00:00Z', bytes: 2048 }],
+        others: [],
+      },
+      'POST /api/v1/panel/backups': { id: 'p2' },
+      'POST /api/v1/backups/reread': { taken: 2 },
+    })
+    // nothing asked before it is opened
+    expect(asked.filter((a) => a.path.includes('/panel/backups'))).toEqual([])
+    await wrapper.get('[data-test="panel-backups-open"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="panel-backups-last"]').text()).toContain('daily')
+    await wrapper.get('[data-test="panel-take"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="panel-reread"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="panel-reread-taken"]').text()).toBe(
+      'Backups laid by hand found: 2',
+    )
+    expect(asked.filter((a) => a.method === 'POST').map((a) => a.path)).toEqual([
+      '/api/v1/panel/backups',
+      '/api/v1/backups/reread',
+    ])
+    const plain = await page(ProjectsView, {}, ME(false), { 'GET /api/v1/projects': [] })
+    expect(plain.wrapper.find('[data-test="panel-backups"]').exists()).toBe(false)
+  })
 })

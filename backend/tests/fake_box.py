@@ -161,6 +161,30 @@ class FakeBox:
             "Content-Type": "application/json",
         }
 
+    def upload(
+        self, path: str, body: bytes, sha256: str | None = None
+    ) -> httpx.Response:
+        """DM-228: a file of a backup, ``PUT`` as the machine sends it -- signed
+        by the sha256 it declares (``X-Pridem-Content-Sha256``), not by the
+        body; ``sha256`` -- one declared otherwise than the body's."""
+        import hashlib
+
+        from pridem.protocol import CONTENT_SHA256_HEADER
+
+        digest = sha256 or hashlib.sha256(body).hexdigest()
+        full = AGENT + path
+        moment = int(time.time())
+        signed = signing_string("PUT", full, moment, b"", digest=digest).encode()
+        headers = {
+            BOX_HEADER: self.box_id or "",
+            TIME_HEADER: str(moment),
+            SIGNATURE_HEADER: self.sign(signed),
+            PROTOCOL_HEADER: "1",
+            CONTENT_SHA256_HEADER: digest,
+            "Content-Type": "application/octet-stream",
+        }
+        return self.request("PUT", full, body, headers)
+
     def send(
         self,
         method: str,

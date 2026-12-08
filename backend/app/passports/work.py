@@ -273,6 +273,19 @@ async def worker(core: Core, wake: asyncio.Event) -> None:
                 f"{type(error).__name__}: {error}",
                 extra={"event": "passport.work_failed"},
             )
+        # DM-228: the backups' round -- the rule of keeping, the Panel's copy
+        try:
+            from app.backups.keeping import keeping_round
+
+            await keeping_round(core)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            logger.warning(
+                "a round of the backups' work failed: %s",
+                f"{type(error).__name__}: {error}",
+                extra={"event": "backup.work_failed"},
+            )
         wake.clear()
         with suppress(TimeoutError):
             await asyncio.wait_for(wake.wait(), EVERY_S)

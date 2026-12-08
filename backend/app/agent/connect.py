@@ -42,6 +42,7 @@ from app.agent.models import Command, CommandState, RegistrationToken
 from app.agent.verbs import MACHINE_PIN
 from app.audit.models import ActorKind
 from app.audit.service import record
+from app.backups.models import Backup
 from app.config import Settings
 from app.core.errors import ErrorClass, PanelError
 from app.core.state import Core, get_core, get_settings
@@ -71,6 +72,10 @@ CoreOf = Annotated[Core, Depends(get_core)]
 SettingsOf = Annotated[Settings, Depends(get_settings)]
 
 
+BACKUP_ID = r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+"""A backup's id, as the protocol's ``backup_id`` (DM-228)."""
+
+
 class PassportIn(BaseModel):
     """The passport's file as the person dropped it: its text; and the values
     of its secrets typed in the Panel (DM-244), by ``<stack>.<KEY>`` -- the
@@ -80,6 +85,10 @@ class PassportIn(BaseModel):
 
     passport: str = Field(min_length=1, max_length=MAX_BYTES)
     secrets: dict[str, Annotated[str, Field(min_length=1)]] = {}
+    # DM-228: install with the restore of a backup of the project (its id)
+    restore: str | None = Field(
+        default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    )
 
 
 class Problem(BaseModel):
@@ -285,6 +294,19 @@ async def create_server(
         raise PanelError(ErrorClass.INVALID, "the passport is refused: check it first")
     secrets_given(checked_.secrets, body.secrets)
     server = Server(project_id=scope.project.id, name=checked_.name, role=checked_.role)
+    if body.restore is not None:
+        # DM-228: a complete backup of this project, or none
+        restorable = await scope.session.scalar(
+            select(Backup.id).where(
+                Backup.id == body.restore,
+                Backup.project_id == scope.project.id,
+                Backup.kind == "server",
+                Backup.state == "complete",
+            )
+        )
+        if restorable is None:
+            raise PanelError(ErrorClass.INVALID, "no such backup of the project")
+        server.install_restore = body.restore
     scope.session.add(server)
     await scope.session.flush()
     project_id, actor = scope.project.id, scope.actor.user_id
@@ -441,7 +463,10 @@ async def _queue_install(core: Core, server_id: uuid.UUID) -> None:
             Command(
                 server_id=server_id,
                 verb=INSTALL,
-                args={},
+                # DM-228: with the restore of the backup chosen at the connection
+                args={}
+                if server.install_restore is None
+                else {"restore": f"panel:{server.install_restore}"},
                 state=CommandState.QUEUED.value,
                 requested_by=asker,
             )

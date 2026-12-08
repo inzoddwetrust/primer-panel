@@ -17,7 +17,7 @@ const en = BUILT_IN.en
 const TOKEN = 'tok-0123456789abcdef0123456789abcdef'
 const SID = '00000000-0000-0000-0000-0000000000b1'
 const COMMAND =
-  ' curl -fsSLO https://github.com/inzoddwetrust/primer/releases/download/v0.1.18/install.sh' +
+  ' curl -fsSLO https://github.com/inzoddwetrust/primer/releases/download/v0.1.19/install.sh' +
   ` && PRIDEM_REGISTER_TOKEN=${TOKEN} PRIDEM_PANEL=https://api.example.com bash install.sh`
 const CHECK = 'POST /api/v1/projects/pa/servers/check'
 const CREATE = 'POST /api/v1/projects/pa/servers'
@@ -89,7 +89,7 @@ describe('a new server by its passport', () => {
     expect(command.startsWith(' ')).toBe(true)
     expect(command).toContain(`PRIDEM_REGISTER_TOKEN=${TOKEN} `)
     expect(command).not.toMatch(/--token/)
-    expect(command).toContain('/releases/download/v0.1.18/install.sh')
+    expect(command).toContain('/releases/download/v0.1.19/install.sh')
     wrapper.unmount()
   })
 
@@ -250,6 +250,34 @@ describe('a new server by its passport', () => {
     expect(api.asked.filter((a) => a.method === 'POST').map((a) => a.path)).toEqual([
       '/api/v1/projects/pb/servers/check',
     ])
+    wrapper.unmount()
+  })
+
+  it('installs with the restore of a backup of the project, chosen (DM-228)', async () => {
+    const { wrapper, asked } = await view({
+      [CHECK]: GOOD,
+      [CREATE]: MADE,
+      ['GET /api/v1/projects/pa/backups']: {
+        store: true,
+        own: [],
+        others: [{ id: 'b9', made_at: '2026-12-08T03:00:00Z', server: 'alpha-prod' }],
+      },
+      [`GET /api/v1/servers/${SID}/connect`]: { ...MADE, command: null },
+    })
+    await drop(wrapper)
+    await flushPromises()
+    await wrapper.get('[data-test="restore-with-check"]').setValue(true)
+    const save = () => wrapper.get('[data-test="save"]').element as HTMLButtonElement
+    expect(save().disabled).toBe(true) // the backup not chosen yet
+    await wrapper.get('[data-test="restore-with-pick"]').setValue('b9')
+    expect(save().disabled).toBe(false)
+    await wrapper.get('[data-test="save"]').trigger('click')
+    await flushPromises()
+    expect(asked.filter((a) => a.method === 'POST').map((a) => a.body)[1]).toEqual({
+      passport: PASSPORT,
+      secrets: {},
+      restore: 'b9',
+    })
     wrapper.unmount()
   })
 })

@@ -697,7 +697,7 @@
       "doctor": "Check",
       "gc": "Clean the disk",
       "ssl": "Renew the certificate",
-      "backup": "Backup",
+      "backup": "Take a backup",
       "dump": "Copy a database",
       "restore": "Restore a database from a copy",
       "reinstall": "Reinstall",
@@ -1163,5 +1163,41 @@
     "means_test": "People with the right “Deploy: test” will deploy.",
     "go": "Change the role",
     "open": "Change the role"
+  },
+  "backups": {
+    "title": "Backups",
+    "restore": "Restore from a backup",
+    "no_store": "No backup server is set in the Panel's passport — backups through the Panel are unavailable. The manual way is below.",
+    "none": "No backups of this server yet.",
+    "parts": "databases {db}, volumes {vol}",
+    "restore_title": "Restore {name} from a backup",
+    "own": "Backups of this server",
+    "others": "Backups of the project's other servers (a move)",
+    "from": "a backup of {server}",
+    "replaces": "The server's data will be replaced by the backup's.",
+    "sure": "I understand the data of {name} will be replaced",
+    "restore_go": "Restore",
+    "manual": {
+      "title": "If the Panel or the backup server does not answer",
+      "hint": "The commands run on the server, as root. A backup laid on the backup server by hand is seen by the Panel after “Re-read the backup server”.",
+      "take": "Take a backup on the server",
+      "send": "Send the backup to another server",
+      "restore": "Put the backup back on a live server",
+      "install": "Install a new server with the restore",
+      "seal": "Seal a backup of a server without the machine (dumps in a directory)"
+    },
+    "panel": {
+      "title": "The Panel's backups",
+      "take": "Take a backup of the Panel",
+      "reread": "Re-read the backup server",
+      "last": "the newest — {when}",
+      "none": "No backups of the Panel yet.",
+      "daily": "a backup by schedule — daily",
+      "taken": "Backups laid by hand found: {n}"
+    },
+    "connect": {
+      "with": "Install with the restore of a backup",
+      "pick": "Choose a backup of the project"
+    }
   }
 }

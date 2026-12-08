@@ -35,9 +35,13 @@ ARG PRIMER_RELEASE
 ARG PRIMER_COMMIT
 RUN : "${PRIMER_RELEASE:?PRIMER_RELEASE build argument is not set}" \
  && : "${PRIMER_COMMIT:?PRIMER_COMMIT build argument is not set}"
+# DM-228: age (a backup encrypted as a stream) and the client of Postgres (the
+# Panel's own copy, pg_dump -Fc) -- of a major not below the server's 16
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git openssh-client \
- && rm -rf /var/lib/apt/lists/*
+ && apt-get install -y --no-install-recommends git openssh-client age postgresql-client \
+ && rm -rf /var/lib/apt/lists/* \
+ && age --version \
+ && test "$(pg_dump --version | sed -E 's/[^0-9]*([0-9]+).*/\1/')" -ge 16
 COPY --from=sops /sops /usr/local/bin/sops
 RUN groupadd --gid 1000 panel && useradd --uid 1000 --gid panel --shell /bin/sh panel
 WORKDIR /app

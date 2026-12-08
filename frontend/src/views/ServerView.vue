@@ -19,6 +19,7 @@ import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConnectBox from '../components/ConnectBox.vue'
 import InstalledBox from '../components/InstalledBox.vue'
 import InstallState from '../components/InstallState.vue'
+import BackupsBox from '../components/BackupsBox.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
 import RemoveServer from '../components/RemoveServer.vue'
 import { attentionOf, awaitingFresh, type FleetServer } from '../fleet'
@@ -270,7 +271,18 @@ const instanceSet = computed((): string | null => {
   })
 })
 
-const board = computed(() => (known.value ? serverBoard(known.value) : { groups: [] }))
+const whole = computed(() => (known.value ? serverBoard(known.value) : { groups: [] }))
+// DM-228: "take a backup" is the backups' block's (the mock-up approved) --
+// the same act and window, out of the actions' data
+const takeAct = computed(
+  () => whole.value.groups.flatMap((g) => g.acts).find((act) => act.id === 'backup') ?? null,
+)
+const board = computed(() => ({
+  ...whole.value,
+  groups: whole.value.groups
+    .map((g) => ({ ...g, acts: g.acts.filter((act) => act.id !== 'backup') }))
+    .filter((g) => g.acts.length > 0 || g.notes.length > 0),
+}))
 
 function say(text: Text): string {
   return t(text.key, text.params ?? {})
@@ -278,6 +290,11 @@ function say(text: Text): string {
 
 // Queued from a window: the command's screen, at once. Several (a copy of
 // each chosen database, DM-238) -- a command each, the screen of the first.
+// DM-228: whether the person has the button of a verb on this server
+function mayVerb(verb: string): boolean {
+  return (buttons.value ?? []).some((button) => button.verb === verb)
+}
+
 // DM-252: who may remove the server -- the permission `servers` of its project
 const removing = ref(false)
 const mayRemove = computed(() => {
@@ -665,6 +682,18 @@ function sslLine(found: FleetServer): string {
           />
         </section>
       </div>
+
+      <!-- DM-228: the server's backups, the restore, the manual way -->
+      <BackupsBox
+        v-if="head && head.connected !== false"
+        :server-id="serverId"
+        :name="head.name"
+        :role="head.role"
+        :may-restore="mayVerb('restore')"
+        :take="takeAct"
+        @take="open = $event"
+        :queue="queue"
+      />
 
       <section v-if="head && head.connected !== false" class="box">
         <h2>{{ t('server.runs') }}</h2>

@@ -42,8 +42,9 @@ def _differences(url: str) -> list[object]:
 def test_the_migrated_schema_is_the_models(migrated_db: str) -> None:
     # changed by DM-221: commands.machine_from; changed by DM-229: users.language;
     # changed by DM-241: a server before its box; changed by DM-246: the
-    # passports in the base; changed by DM-252: a removal by a verdict
-    assert script_head() == "0008"
+    # passports in the base; changed by DM-252: a removal by a verdict; changed
+    # by DM-228: the account of the backups
+    assert script_head() == "0009"
     assert _differences(migrated_db) == []
 
 
@@ -60,8 +61,8 @@ def test_the_migrations_go_down_and_up_again(migrated_db: str) -> None:
     assert query_scalar(migrated_db, "SELECT to_regproc('audit_append_only')") is None
     command.upgrade(alembic_config(), "head")
     assert (
-        query_scalar(migrated_db, "SELECT version_num FROM alembic_version") == "0008"
-    )  # changed by DM-252: the head is a removal by a verdict
+        query_scalar(migrated_db, "SELECT version_num FROM alembic_version") == "0009"
+    )  # changed by DM-228: the head is the account of the backups
     assert _differences(migrated_db) == []
 
 

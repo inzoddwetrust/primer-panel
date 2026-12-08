@@ -43,6 +43,9 @@ class Action(StrEnum):
     SEED = "seed"
     DB = "db"
     BACKUP = "backup"
+    # DM-228: a backup put back on the server (the machine's v0.1.19) -- its
+    # data replaced, so destructive
+    RESTORE = "restore"
     REINSTALL = "reinstall"
     DESTROY = "destroy"
     VERB = "verb"
@@ -101,6 +104,7 @@ ACTION_PERMISSION: Mapping[Action, Permission | ByRole | None] = {
     Action.SEED: Permission.SEEDS,
     Action.DB: Permission.DB,
     Action.BACKUP: Permission.DB,
+    Action.RESTORE: Permission.DESTRUCTIVE,
     Action.REINSTALL: Permission.DESTRUCTIVE,
     Action.DESTROY: Permission.DESTRUCTIVE,
     Action.VERB: Permission.PROJECT_VERBS,

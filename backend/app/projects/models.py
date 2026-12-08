@@ -78,5 +78,7 @@ class Server(Base):
     age_key_public: Mapped[str | None] = mapped_column(String(62))
     # DM-252: the destroy --all whose green verdict removes the server
     removal_command: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    # DM-228: the backup the first install puts back (``install --restore``)
+    install_restore: Mapped[str | None] = mapped_column(String(128))
     registered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     detached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

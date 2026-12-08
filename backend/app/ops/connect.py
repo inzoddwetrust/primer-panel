@@ -33,6 +33,32 @@ def _proxy() -> tuple[str, int] | None:
     return parts.hostname, parts.port or 3128
 
 
+def tunnel(host: str, port: int) -> socket.socket:
+    """A socket to ``host:port`` through the machine's proxy (``CONNECT``), or
+    straight without ``HTTPS_PROXY`` -- its answer read to its end and not a
+    byte beyond (DM-228: the socket is handed on whole, to asyncssh)."""
+    proxy = _proxy()
+    if proxy is None:
+        return socket.create_connection((host, port), timeout=TIMEOUT_S)
+    sock = socket.create_connection(proxy, timeout=TIMEOUT_S)
+    target = f"{host}:{port}"
+    sock.sendall(f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n".encode())
+    head = b""
+    while not head.endswith(b"\r\n\r\n"):
+        byte = sock.recv(1)
+        if not byte or len(head) > _HEAD_MAX:
+            sock.close()
+            raise ConnectionError("the proxy ended before its answer")
+        head += byte
+    line = head.split(b"\r\n", 1)[0]
+    words = line.split()
+    if len(words) < 2 or words[1] != b"200":
+        sock.close()
+        raise ConnectionError(line.decode("ascii", "replace"))
+    sock.settimeout(None)
+    return sock
+
+
 def _tunnel(host: str, port: int) -> socket.socket:
     proxy = _proxy()
     if proxy is None:

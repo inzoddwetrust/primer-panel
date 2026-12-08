@@ -48,6 +48,12 @@ asked:
     # public part goes into the .sops.yaml of primer-ops as a recipient
     OPS_AGE_KEY: |
       <AGE-SECRET-KEY-1... the Panel's age identity ...>
+    # DM-228: the Panel's own key to the backup server (SFTP): `ssh-keygen -t
+    # ed25519`, the PRIVATE part here; its public part goes to the backup
+    # server's authorized keys (never the directory .ssh's own key of entry)
+    BACKUP_SSH_KEY: |
+      <-----BEGIN OPENSSH PRIVATE KEY----- ... the Panel's key to the backup server ...>
+      <-----END OPENSSH PRIVATE KEY----->
   comms:
     # BotFather -> the bot -> API Token
     TELEGRAM_BOT_TOKEN: "<the bot's token, from BotFather>"
@@ -61,6 +67,12 @@ params:
     OPS_REPO: "ssh://git@ssh.github.com:443/<owner>/primer-ops.git"
     # the owner's public age key: a passport the Panel makes is encrypted for it (DM-241)
     OPS_OWNER_AGE: "<the owner's public age key, age1...>"
+    # DM-228: the backup server -- its address, its user, its port and its
+    # host key (`ssh-keyscan -t ed25519 <host>`: the key part, "ssh-ed25519 AAAA...")
+    BACKUP_HOST: "<the backup server's address>"
+    BACKUP_USER: "<the user of the backup server>"
+    BACKUP_PORT: "22"
+    BACKUP_HOST_KEY: "<ssh-ed25519 AAAA... the backup server's host key>"
   comms:
     TELEGRAM_LINK_HOST: t.me       # the host of the bot's links
 

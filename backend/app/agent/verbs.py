@@ -69,6 +69,7 @@ MACHINE_RELEASES: tuple[str, ...] = (
     "v0.1.16",
     "v0.1.17",
     "v0.1.18",
+    "v0.1.19",
 )
 """The releases of the machine a box can be updated to from the Panel
 (DM-218): those that have ``self-update``, from the first, ``v0.1.12``
@@ -173,9 +174,24 @@ def _fields(
     kept = {name: field for name, field in properties.items() if name not in hidden}
     for name, silent in VERBS[verb].no_verdict:  # the machine's mark (DM-198)
         field = kept.get(name)
-        if isinstance(field, dict):  # a preset field is hidden already
+        if not isinstance(field, dict):  # a preset field is hidden already
+            continue
+        if "enum" in field:
             values = [given for given in field["enum"] if given not in silent]
             kept[name] = {**field, "enum": values}
+            continue
+        # changed by DM-228 (the machine's v0.1.19): an optional choice of
+        # constants -- ``backup [seal]``: the silent ones go, and a field left
+        # with no constant goes with them (``backup`` alone is the button)
+        options = [
+            option
+            for option in field.get("anyOf", [])
+            if not (isinstance(option, dict) and option.get("const") in silent)
+        ]
+        if any(isinstance(o, dict) and "const" in o for o in options):
+            kept[name] = {**field, "anyOf": options}
+        else:
+            del kept[name]
     if verb == SELF_UPDATE and isinstance(kept.get(TAG), dict):
         kept[TAG] = {**kept[TAG], "enum": list(MACHINE_RELEASES)}
     required = [name for name in schema.get("required", []) if name not in hidden]

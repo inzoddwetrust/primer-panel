@@ -58,6 +58,12 @@ env:
   COMMS_API_URL:       { source: seam, from: comms }
   COMMS_SERVICE_TOKEN: { source: seam, from: comms }
   OPS_AGE_KEY:       { source: asked, file: { path: /run/panel/ops-age.key } }
+  # DM-228: the backup server (SFTP) -- the Panel's alone; its key a file
+  BACKUP_HOST:       { source: param }
+  BACKUP_USER:       { source: param }
+  BACKUP_PORT:       { source: param }
+  BACKUP_HOST_KEY:   { source: param }                             # ssh-ed25519 AAAA...
+  BACKUP_SSH_KEY:    { source: asked, file: { path: /run/panel/backup.key } }
   # The storage's root SECRET (DM-203): exactly 40 characters, as a product's --
   # RustFS takes a secret of 8..40, and a minted value is minted once. Its
   # login is a constant of docker-compose.storage.yml.

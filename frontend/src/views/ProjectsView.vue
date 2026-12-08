@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PanelBackups from '../components/PanelBackups.vue'
 import LiveButton from '../components/LiveButton.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -167,5 +168,7 @@ onMounted(load)
         </div>
       </form>
     </section>
+    <!-- DM-228: the Panel's own backups, the owner's (beside the projects he makes) -->
+    <PanelBackups v-if="me?.is_superadmin" />
   </main>
 </template>

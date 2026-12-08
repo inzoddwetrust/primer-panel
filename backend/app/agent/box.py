@@ -22,6 +22,7 @@ not of the contract's form is the box's defect: the Panel's ``invalid``
 (422), there is no code of the contract for it.
 """
 
+import re
 import time
 from dataclasses import dataclass
 from typing import Annotated
@@ -29,6 +30,7 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from pridem.protocol import (
+    CONTENT_SHA256_HEADER,
     PROTOCOL_HEADER,
     HeaderMissing,
     Refusal,
@@ -108,8 +110,15 @@ class BoxRequest:
     session: AsyncSession
 
 
+SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
 class BoxSigned(Rule):
-    """The access rule of the agent's paths: the box's signature."""
+    """The access rule of the agent's paths: the box's signature. ``stream``
+    (DM-228) -- a body sent as a stream, signed by its declared sha256."""
+
+    def __init__(self, stream: bool = False) -> None:
+        self.stream = stream
 
     async def __call__(
         self,
@@ -135,7 +144,12 @@ class BoxSigned(Rule):
             raise AgentRefusalError("box-unknown")
         if abs(time.time() - headers.time) > CLOCK_WINDOW_S:
             raise AgentRefusalError("clock-skew")
-        body = await request.body()
+        # DM-228: a file of a backup comes as a stream, signed by the sha256
+        # it declares -- its body is not read here, its route checks it
+        digest = request.headers.get(CONTENT_SHA256_HEADER) if self.stream else None
+        if self.stream and (digest is None or not SHA256.fullmatch(digest)):
+            raise AgentRefusalError("signature-bad")
+        body = b"" if self.stream else await request.body()
         path = request.scope.get("raw_path", request.url.path.encode())
         holds = request_holds(
             public_key(server.box_key_public),
@@ -144,6 +158,7 @@ class BoxSigned(Rule):
             path=bytes(path).decode("latin-1"),
             time=headers.time,
             body=body,
+            digest=digest,
         )
         if not holds:
             raise AgentRefusalError("signature-bad")

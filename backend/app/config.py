@@ -77,6 +77,14 @@ class Settings(BaseSettings):
     )
     ops_repo: str = Field(validation_alias="OPS_REPO", min_length=1)
     ops_owner_age: str = Field(validation_alias="OPS_OWNER_AGE", pattern=AGE_PUBLIC)
+    # DM-228: the backup server (SFTP) -- the Panel's alone; empty -- none
+    # set, and a backup offered is answered 503 in words (the manual way stays)
+    backup_host: str = Field(default="", validation_alias="BACKUP_HOST")
+    backup_user: str = Field(default="", validation_alias="BACKUP_USER")
+    backup_port: int = Field(default=22, validation_alias="BACKUP_PORT", ge=1, le=65535)
+    # the host's public key, one line of known_hosts' form ("ssh-ed25519 AAAA..."):
+    # a host without it is never trusted
+    backup_host_key: str = Field(default="", validation_alias="BACKUP_HOST_KEY")
 
     @field_validator("ops_repo")
     @classmethod
