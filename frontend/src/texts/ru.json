@@ -342,7 +342,11 @@
     },
     "store_take": "Заменить паспорт Панели этим",
     "replace_secret": "Заменить",
-    "replace_passport": "Заменить паспорт"
+    "replace_passport": "Заменить паспорт",
+    "new_param": "Новый параметр",
+    "stack_other": "другой стек…",
+    "param_value": "значение",
+    "param_taken": "{path} уже есть в паспорте — его меняет «Изменить»"
   },
   "key": {
     "state": {

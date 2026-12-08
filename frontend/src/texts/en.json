@@ -342,7 +342,11 @@
     },
     "store_take": "Replace the Panel's passport with this one",
     "replace_secret": "Replace",
-    "replace_passport": "Replace the passport"
+    "replace_passport": "Replace the passport",
+    "new_param": "New parameter",
+    "stack_other": "another stack…",
+    "param_value": "value",
+    "param_taken": "{path} is in the passport already — “Change” changes it"
   },
   "key": {
     "state": {

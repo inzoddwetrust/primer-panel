@@ -315,6 +315,84 @@ async function actThenLoad(run: () => Promise<unknown>): Promise<boolean> {
   return load()
 }
 
+// --- DM-268: a new parameter ----------------------------------------------
+// The stacks the passport names already -- of its params and its secrets --
+// and another typed; the forms of a stack and a key are the machine's, checked
+// by the Panel's server (its refusal said under the form, the input kept).
+interface NewParam {
+  stack: string
+  other: string
+  key: string
+  value: string
+}
+const param = ref<NewParam | null>(null)
+const paramError = ref<unknown>(null)
+
+const stacks = computed(() => {
+  const found = passport.value
+  if (!shown(found)) return []
+  const named = found.fields
+    .filter((field) => field.path[0] === 'params' && field.path.length === 3)
+    .map((field) => field.path[1] ?? '')
+  return [...new Set([...named, ...found.secrets.map((item) => item.stack)])].filter(Boolean).sort()
+})
+
+function startParam(): void {
+  saved.value = null
+  paramError.value = null
+  param.value = { stack: stacks.value[0] ?? '', other: '', key: '', value: '' }
+}
+
+const paramPath = computed(() => {
+  const form = param.value
+  if (!form) return []
+  return ['params', form.stack === '' ? form.other.trim() : form.stack, form.key.trim()]
+})
+
+// a key the screen sees at the stack already is no new one -- "Изменить"
+const paramTaken = computed(() => {
+  const found = passport.value
+  const [, stack, key] = paramPath.value
+  if (!shown(found) || !stack || !key) return false
+  return found.fields.some((field) => field.path.join('.') === `params.${stack}.${key}`)
+})
+
+const paramReady = computed(() => {
+  const form = param.value
+  const [, stack, key] = paramPath.value
+  return Boolean(form && stack && key && form.value !== '' && !paramTaken.value)
+})
+
+// The machine's findings of a refusal, in its words (as a role's change).
+const paramRules = computed(() => {
+  const failure = paramError.value
+  if (!(failure instanceof ApiError) || failure.errorClass !== 'invalid') return []
+  return [...failure.message.matchAll(/([\w.-]+) \[([\w.-]+)\]/g)].map(
+    ([, path, code]) => codeText(locale.value, 'passport/' + code, { path }) ?? `${path} [${code}]`,
+  )
+})
+
+async function saveParam(): Promise<boolean> {
+  const found = passport.value
+  const form = param.value
+  if (!shown(found) || !form || !paramReady.value) return false
+  paramError.value = null
+  try {
+    saved.value = await api.put<Edited>(apiPath`${base()}/passport/field`, {
+      base: found.base,
+      path: paramPath.value,
+      value: form.value,
+      new: true,
+    })
+  } catch (failure: unknown) {
+    // said under the form; what was typed stays
+    paramError.value = failure
+    return false
+  }
+  param.value = null
+  return load()
+}
+
 function startField(field: Field): void {
   saved.value = null
   editing.value = {
@@ -937,7 +1015,65 @@ function changeable(field: Field): boolean {
               >
                 {{ t('passport.new_secret') }}
               </button>
+              <!-- DM-268: a new parameter, params.<stack>.<key> -->
+              <button type="button" class="btn" data-test="new-param" @click="startParam">
+                {{ t('passport.new_param') }}
+              </button>
             </div>
+            <form v-if="param" class="form" data-test="param-form" @submit.prevent="saveParam">
+              <div class="line">
+                <select
+                  v-model="param.stack"
+                  :aria-label="t('passport.stack')"
+                  data-test="param-stack"
+                >
+                  <option v-for="stack in stacks" :key="stack" :value="stack">{{ stack }}</option>
+                  <option value="">{{ t('passport.stack_other') }}</option>
+                </select>
+                <input
+                  v-if="param.stack === ''"
+                  v-model="param.other"
+                  type="text"
+                  :placeholder="t('passport.stack')"
+                  data-test="param-stack-other"
+                />
+                <input
+                  v-model="param.key"
+                  type="text"
+                  :placeholder="t('passport.key')"
+                  data-test="param-key"
+                />
+              </div>
+              <input
+                v-model="param.value"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                :placeholder="t('passport.param_value')"
+                data-test="param-value"
+              />
+              <p v-if="paramTaken" class="err" data-test="param-taken">
+                {{ t('passport.param_taken', { path: paramPath.join('.') }) }}
+              </p>
+              <ul v-if="paramRules.length" class="err" data-test="param-rules">
+                <li v-for="rule in paramRules" :key="rule">{{ rule }}</li>
+              </ul>
+              <ApiErrorNote v-else-if="paramError" :error="paramError" />
+              <div class="line">
+                <LiveButton
+                  look="main"
+                  :act="saveParam"
+                  :disabled="busy || !paramReady"
+                  :busy="t('live.saving')"
+                  test-id="param-save"
+                >
+                  {{ t('common.save') }}
+                </LiveButton>
+                <button type="button" class="btn" data-test="param-cancel" @click="param = null">
+                  {{ t('common.cancel') }}
+                </button>
+              </div>
+            </form>
             <form v-if="secret" class="form" data-test="secret-form" @submit.prevent="saveSecret">
               <p v-if="secret.tls">{{ t(`passport.tls.${secret.tls}`) }}</p>
               <p v-else-if="secret.known">
@@ -1118,5 +1254,10 @@ details.box summary {
 code.k {
   word-break: break-all;
   min-width: 0;
+}
+.grp {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 </style>

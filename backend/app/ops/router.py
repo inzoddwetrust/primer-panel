@@ -44,7 +44,16 @@ import re
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pridem.stacks.schema import EnvKey, Ident
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    TypeAdapter,
+    ValidationError,
+    model_validator,
+)
 from sqlalchemy import select
 
 from app.access.actions import Action, permission_for
@@ -120,6 +129,9 @@ class FieldIn(BaseModel):
     base: int = Field(ge=1)
     path: list[Annotated[str, Field(min_length=1)]] = Field(min_length=1)
     value: JsonValue
+    # DM-268: a new parameter -- exactly ``params.<stack>.<key>``, a stack and
+    # a key of the machine's forms, a string, and a path the passport has not
+    new: bool = False
 
     @model_validator(mode="after")
     def _a_value(self) -> "FieldIn":
@@ -364,11 +376,13 @@ async def _edit(
     base: int,
     path: tuple[str, ...],
     value: JsonValue,
+    new: bool = False,
 ) -> EditOut:
     """One change of the passport, in the base (changed by DM-246): its new
     version on ``base`` -- a change made meanwhile refuses it --, checked whole
     by the machine's loader before it is kept; the box's file and the copy
-    follow in the background."""
+    follow in the background. ``new`` (DM-268): the path is not in the
+    passport yet, or 409 -- a change of it is "Изменить"'s."""
     _needs_passport(found, Action.PASSPORT_EDIT)
     session = found.scope.session
     key = await secrets_key(core)
@@ -380,6 +394,11 @@ async def _edit(
     if now.row.version != base:
         raise PanelError(ErrorClass.CONFLICT, CHANGED.format(base=base))
     whole = joined(now.row.text, await values_of(session, key, found.server.id))
+    if new and _holds(whole, path):
+        raise PanelError(
+            ErrorClass.CONFLICT,
+            f"{'.'.join(path)} is in the passport already: change it, it is not new",
+        )
     _put_at(whole, path, value)
     after = checked(text_of({**whole, "version": base + 1}).encode())
     if after.problems:
@@ -420,7 +439,43 @@ async def edit_field(body: FieldIn, found: Writing, core: CoreOf) -> EditOut:
     for root, why in UNTOUCHABLE.items():
         if touches(path, root):
             raise PanelError(ErrorClass.INVALID, why)
-    return await _edit(found, core, body.base, path, body.value)
+    if body.new:
+        _a_new_param(path, body.value)
+    return await _edit(found, core, body.base, path, body.value, new=body.new)
+
+
+STACK_NAME = TypeAdapter(Ident)
+PARAM_KEY = TypeAdapter(EnvKey)
+
+
+def _a_new_param(path: tuple[str, ...], value: JsonValue) -> None:
+    """A new parameter (DM-268): exactly ``params.<stack>.<key>`` -- the stack
+    of the machine's form of a name (``Ident``), the key of its form of a key of
+    ``env`` (``EnvKey``), the value a string not empty. Whether the product has
+    the stack is the machine's word on its ``update``, not the Panel's."""
+    if len(path) != 3 or path[0] != "params":
+        raise PanelError(ErrorClass.INVALID, "a new parameter is params.<stack>.<key>")
+    for adapter, part, what in (
+        (STACK_NAME, path[1], "stack"),
+        (PARAM_KEY, path[2], "key"),
+    ):
+        try:
+            adapter.validate_python(part)
+        except ValidationError as error:
+            raise PanelError(
+                ErrorClass.INVALID, f"{part!r} is no {what} of the machine's form"
+            ) from error
+    if not isinstance(value, str) or value == "":
+        raise PanelError(ErrorClass.INVALID, "a parameter is a string, not empty")
+
+
+def _holds(data: dict[str, object], path: tuple[str, ...]) -> bool:
+    node: object = data
+    for part in path:
+        if not isinstance(node, dict) or part not in node:
+            return False
+        node = node[part]
+    return True
 
 
 @router.put("/secret")

@@ -152,6 +152,80 @@ describe('a passport replaced, and the secrets the machine lacked (DM-244)', () 
   })
 })
 
+describe('a new parameter (DM-268)', () => {
+  const FIELD = 'PUT /api/v1/servers/s1/passport/field'
+  const withParams = () => ({
+    ...ready(),
+    fields: [...ready().fields, { path: ['params', 'dep-a', 'OPT_A'], value: 'a' }],
+  })
+
+  it('is closed until asked; a stack of the passport or another; sent as new', async () => {
+    const { wrapper, asked } = await open({ [PASSPORT]: withParams(), [FIELD]: { version: NEXT } })
+    expect(wrapper.find('[data-test="param-form"]').exists()).toBe(false)
+    await wrapper.get('[data-test="new-param"]').trigger('click')
+    const stacks = wrapper.findAll('[data-test="param-stack"] option').map((o) => o.text())
+    expect(stacks.slice(0, 2)).toEqual(['comms', 'dep-a'])
+    await wrapper.get('[data-test="param-stack"]').setValue('dep-a')
+    await wrapper.get('[data-test="param-key"]').setValue('OPT_X')
+    await wrapper.get('[data-test="param-value"]').setValue('8708750417')
+    await wrapper.get('[data-test="param-save"]').trigger('click')
+    await flushPromises()
+    expect(asked.filter((a) => a.method === 'PUT').map((a) => a.body)).toEqual([
+      { base: BASE, path: ['params', 'dep-a', 'OPT_X'], value: '8708750417', new: true },
+    ])
+    expect(wrapper.find('[data-test="param-form"]').exists()).toBe(false)
+  })
+
+  it('takes another stack typed; a key the stack has is no new one', async () => {
+    const { wrapper, asked } = await open({ [PASSPORT]: withParams(), [FIELD]: { version: NEXT } })
+    await wrapper.get('[data-test="new-param"]').trigger('click')
+    await wrapper.get('[data-test="param-stack"]').setValue('dep-a')
+    await wrapper.get('[data-test="param-key"]').setValue('OPT_A')
+    await wrapper.get('[data-test="param-value"]').setValue('b')
+    expect(wrapper.find('[data-test="param-taken"]').exists()).toBe(true)
+    const save = () => wrapper.get('[data-test="param-save"]').element as HTMLButtonElement
+    expect(save().disabled).toBe(true)
+    await wrapper.get('[data-test="param-stack"]').setValue('')
+    await wrapper.get('[data-test="param-stack-other"]').setValue('dep-b')
+    expect(save().disabled).toBe(false)
+    await wrapper.get('[data-test="param-save"]').trigger('click')
+    await flushPromises()
+    expect(asked.filter((a) => a.method === 'PUT').map((a) => a.body)).toEqual([
+      { base: BASE, path: ['params', 'dep-b', 'OPT_A'], value: 'b', new: true },
+    ])
+  })
+
+  it('says a refusal under the form and keeps what was typed', async () => {
+    const { wrapper } = await open({
+      [PASSPORT]: withParams(),
+      [FIELD]: () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              class: 'invalid',
+              message: 'the passport is refused: params.dep-a.OPT_X [string_type]',
+            },
+          }),
+          { status: 422 },
+        ),
+    })
+    await wrapper.get('[data-test="new-param"]').trigger('click')
+    await wrapper.get('[data-test="param-stack"]').setValue('dep-a')
+    await wrapper.get('[data-test="param-key"]').setValue('OPT_X')
+    await wrapper.get('[data-test="param-value"]').setValue('v')
+    await wrapper.get('[data-test="param-save"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="param-rules"]').text()).toContain('params.dep-a.OPT_X')
+    expect((wrapper.get('[data-test="param-value"]').element as HTMLInputElement).value).toBe('v')
+    expect((wrapper.get('[data-test="param-key"]').element as HTMLInputElement).value).toBe('OPT_X')
+  })
+
+  it('is no button of one who may not edit the passport', async () => {
+    const { wrapper } = await open({ [PASSPORT]: ready() }, me([]))
+    expect(wrapper.find('[data-test="new-param"]').exists()).toBe(false)
+  })
+})
+
 describe('the page of a passport', () => {
   it('shows the fields, the rules and the secrets by name and state', async () => {
     const { wrapper } = await open({ [PASSPORT]: ready() })
