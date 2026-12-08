@@ -17,7 +17,7 @@ const en = BUILT_IN.en
 const TOKEN = 'tok-0123456789abcdef0123456789abcdef'
 const SID = '00000000-0000-0000-0000-0000000000b1'
 const COMMAND =
-  ' curl -fsSLO https://github.com/inzoddwetrust/primer/releases/download/v0.1.19/install.sh' +
+  ' curl -fsSLO https://github.com/inzoddwetrust/primer/releases/download/v0.1.20/install.sh' +
   ` && PRIDEM_REGISTER_TOKEN=${TOKEN} PRIDEM_PANEL=https://api.example.com bash install.sh`
 const CHECK = 'POST /api/v1/projects/pa/servers/check'
 const CREATE = 'POST /api/v1/projects/pa/servers'
@@ -89,7 +89,7 @@ describe('a new server by its passport', () => {
     expect(command.startsWith(' ')).toBe(true)
     expect(command).toContain(`PRIDEM_REGISTER_TOKEN=${TOKEN} `)
     expect(command).not.toMatch(/--token/)
-    expect(command).toContain('/releases/download/v0.1.19/install.sh')
+    expect(command).toContain('/releases/download/v0.1.20/install.sh')
     wrapper.unmount()
   })
 

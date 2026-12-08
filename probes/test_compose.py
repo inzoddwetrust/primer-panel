@@ -6,6 +6,8 @@ its service are gone, ``REDIS_PASSWORD`` came with Redis.
 Changed by DM-149: ``SUPERADMIN_TELEGRAM_ID`` (a param of the passport).
 Changed by DM-150: ``DOMAIN_FRONTEND`` and ``DOMAIN_API``.
 Changed by DM-158: ``OPS_REPO`` (a param of the passport).
+Changed by DM-228 fix: ``BACKUP_HOST``, ``BACKUP_USER``, ``BACKUP_PORT``,
+``BACKUP_HOST_KEY`` (params of the passport, asked of the stack).
 Changed by DM-160: ``COMMS_API_URL`` and ``COMMS_SERVICE_TOKEN`` (seams of
 comms).
 """
@@ -29,6 +31,12 @@ STACK_ENV = {
     "OPS_OWNER_AGE": "age1uw5krlxxh9tyjsqd3tgyj929s5uj8jpuf3acthefty3n9ltlgsnsxqegkz",
     "COMMS_API_URL": "http://comms-comms-app:8000",
     "COMMS_SERVICE_TOKEN": "stand-in-service-token-of-the-probe",
+    # DM-228 fix: the backup server's, asked of the stack (${VAR:?})
+    "BACKUP_HOST": "backup.probe.test",
+    "BACKUP_USER": "probe",
+    "BACKUP_PORT": "22",
+    "BACKUP_HOST_KEY": "ssh-ed25519 "
+    "AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
 }
 
 

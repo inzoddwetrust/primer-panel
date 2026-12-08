@@ -29,6 +29,11 @@ Changed by DM-160, by the dispatcher's word on its gate: ``COMMS_API_URL``
 and ``COMMS_SERVICE_TOKEN`` among the stand-ins -- seams of comms the compose
 file asks of the stack; the app starts with both, its sign-in pointed at an
 address where nothing is.
+
+Changed by DM-228 fix, by the dispatcher's word: ``BACKUP_HOST``,
+``BACKUP_USER``, ``BACKUP_PORT`` and ``BACKUP_HOST_KEY`` among the stand-ins --
+the compose file asks every one of them (contract 3 rule 18); the backup server
+of the probe is no host of anyone, and the app starts all the same.
 """
 
 import json
@@ -65,6 +70,12 @@ STACK_ENV = {
     "OPS_OWNER_AGE": "age1uw5krlxxh9tyjsqd3tgyj929s5uj8jpuf3acthefty3n9ltlgsnsxqegkz",
     "COMMS_API_URL": "http://comms-comms-app:8000",
     "COMMS_SERVICE_TOKEN": "stand-in-service-token-of-the-probe",
+    # DM-228 fix: the backup server's, asked of the stack (${VAR:?})
+    "BACKUP_HOST": "backup.probe.test",
+    "BACKUP_USER": "probe",
+    "BACKUP_PORT": "22",
+    "BACKUP_HOST_KEY": "ssh-ed25519 "
+    "AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
 }
 
 READ = (

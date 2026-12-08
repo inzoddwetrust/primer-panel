@@ -11,6 +11,7 @@ import json
 
 from tests.backups_help import DB, Backups, files, manifest, offer
 from tests.conftest import query_scalar
+from tests.people import World
 from tests.test_agent import registered
 
 PUT = "/backups/{id}/files/{file}"
@@ -336,3 +337,33 @@ def test_a_new_server_restores_no_backup_of_another_project(backups: Backups) ->
         "restore": backup_id,
     }
     backups.world.call("super", "POST", path, chosen, expect=422)
+
+
+def test_a_backup_server_of_empty_values_is_not_set(world: World) -> None:
+    """DM-228 fix: the compose file asks every variable of the backup server
+    (${VAR:?}); the Panel takes empty values as "not set" -- a backup offered
+    is answered 503 in words, the server's list says it. The pair: an empty
+    port is the default one, no error of the settings."""
+    from app.config import Settings
+    from tests.conftest import settings_for
+
+    box = registered(world)
+    answer = offer(box)
+    assert answer.status_code == 503
+    assert "not set" in answer.json()["error"]["message"]
+    sid = query_scalar(world.url, "SELECT id FROM servers")
+    listed = world.call("super", "GET", f"/api/v1/servers/{sid}/backups")
+    assert isinstance(listed, dict) and listed["store"] is False
+    values = settings_for(world.url, "redis://127.0.0.1:6379/0").model_dump(
+        by_alias=False
+    )
+    empty = Settings.model_validate(
+        {
+            **{k.upper(): v for k, v in values.items()},
+            "DATABASE_URL": world.url,
+            "REDIS_URL": "redis://127.0.0.1:6379/0",
+            "BACKUP_HOST": "",
+            "BACKUP_PORT": "",
+        }
+    )
+    assert empty.backup_port == 22 and empty.backup_host == ""

@@ -77,14 +77,23 @@ class Settings(BaseSettings):
     )
     ops_repo: str = Field(validation_alias="OPS_REPO", min_length=1)
     ops_owner_age: str = Field(validation_alias="OPS_OWNER_AGE", pattern=AGE_PUBLIC)
-    # DM-228: the backup server (SFTP) -- the Panel's alone; empty -- none
-    # set, and a backup offered is answered 503 in words (the manual way stays)
+    # DM-228: the backup server (SFTP) -- the Panel's alone. The compose file
+    # asks every one of them (contract 3 rule 18, ${VAR:?}); a value left empty
+    # is "not set": a backup offered is answered 503 in words, the manual way
+    # stays (changed by DM-228 fix: by an empty value, not a variable left out)
     backup_host: str = Field(default="", validation_alias="BACKUP_HOST")
     backup_user: str = Field(default="", validation_alias="BACKUP_USER")
     backup_port: int = Field(default=22, validation_alias="BACKUP_PORT", ge=1, le=65535)
     # the host's public key, one line of known_hosts' form ("ssh-ed25519 AAAA..."):
     # a host without it is never trusted
     backup_host_key: str = Field(default="", validation_alias="BACKUP_HOST_KEY")
+
+    @field_validator("backup_port", mode="before")
+    @classmethod
+    def _backup_port(cls, value: object) -> object:
+        """An empty port is the default one (DM-228 fix: the backup server is
+        "not set" by its empty values, never by a variable left out)."""
+        return 22 if value in ("", None) else value
 
     @field_validator("ops_repo")
     @classmethod

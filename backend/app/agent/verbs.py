@@ -70,6 +70,7 @@ MACHINE_RELEASES: tuple[str, ...] = (
     "v0.1.17",
     "v0.1.18",
     "v0.1.19",
+    "v0.1.20",
 )
 """The releases of the machine a box can be updated to from the Panel
 (DM-218): those that have ``self-update``, from the first, ``v0.1.12``
