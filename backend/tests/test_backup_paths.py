@@ -1,0 +1,35 @@
+"""The Panel's routes for a box's backups (DM-228 FIX 3): nginx of the machine
+takes a file of any size on ``/agent/v1/backups/`` and passes it on as it
+comes -- never on the Panel's disk, nginx's buffer neither -- while the rest of
+the route ``api`` keeps its 1M (``MAX_UPLOAD_MB`` unchanged).
+
+Read the way the machine reads it: ``primer.yaml`` by its loader, the path's
+location by its own render of a route's paths (v0.1.21, DM-267)."""
+
+from pathlib import Path
+
+from pridem.stacks.routes import _paths
+from pridem.stacks.schema import load_primer_yaml
+
+PRIMER_YAML = Path(__file__).parents[2] / "primer.yaml"
+
+
+def test_the_backups_take_any_size_as_a_stream_the_rest_keeps_its_limit() -> None:
+    product = load_primer_yaml(PRIMER_YAML)
+    assert product.host is not None
+    api = product.host.routes["api"]
+    assert api.max_body == "1M"
+    located = {head: rest for head, *rest in _paths("api", api)}
+    assert {head.split()[-1] for head in located} == {
+        "/api/v1/streams/",
+        "/agent/v1/backups/",
+    }
+    backups = next(v for h, v in located.items() if h.endswith("/agent/v1/backups/"))
+    streams = next(v for h, v in located.items() if h.endswith("/api/v1/streams/"))
+    # (read timeout, buffering, max body): no timeout -- a slow box is no
+    # cut (DM-267: 32 MiB in 72 s), no buffer, no limit
+    assert backups == [None, False, "0"]
+    # the stream of a run's lines as it was: 120 s, no buffer, the route's limit
+    assert streams == ["120s", False, None]
+    knobs = api.paths["/agent/v1/backups/"]
+    assert knobs.max_body == "0" and knobs.buffering is False

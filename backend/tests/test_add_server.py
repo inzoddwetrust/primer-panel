@@ -42,7 +42,7 @@ def test_a_command_is_the_pinned_install_with_the_token_and_the_panel(
     assert len(token) >= 16
     assert made["command"] == (
         " curl -fsSLO https://github.com/inzoddwetrust/primer/releases/download/"
-        f"v0.1.20/install.sh && PRIDEM_REGISTER_TOKEN={token} "
+        f"v0.1.21/install.sh && PRIDEM_REGISTER_TOKEN={token} "
         f"PRIDEM_PANEL=https://{API_HOST} bash install.sh"
     )
     assert made["state"] == "waiting" and made["registered_at"] is None
