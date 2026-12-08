@@ -91,7 +91,9 @@ host:
         # a keepalive every 15 s keeps the read under 120 s
         /api/v1/streams/: { read_timeout: 120s, buffering: false }
         # a box's backups, given and taken back (DM-228): a file of any size,
-        # passed on as it comes -- never on the Panel's disk, nginx's neither
+        # passed on as it comes -- never on the Panel's disk, nginx's neither;
+        # the offer on the exact address (location =, no 301 to the "/" form)
+        /agent/v1/backups: { max_body: "0", buffering: false }
         /agent/v1/backups/: { max_body: "0", buffering: false }
 
 report: { health: /health, ready: /ready, logs: json, junit: false }
