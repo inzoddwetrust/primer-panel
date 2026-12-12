@@ -250,7 +250,9 @@
     },
     "step_stack": "стек",
     "step_reason": "причина",
-    "plan_count": "{total} · готово {done}"
+    "plan_count": "{total} · готово {done}",
+    "warnings": "Предупреждения машины: {n}",
+    "warning_package": "пакет {slot}"
   },
   "add_server": {
     "link": "Подключить сервер"

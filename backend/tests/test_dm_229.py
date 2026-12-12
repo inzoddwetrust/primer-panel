@@ -415,6 +415,7 @@ def test_a_run_page_has_its_verdict_s_facts(world: World) -> None:
         ],
         "incomplete": [{"stack": "shop", "name": "x", "code": "x:y"}],
         "acted": None,  # changed by DM-252: a machine before DM-250
+        "warnings": None,  # changed by DM-291 fix: none from a machine before it
     }
 
 
@@ -452,6 +453,7 @@ def test_a_verdict_that_is_no_doctor_has_no_doctor_diff(world: World) -> None:
         "doctor_diff": None,
         "incomplete": [],
         "acted": None,
+        "warnings": None,  # changed by DM-291 fix: none from a machine before it
     }
 
 

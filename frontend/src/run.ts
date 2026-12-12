@@ -54,6 +54,8 @@ export interface Findings {
   incomplete: Record<string, unknown>[]
   // DM-252: the steps that changed the box; [] -- nothing changed
   acted?: string[] | null
+  // DM-291 fix: a step's warnings -- the run stays green, the page says them
+  warnings?: Record<string, unknown>[] | null
 }
 
 // A run waiting for a key to a repository (DM-159), as the API reads it from

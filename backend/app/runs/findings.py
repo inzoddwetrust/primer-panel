@@ -28,6 +28,10 @@ class Findings(BaseModel):
     # DM-252 (the machine's DM-250): ``<stack>/<step>`` of every step that
     # changed the box; empty -- nothing changed; None -- a machine before it
     acted: list[str] | None = None
+    # DM-291 fix (the machine's v0.1.24): what a step found out of step and
+    # went on with -- ``stack``, ``name``, ``code`` and its parameters; none --
+    # no warning, or a machine before it
+    warnings: list[dict[str, object]] | None = None
 
 
 def findings_of(body: dict[str, object] | None) -> Findings | None:
@@ -61,4 +65,7 @@ def findings_of(body: dict[str, object] | None) -> Findings | None:
         acted=None
         if not isinstance(report.get("acted"), list)
         else [str(item) for item in report["acted"]],
+        warnings=None
+        if not isinstance(report.get("warnings"), list)
+        else [item for item in report["warnings"] if isinstance(item, dict)],
     )

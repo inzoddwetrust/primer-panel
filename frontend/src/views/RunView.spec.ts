@@ -381,6 +381,35 @@ describe('a run says the truth by its facts (DM-229)', () => {
     expect(wrapper.get('[data-test="check-code"]').text()).toContain('fetch_root:fetch')
   })
 
+  it('says the warnings of the verdict under its outcome; none -- no block (DM-291)', async () => {
+    const warning = {
+      stack: 'dep-a',
+      name: 'seams_check',
+      code: 'seams_check:package-missing',
+      slot: 'skin',
+      dependency: 'dep-a',
+    }
+    const { wrapper } = await view({
+      [PAGE]: finished({
+        verb: 'update',
+        verdict: { result: 'green', exit_code: 0, finished: 'x', verified: true },
+        findings: { steps: [], doctor_diff: null, incomplete: [], warnings: [warning] },
+      }),
+    })
+    const items = wrapper.findAll('[data-test="warning"]').map((w) => w.text())
+    expect(items).toEqual([
+      'skin: the passport gives no package for dep-a, which the box installs · package skin',
+    ])
+    const plain = await view({
+      [PAGE]: finished({
+        verb: 'update',
+        verdict: { result: 'green', exit_code: 0, finished: 'x', verified: true },
+        findings: { steps: [], doctor_diff: null, incomplete: [] },
+      }),
+    })
+    expect(plain.wrapper.find('[data-test="warnings"]').exists()).toBe(false)
+  })
+
   it('says a clean check so, not "no steps yet"', async () => {
     const { wrapper } = await view({
       [PAGE]: finished({

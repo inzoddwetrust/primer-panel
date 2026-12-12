@@ -5,7 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import type { Act, Text } from '../actions'
-import { codeText } from '../codes'
+import { codeText, paramsOf } from '../codes'
 import { doctorRows, factsText, outcomeOf } from '../outcome'
 import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
@@ -56,6 +56,15 @@ const product = ref('')
 const router = useRouter()
 const keyWait = ref<KeyWait | null>(null)
 let stream: StreamSource | undefined
+
+// DM-291 fix: a warning in the machine's words -- its code by the catalog
+// with its parameters; the package (slot) named beside it
+function warningWords(item: Record<string, unknown>): string {
+  const code = typeof item['code'] === 'string' ? item['code'] : ''
+  const words = codeText(locale.value, code, paramsOf(item)) ?? code
+  const slot = typeof item['slot'] === 'string' ? item['slot'] : null
+  return slot ? `${words} · ${t('run.warning_package', { slot })}` : words
+}
 
 const steps = computed(() => ladder(lines.value))
 // DM-252 (the machine's DM-250): how many steps the main phase has, as its
@@ -325,6 +334,20 @@ function seconds(value: unknown): string {
           </template>
         </div>
       </div>
+      <!-- DM-291 fix: the warnings of the verdict, at once under its outcome
+           (the owner's law: an error in sight) -->
+      <section
+        v-if="run?.findings?.warnings?.length"
+        class="res warn warnings"
+        data-test="warnings"
+      >
+        <b>{{ t('run.warnings', { n: run.findings.warnings.length }) }}</b>
+        <ul>
+          <li v-for="(item, i) in run.findings.warnings" :key="i" data-test="warning">
+            {{ warningWords(item) }}
+          </li>
+        </ul>
+      </section>
       <div v-if="run" class="sum" data-test="summary">
         <div>
           <span>{{ t('run.sum.outcome') }}</span
@@ -494,5 +517,15 @@ function seconds(value: unknown): string {
 .facts-of dd {
   margin: 0;
   word-break: break-word;
+}
+.warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+.warnings ul {
+  margin: 0;
+  padding-left: 18px;
 }
 </style>

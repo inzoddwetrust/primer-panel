@@ -250,7 +250,9 @@
     },
     "step_stack": "stack",
     "step_reason": "reason",
-    "plan_count": "{total} · done {done}"
+    "plan_count": "{total} · done {done}",
+    "warnings": "Warnings of the machine: {n}",
+    "warning_package": "package {slot}"
   },
   "add_server": {
     "link": "Connect a server"
