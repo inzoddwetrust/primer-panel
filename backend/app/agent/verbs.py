@@ -29,14 +29,15 @@ page holds none (R-18, R-19).
   DM-229: the Panel puts it after the person's tick, R-18 is cancelled.
 - **On ``prod``** every action but reading is confirmed ("are you sure?").
 - **``self-update``** (DM-218, PRIMER-PANEL-TZ-2 12): its ``tag`` is one of
-  ``MACHINE_RELEASES``, the releases of the machine the Panel knows; a tag
+  the releases of the machine the Panel knows (changed by DM-293: from GitHub,
+  ``app.agent.releases``); a tag
   below the box's machine is a rollback, confirmed ("are you sure?") on any
   role (``rolls_back``); a box whose machine is below the first release with
   the verb, or not known, is refused before the queue (``no_self_update``):
   its agent has no such verb.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -61,32 +62,16 @@ box's of the Panel."""
 
 SELF_UPDATE = "self-update"
 TAG = "tag"
-MACHINE_RELEASES: tuple[str, ...] = (
-    "v0.1.12",
-    "v0.1.13",
-    "v0.1.14",
-    "v0.1.15",
-    "v0.1.16",
-    "v0.1.17",
-    "v0.1.18",
-    "v0.1.19",
-    "v0.1.20",
-    "v0.1.21",
-    "v0.1.22",
-    "v0.1.23",
-    "v0.1.24",
-)
-"""The releases of the machine a box can be updated to from the Panel
-(DM-218): those that have ``self-update``, from the first, ``v0.1.12``
-(DM-163), to the Panel's own pin, which is the last -- a box below the first
-has no such verb, and one turned below it would have none to come back by.
-Every raise of the Panel's pin adds its row; no other source, no network."""
-
-MACHINE_PIN = MACHINE_RELEASES[-1]
-"""The Panel's pin of the machine, ``vX.Y.Z`` (DM-252): the last of its
-releases -- the one of the wheel ``requirements.lock`` names (a test holds
-them equal). Not the machine's ``__version__``: since DM-250 its tree keeps
-no release number (``0.0.0.dev0``), and CI installs it from the tree."""
+MACHINE_PIN = "v0.1.24"
+"""The release of the machine's wheel the Panel is pinned at
+(``requirements.lock``, ``pyproject.toml``: a test holds them equal) -- what
+the Panel uses of the machine's code. Changed by DM-293: no list of releases
+in the code; the servers' releases come from GitHub (``app.agent.releases``),
+this one alone when none is known yet."""
+FIRST_SELF_UPDATE = "v0.1.12"
+"""The first release with ``self-update`` (DM-218): a bound, no list -- a box
+below it has no such verb, and one turned below it would have none to come
+back by."""
 
 
 NameMode = Literal["always", "when", "ask", "never"]
@@ -116,14 +101,14 @@ def no_self_update(verb: str, machine_version: str | None) -> str | None:
     or the verb is another."""
     if verb != SELF_UPDATE:
         return None
-    first = _version(MACHINE_RELEASES[0])
+    first = _version(FIRST_SELF_UPDATE)
     found = _version(machine_version)
     if found is None:
         return "the machine of this server is not known -- update it from the console"
     if first is not None and found < first:
         return (
             f"the machine of this server is {machine_version}, with no self-update "
-            f"(from {MACHINE_RELEASES[0]}) -- update it from the console"
+            f"(from {FIRST_SELF_UPDATE}) -- update it from the console"
         )
     return None
 
@@ -170,9 +155,10 @@ class Button:
 
 
 def _fields(
-    verb: str, preset: Mapping[str, object]
+    verb: str, preset: Mapping[str, object], releases: Sequence[str] = (MACHINE_PIN,)
 ) -> tuple[dict[str, object], list[str]]:
-    """The fields of a button's form and the required ones among them."""
+    """The fields of a button's form and the required ones among them;
+    ``releases`` -- the machine's known (DM-293: from GitHub), the newest last."""
     schema = VERBS[verb].args.model_json_schema()
     hidden = BOX_PATHS | {CONFIRM} | set(preset) | HIDDEN.get(verb, frozenset())
     properties = schema.get("properties", {})
@@ -198,13 +184,17 @@ def _fields(
         else:
             del kept[name]
     if verb == SELF_UPDATE and isinstance(kept.get(TAG), dict):
-        kept[TAG] = {**kept[TAG], "enum": list(MACHINE_RELEASES)}
+        # changed by DM-293: the releases known from GitHub, by version (the
+        # page shows the newest first)
+        kept[TAG] = {**kept[TAG], "enum": list(releases)}
     required = [name for name in schema.get("required", []) if name not in hidden]
     return kept, required
 
 
-def _form(verb: str, preset: Mapping[str, object]) -> dict[str, object]:
-    kept, required = _fields(verb, preset)
+def _form(
+    verb: str, preset: Mapping[str, object], releases: Sequence[str] = (MACHINE_PIN,)
+) -> dict[str, object]:
+    kept, required = _fields(verb, preset, releases)
     form: dict[str, object] = {"type": "object", "properties": kept}
     if required:
         form["required"] = required
@@ -221,7 +211,9 @@ def _matches(variant: Mapping[str, object], args: Mapping[str, object]) -> bool:
     return all(args.get(name) == value for name, value in variant.items())
 
 
-def not_a_button(verb: str, args: Mapping[str, object]) -> str | None:
+def not_a_button(
+    verb: str, args: Mapping[str, object], releases: Sequence[str] = (MACHINE_PIN,)
+) -> str | None:
     """Why ``verb`` with ``args`` is no button of the Panel; ``None`` -- it is
     one (DM-202). Asked after the verb's model has passed ``args`` (a
     ``confirm`` the verb does not take is refused there), before the
@@ -236,7 +228,7 @@ def not_a_button(verb: str, args: Mapping[str, object]) -> str | None:
     if silent is not None:
         return f"{silent} is no button: it writes no verdict"
     preset = next(variant for variant in _variants(verb) if _matches(variant, args))
-    fields, _ = _fields(verb, preset)
+    fields, _ = _fields(verb, preset, releases)
     allowed = set(fields) | set(preset) | {CONFIRM}
     stray = sorted(set(args) - allowed)
     if stray:
@@ -248,14 +240,16 @@ def not_a_button(verb: str, args: Mapping[str, object]) -> str | None:
     return None
 
 
-def buttons(role: str, held: frozenset[Permission]) -> list[Button]:
+def buttons(
+    role: str, held: frozenset[Permission], releases: Sequence[str] = (MACHINE_PIN,)
+) -> list[Button]:
     """The buttons a person holding ``held`` has on a server of ``role``:
     every verb and variant ``not_a_button`` passes (changed by DM-202)."""
     found: list[Button] = []
     ordered = sorted(VERBS.items(), key=lambda item: GROUPS.index(item[1].group))
     for name, verb in ordered:  # the registry's order inside a group (stable)
         for preset in _variants(name):
-            if not_a_button(name, preset) is not None:
+            if not_a_button(name, preset, releases) is not None:
                 continue
             needed = needed_permission(name, preset, role)
             if needed is not None and needed not in held:
@@ -274,7 +268,7 @@ def buttons(role: str, held: frozenset[Permission]) -> list[Button]:
                 Button(
                     verb=name,
                     preset=dict(preset),
-                    schema=_form(name, preset),
+                    schema=_form(name, preset, releases),
                     positionals=[p for p in verb.positionals if p not in preset],
                     sure=needs_sure(name, preset, role),
                     name=mode,

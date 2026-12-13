@@ -34,7 +34,7 @@ given a file of the box (``--passport``), offers no repeat the queue refuses.
 import asyncio
 import json
 import uuid
-from collections.abc import AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -47,8 +47,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.access.rules import ServerRead, ServerScope
 from app.agent.models import Event, Run, ServerState, Verdict
+from app.agent.releases import known
 from app.agent.verbs import (
     CONFIRM,
+    MACHINE_PIN,
     destructive,
     needed_permission,
     needs_sure,
@@ -164,7 +166,10 @@ async def _run(session: AsyncSession, server_id: uuid.UUID, run_id: str) -> Run:
 
 
 def _repeat(
-    found: ServerScope, header: dict[str, object] | None, machine: str | None
+    found: ServerScope,
+    header: dict[str, object] | None,
+    machine: str | None,
+    releases: Sequence[str] = (MACHINE_PIN,),
 ) -> Repeat | None:
     """The run's command again, when it is a button the person has; ``sure``
     -- on ``prod``, and for a rollback of the machine (DM-218): ``machine``
@@ -179,7 +184,8 @@ def _repeat(
         VERBS[verb].args.model_validate(args)
     except ValidationError:
         return None
-    if not_a_button(verb, args) is not None:
+    # changed by DM-293: a tag of self-update -- one of the releases known
+    if not_a_button(verb, args, releases) is not None:
         return None
     role = found.server.role
     needed = needed_permission(verb, args, role)
@@ -213,7 +219,9 @@ async def _gapless(
 
 
 @router.get("/servers/{server_id}/runs/{run_id}")
-async def run_page(run_id: str, found: AboutServer) -> RunPage:
+async def run_page(
+    run_id: str, found: AboutServer, core: Annotated[Core, Depends(get_core)]
+) -> RunPage:
     session = found.scope.session
     run = await _run(session, found.server.id, run_id)
     verdict = await session.get(Verdict, run_id)
@@ -242,7 +250,7 @@ async def run_page(run_id: str, found: AboutServer) -> RunPage:
             verified=verdict.verified,
         ),
         report_llm=None if verdict is None else verdict.report_llm,
-        repeat=_repeat(found, header, machine),
+        repeat=_repeat(found, header, machine, (await known(core)).tags),
         last_seq=len(lines),
         key_wait=await key_wait(session, run_id),
         started_by=(await started_by(session, [run]))[run.run_id],

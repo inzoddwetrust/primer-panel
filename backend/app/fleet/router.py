@@ -27,7 +27,9 @@ from app.access.actor import Actor
 from app.access.models import Membership
 from app.access.rules import AnyActor, ServerRead, ServerScope
 from app.agent.models import Command, Run, ServerState, Verdict
+from app.agent.releases import known
 from app.core.database import get_db_reader
+from app.core.state import Core, get_core
 from app.fleet.reasons import (
     PINNED_RELEASE,
     LastVerdict,
@@ -234,10 +236,16 @@ def _ssl(server_id: uuid.UUID, snapshot: BoxSnapshot | None) -> SslRef | None:
     return SslRef(mode=ssl.mode, expires=ssl.expires, renews_from=renews)
 
 
+async def _newest(core: Core) -> str:
+    """The newest release of the machine known (DM-293: from GitHub)."""
+    return (await known(core)).newest.removeprefix("v")
+
+
 @router.get("/servers")
 async def fleet(
     actor: Annotated[Actor, Depends(AnyActor())],
     session: Annotated[AsyncSession, Depends(get_db_reader)],
+    core: Annotated[Core, Depends(get_core)],
 ) -> list[FleetServer]:
     query = (
         select(Server, Project, ServerState)
@@ -251,7 +259,7 @@ async def fleet(
         )
         query = query.where(Server.project_id.in_(seen))
     rows = [(s, p, st) for s, p, st in (await session.execute(query)).all()]
-    fleet = await describe(session, rows)
+    fleet = await describe(session, rows, await _newest(core))
     fleet.sort(key=lambda each: order_key(each.name, each.reasons))
     return fleet
 
@@ -259,11 +267,14 @@ async def fleet(
 @router.get("/servers/{server_id}")
 async def server_card(
     found: Annotated[ServerScope, Depends(ServerRead())],
+    core: Annotated[Core, Depends(get_core)],
 ) -> FleetServer:
     """The head of a server's card (DM-155): the fleet's row of one server."""
     state = await found.scope.session.get(ServerState, found.server.id)
     [head] = await describe(
-        found.scope.session, [(found.server, found.scope.project, state)]
+        found.scope.session,
+        [(found.server, found.scope.project, state)],
+        await _newest(core),
     )
     return head
 
@@ -434,7 +445,9 @@ async def _machine_updates(
 
 
 async def describe(
-    session: AsyncSession, rows: Sequence[tuple[Server, Project, ServerState | None]]
+    session: AsyncSession,
+    rows: Sequence[tuple[Server, Project, ServerState | None]],
+    newest: str = PINNED_RELEASE,
 ) -> list[FleetServer]:
     """Every server of ``rows`` as the fleet shows it (changed by DM-155: one
     builder for the fleet and a server's card)."""
@@ -476,6 +489,7 @@ async def describe(
             else LastVerdict(verdict.result, verdict.verified),
             snapshot=snapshot,
             now=now,
+            newest=newest,
         )
         parts = stacks(snapshot)
         fleet.append(
@@ -492,7 +506,8 @@ async def describe(
                 ),
                 heartbeat_at=None if state is None else state.last_heartbeat_at,
                 machine_version=None if state is None else state.machine_version,
-                machine_release=PINNED_RELEASE,
+                # changed by DM-293: the newest release known from GitHub
+                machine_release=newest,
                 verdict=verdict,
                 stacks=None
                 if parts is None

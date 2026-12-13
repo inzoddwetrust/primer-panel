@@ -13,16 +13,18 @@ The box is ``tests.fake_box``: a box of contract 4, signing every request.
 The SQL of these tests carries the tests' own values only."""
 # ruff: noqa: S608
 
+import json
+import os
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from pridem.protocol import verdict_bytes
 
 from app.agent import queue, verbs
-from app.fleet import reasons
-from app.fleet import router as fleet_router
-from tests.conftest import query_scalar
+from app.agent.releases import KEY
+from tests.conftest import query_scalar, redis_client
 from tests.fake_box import RUN_ID, FakeBox, header_line, verdict
 from tests.people import World
 from tests.test_agent import queue_command, registered, server_of
@@ -38,12 +40,29 @@ def short_poll(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(queue, "POLL_PAUSE_S", 0.05)
 
 
+def keep_releases(tags: tuple[str, ...] = RELEASES) -> None:
+    """The releases of the machine as the Panel keeps them from GitHub
+    (DM-293): its cache ``machine:releases`` in Redis, fresh -- no GitHub
+    asked."""
+    moment = datetime.now(UTC).isoformat()
+    client = redis_client(os.environ["REDIS_URL"])
+    try:
+        client.set(
+            KEY,
+            json.dumps(
+                {"tags": list(tags), "at": moment, "said": None, "asked": moment}
+            ),
+        )
+    finally:
+        client.close()
+
+
 def two_releases(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The releases with ``self-update`` as data: two, the Panel pinned on the
-    last -- the table's own rule."""
-    monkeypatch.setattr(verbs, "MACHINE_RELEASES", RELEASES)
-    monkeypatch.setattr(reasons, "PINNED_RELEASE", UPPER)
-    monkeypatch.setattr(fleet_router, "PINNED_RELEASE", UPPER)
+    """The releases with ``self-update`` as data: two, the newest the last.
+    Changed by DM-293, by the dispatcher's word: kept in the Panel's cache of
+    the releases from GitHub (Redis), not a list in the code -- the fleet's
+    "behind" from the newest of them."""
+    keep_releases(RELEASES)
 
 
 def beat(box: FakeBox, version: str) -> None:
@@ -148,39 +167,15 @@ def test_probe_dm_218_self_update_from_the_button_to_the_new_heartbeat(
 
 
 def test_the_releases_the_panel_knows_are_written_out() -> None:
-    """The real table, written out: the releases with ``self-update`` -- the
-    Panel's own pin, the last of it.
+    """The Panel's pin and the bound of ``self-update``, written out.
 
-    Changed by DM-226, by the dispatcher's word: the raise of the machine's
-    pin to v0.1.13 adds its row. Changed by DM-238, by the dispatcher's word:
-    the raise to v0.1.14 adds its row. Changed by DM-241, by the dispatcher's
-    word: the raise to v0.1.15 adds its row. Changed by DM-244, by the
-    dispatcher's word: the raise to v0.1.16 adds its row. Changed by DM-252, by
-    the dispatcher's word: the raise to v0.1.18 adds v0.1.17 and v0.1.18.
-    Changed by DM-228, by the dispatcher's word: the raise to v0.1.19 adds its
-    row, and its fixes' to v0.1.20 and v0.1.21 their own. Changed by DM-291
-    fix, by the dispatcher's word: the raise to v0.1.24 adds v0.1.22, v0.1.23
-    and v0.1.24."""
-
-    assert verbs.MACHINE_RELEASES == (
-        "v0.1.12",
-        "v0.1.13",
-        "v0.1.14",
-        "v0.1.15",
-        "v0.1.16",
-        "v0.1.17",
-        "v0.1.18",
-        "v0.1.19",
-        "v0.1.20",
-        "v0.1.21",
-        "v0.1.22",
-        "v0.1.23",
-        "v0.1.24",
-    )
-    # Changed by DM-252: the machine keeps no release number in its tree since
-    # DM-250 -- the Panel's pin is MACHINE_PIN, the last release, the one of the
-    # wheel requirements.lock and pyproject.toml name
-    assert verbs.MACHINE_RELEASES[-1] == verbs.MACHINE_PIN
+    Changed by DM-293, by the dispatcher's word: no list of releases in the
+    code -- the servers' releases come from GitHub (``app.agent.releases``);
+    what stays is the pin of the machine's wheel (the one of
+    ``requirements.lock`` and ``pyproject.toml``) and the first release with
+    ``self-update``, a bound."""
+    assert not hasattr(verbs, "MACHINE_RELEASES")
+    assert verbs.FIRST_SELF_UPDATE == "v0.1.12"
     for named in ("requirements.lock", "pyproject.toml"):
         text = (Path(__file__).parents[1] / named).read_text()
         found = r"releases/download/(v[0-9.]+)/pridem-([0-9.]+)-py3"

@@ -39,6 +39,7 @@ from sqlalchemy import select
 from app.access.permissions import Permission
 from app.access.rules import ProjectWrite, Scope, ServerRead, ServerScope, ServerWrite
 from app.agent.models import Command, CommandState, RegistrationToken
+from app.agent.releases import known
 from app.agent.verbs import MACHINE_PIN
 from app.audit.models import ActorKind
 from app.audit.service import record
@@ -179,13 +180,14 @@ def _repo_of(data: dict[str, object]) -> str | None:
     return repo if isinstance(repo, str) else None
 
 
-def command_line(token: str, settings: Settings) -> str:
-    """The one command of a new server: the pinned release's ``install.sh``,
+def command_line(token: str, settings: Settings, release: str = MACHINE_PIN) -> str:
+    """The one command of a new server: ``install.sh`` of ``release`` (changed
+    by DM-293: the newest release known from GitHub, not the Panel's pin),
     the server's one-time token and the Panel's address (install.sh's own
     form: ``PRIDEM_REGISTER_TOKEN``, ``PRIDEM_PANEL``). The token is in the
     environment, never an argument (DM-139); the line starts with a space,
     which keeps it out of root's bash history on Ubuntu (DM-157)."""
-    install = f"{RELEASES}/{MACHINE_PIN}/install.sh"  # changed by DM-252
+    install = f"{RELEASES}/{release}/install.sh"
     return (
         f" curl -fsSLO {install} && PRIDEM_REGISTER_TOKEN={token} "
         f"PRIDEM_PANEL={settings.api_origin} bash install.sh"
@@ -338,7 +340,7 @@ async def create_server(
     return Connection(
         server={"id": str(server.id), "name": server.name, "role": server.role},
         state="waiting",
-        command=command_line(token, settings),
+        command=command_line(token, settings, (await known(core)).newest),
         expires_at=row.expires_at,
         registered_at=None,
         install=None,
@@ -346,7 +348,9 @@ async def create_server(
 
 
 @router.post("/servers/{server_id}/connect", status_code=201)
-async def connect_again(found: OnServer, settings: SettingsOf) -> Connection:
+async def connect_again(
+    found: OnServer, settings: SettingsOf, core: CoreOf
+) -> Connection:
     """A new command for a server still waiting for its box: a new token,
     the old ones of the server spent (DM-241, P10)."""
     if (
@@ -381,7 +385,7 @@ async def connect_again(found: OnServer, settings: SettingsOf) -> Connection:
     return Connection(
         server={"id": str(server.id), "name": server.name, "role": server.role},
         state="waiting",
-        command=command_line(token, settings),
+        command=command_line(token, settings, (await known(core)).newest),
         expires_at=made.expires_at,
         registered_at=None,
         install=None,

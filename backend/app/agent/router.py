@@ -43,6 +43,7 @@ from app.agent.box import AgentRefusalError, BoxRequest, BoxSigned, protocol_of
 from app.agent.connect import after_register, connect_box
 from app.agent.models import Command, CommandState, RegistrationToken, ServerState
 from app.agent.signature import KeyFormError, public_key
+from app.agent.tolerant import read_known
 from app.audit.models import ActorKind
 from app.audit.service import record
 from app.config import Settings
@@ -82,10 +83,12 @@ def _parsed[M: BaseModel](model: type[M], body: bytes) -> M:
     an infinity, ``1e400`` -- is refused here, with the rest that is not of
     the contract (DM-210): the models take it for a float, and the table,
     which is JSON, does not hold it -- that was a 500 of the box's every
-    retry, not a refusal."""
+    retry, not a refusal. Changed by DM-293: keys the pinned machine's model
+    does not know are passed over (``app.agent.tolerant``)."""
     try:
         json.loads(body, parse_float=_finite, parse_constant=_no_constant)
-        return model.model_validate_json(body)
+        # changed by DM-293: a field of a newer machine is passed over
+        return read_known(model, body)
     except ValueError as error:  # a ValidationError is one
         raise PanelError(ErrorClass.INVALID, "the body is not of contract 4") from error
 

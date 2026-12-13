@@ -273,6 +273,19 @@ async def worker(core: Core, wake: asyncio.Event) -> None:
                 f"{type(error).__name__}: {error}",
                 extra={"event": "passport.work_failed"},
             )
+        # DM-293: the machine's releases, from GitHub, every ten minutes
+        try:
+            from app.agent.releases import EVERY, refresh
+
+            await refresh(core, EVERY)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            logger.warning(
+                "the machine's releases were not asked of GitHub: %s",
+                f"{type(error).__name__}: {error}",
+                extra={"event": "releases.refresh_failed"},
+            )
         # DM-228: the backups' round -- the rule of keeping, the Panel's copy
         try:
             from app.backups.keeping import keeping_round

@@ -28,7 +28,7 @@ command in a server's queue, the server's commands.
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -56,8 +56,10 @@ from app.agent.models import (
     Verdict,
 )
 from app.agent.queue import expire_taken
+from app.agent.releases import FRESH, known, refresh
 from app.agent.verbs import (
     CONFIRM,
+    MACHINE_PIN,
     buttons,
     destructive,
     needed_permission,
@@ -108,13 +110,18 @@ class CommandOut(BaseModel):
     run_id: str | None
 
 
+CoreOf = Annotated[Core, Depends(get_core)]
+
 Needed = Callable[[str, dict[str, object], str], Permission | None]
 """The permission a command needs, by its verb, arguments and server's role."""
 
 
 @router.post("/servers/{server_id}/commands", status_code=201)
-async def queue_command(body: CommandIn, found: OnServer) -> CommandOut:
-    return CommandOut.model_validate(await enqueue(found, body, needed_permission))
+async def queue_command(body: CommandIn, found: OnServer, core: CoreOf) -> CommandOut:
+    # DM-293: a tag of self-update -- one of the releases known from GitHub
+    releases = (await known(core)).tags
+    made = await enqueue(found, body, needed_permission, releases)
+    return CommandOut.model_validate(made)
 
 
 async def _machine_now(session: AsyncSession, server_id: uuid.UUID) -> str | None:
@@ -124,7 +131,12 @@ async def _machine_now(session: AsyncSession, server_id: uuid.UUID) -> str | Non
     return None if state is None else state.machine_version
 
 
-async def enqueue(found: ServerScope, body: CommandIn, needed_of: Needed) -> Command:
+async def enqueue(
+    found: ServerScope,
+    body: CommandIn,
+    needed_of: Needed,
+    releases: Sequence[str] = (MACHINE_PIN,),
+) -> Command:
     """The command, checked and queued: the one way into the queue (changed by
     DM-158: "apply" of a passport goes this way too, ``needed_of`` naming its
     own permission, ``passport`` -- PRIMER-PANEL-TZ-1, the action table)."""
@@ -140,7 +152,7 @@ async def enqueue(found: ServerScope, body: CommandIn, needed_of: Needed) -> Com
         verb.args.model_validate(body.args)
     except ValidationError as error:
         raise PanelError(ErrorClass.INVALID, f"the arguments of {body.verb}") from error
-    refusal = not_a_button(body.verb, body.args)
+    refusal = not_a_button(body.verb, body.args, releases)
     if refusal is not None:
         raise PanelError(ErrorClass.INVALID, refusal)
     needed = needed_of(body.verb, body.args, server.role)
@@ -322,11 +334,21 @@ class ButtonOut(BaseModel):
     sure_below: str | None
     """The field whose release below the box's machine asks "are you sure?"
     (DM-218: ``tag`` of ``self-update``); ``None`` -- none."""
+    # DM-293: of ``self-update`` -- when the releases were known from GitHub,
+    # and why they are not fresh; None -- another button
+    releases: dict[str, object] | None = None
 
 
 @router.get("/servers/{server_id}/verbs", response_model_by_alias=True)
-async def list_buttons(found: AboutServer) -> list[ButtonOut]:
-    """The buttons the person has on the server (``app.agent.verbs``)."""
+async def list_buttons(found: AboutServer, core: CoreOf) -> list[ButtonOut]:
+    """The buttons the person has on the server (``app.agent.verbs``);
+    changed by DM-293: the releases of ``self-update`` asked of GitHub when the
+    list kept is older than a minute."""
+    releases = await refresh(core, FRESH)
+    told = {
+        "at": None if releases.at is None else releases.at.isoformat(),
+        "said": releases.said,
+    }
     return [
         ButtonOut(
             verb=button.verb,
@@ -337,6 +359,7 @@ async def list_buttons(found: AboutServer) -> list[ButtonOut]:
             name=button.name,
             destructive_options=button.destructive_options,
             sure_below=button.sure_below,
+            releases=told if button.verb == SELF_UPDATE else None,
         )
-        for button in buttons(found.server.role, found.scope.permissions)
+        for button in buttons(found.server.role, found.scope.permissions, releases.tags)
     ]

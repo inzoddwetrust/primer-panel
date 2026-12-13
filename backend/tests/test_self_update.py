@@ -11,7 +11,14 @@ from tests.conftest import execute, query_scalar
 from tests.fake_box import RUN_ID, header_line
 from tests.people import World
 from tests.test_agent import queue_command, registered, server_of
-from tests.test_probe_dm_218 import LOWER, UPPER, beat, short_poll, two_releases
+from tests.test_probe_dm_218 import (
+    LOWER,
+    UPPER,
+    beat,
+    keep_releases,
+    short_poll,
+    two_releases,
+)
 
 __all__ = ["short_poll"]
 
@@ -36,6 +43,7 @@ def test_a_box_below_the_first_release_with_the_verb_is_refused(
     """Its agent has no ``self-update``: refused before the queue, saying the
     box's machine and the console. The pair: the box on the first release is
     queued."""
+    keep_releases()  # changed by DM-293: the releases kept, v0.1.12 among them
     box = registered(world)
     beat(box, version)
     server = server_of(world, box)
@@ -60,6 +68,7 @@ def test_a_box_whose_machine_is_not_known_is_refused(
 ) -> None:
     """No heartbeat yet, or a version that is none: not known -- refused. (An
     empty version is contract 4's to refuse at the heartbeat.)"""
+    keep_releases()  # changed by DM-293: the releases kept, v0.1.12 among them
     box = registered(world)
     if version is not None:
         beat(box, version)
@@ -130,6 +139,7 @@ def test_no_tag_is_refused(world: World) -> None:
 
 def test_self_update_is_of_the_permission_servers_on_any_role(world: World) -> None:
     """``deploy_test`` is not enough; the superadmin holds ``servers``."""
+    keep_releases()  # changed by DM-293: the releases kept, v0.1.12 among them
     box = registered(world)
     beat(box, "0.1.12")
     server = server_of(world, box)

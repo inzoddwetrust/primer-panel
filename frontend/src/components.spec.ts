@@ -74,6 +74,38 @@ describe('the updates of the components', () => {
     expect(machineAct(known({ buttons: [button('doctor')] }))).toBeNull()
   })
 
+  it('the machine: its releases from GitHub, newest first, and how fresh (DM-293)', () => {
+    const fresh = known({
+      server: server({ components: { ...components(), machine: { version: '0.1.12' } } }),
+      buttons: [
+        {
+          ...MACHINE,
+          schema: {
+            type: 'object',
+            properties: { tag: { type: 'string', enum: ['v0.1.12', 'v0.1.13', 'v0.1.25'] } },
+          },
+          releases: { at: '2026-12-14T03:00:00Z', said: null },
+        },
+      ],
+    })
+    const update = machineAct(fresh)
+    expect(update?.dialog.choice?.options.map((o) => o.value)).toEqual(['v0.1.25', 'v0.1.13'])
+    expect(update?.dialog.lines[1]?.key).toBe('comp.machine.releases_at')
+    const stale = machineAct(
+      known({
+        server: fresh.server,
+        buttons: [{ ...MACHINE, releases: { at: null, said: 'GitHub did not answer' } }],
+      }),
+    )
+    expect(stale?.dialog.lines[1]).toEqual({
+      key: 'comp.machine.releases_stale',
+      params: { said: 'GitHub did not answer' },
+    })
+    expect(
+      machineAct(known({ server: fresh.server, buttons: [MACHINE] }))?.dialog.lines[1]?.key,
+    ).toBe('comp.machine.releases_unknown')
+  })
+
   it('the brand: update brand, on every role', () => {
     for (const role of ['test', 'preview', 'prod']) {
       const brand = brandAct(at(role))

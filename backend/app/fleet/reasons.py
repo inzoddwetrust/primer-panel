@@ -42,7 +42,8 @@ from app.agent.verbs import MACHINE_PIN
 
 HEARTBEAT_SILENCE = timedelta(seconds=90)
 # changed by DM-252: the Panel's own pin -- the machine's tree keeps no
-# release number since DM-250
+# release number since DM-250; changed by DM-293: the fallback only -- a
+# server is behind the newest release known from GitHub (``newest``)
 PINNED_RELEASE = MACHINE_PIN.removeprefix("v")
 
 
@@ -73,12 +74,13 @@ def moment(value: str) -> datetime | None:
         return None
 
 
-def behind(version: str | None) -> bool | None:
-    """The box's machine below the pinned release; ``None`` -- not known."""
+def behind(version: str | None, newest: str = PINNED_RELEASE) -> bool | None:
+    """The box's machine below ``newest`` -- the newest release known (changed
+    by DM-293: from GitHub, not the Panel's pin); ``None`` -- not known."""
     if version is None:
         return None
     try:
-        return Version(version) < Version(PINNED_RELEASE)
+        return Version(version) < Version(newest)
     except InvalidVersion:
         return None
 
@@ -127,6 +129,7 @@ def reasons(
     verdict: LastVerdict | None,
     snapshot: BoxSnapshot | None,
     now: datetime,
+    newest: str = PINNED_RELEASE,
 ) -> list[RedReason]:
     """Every reason the server is red, in the order of seniority. A server
     waiting for its box (DM-241) has none: nothing of it is measured yet, and
@@ -142,7 +145,7 @@ def reasons(
         found.add(RedReason.VERDICT_RED)
     if "unhealthy" in (services(snapshot) or []):
         found.add(RedReason.SERVICE_UNHEALTHY)
-    if behind(machine_version):
+    if behind(machine_version, newest):
         found.add(RedReason.MACHINE_BEHIND)
     if ssl_due(snapshot, now):
         found.add(RedReason.SSL_DUE)

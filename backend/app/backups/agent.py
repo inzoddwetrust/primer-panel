@@ -40,6 +40,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.agent.box import BoxRequest, BoxSigned
+from app.agent.tolerant import read_known
 from app.backups.crypt import CryptError, decrypted, encrypted
 from app.backups.models import Backup, BackupFile
 from app.backups.sftp import StoreError, StoreUnsetError, store_of, where_of
@@ -94,7 +95,7 @@ def _files_of(manifest: dict[str, object]) -> list[tuple[str, int, str]]:
 async def offer(box: Box, core: CoreOf) -> JSONResponse:
     """A backup the box made: the Panel's id of it, and the files it holds."""
     try:
-        taken = BackupOffer.model_validate_json(box.body)
+        taken = read_known(BackupOffer, box.body)  # DM-293: newer fields passed over
     except ValidationError as error:
         raise PanelError(
             ErrorClass.INVALID, "the offer is not of the protocol"

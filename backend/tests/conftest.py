@@ -390,3 +390,22 @@ def no_background_work(monkeypatch: pytest.MonkeyPatch) -> None:
 # DM-228: the backup server's double, a fixture of every test
 from tests.backups_help import backups  # noqa: E402, F401
 from tests.sftp_double import backup_server  # noqa: E402, F401
+
+
+@pytest.fixture(autouse=True)
+def no_releases_kept() -> Iterator[None]:
+    """DM-293: the machine's releases kept from GitHub (Redis) belong to the
+    test that keeps them -- none at a test's start, none after it."""
+    url = os.environ.get("REDIS_URL", "")
+    if not url:
+        yield
+        return
+    from app.agent.releases import KEY
+
+    client = redis_client(url)
+    try:
+        client.delete(KEY)
+        yield
+        client.delete(KEY)
+    finally:
+        client.close()

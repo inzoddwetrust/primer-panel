@@ -988,7 +988,10 @@
       "ill": "not well: {n}",
       "heard": "last heard {ago}",
       "next": "next {at}",
-      "note": "The machine's parts are state alone: the machine restarts and brings them up itself."
+      "note": "The machine's parts are state alone: the machine restarts and brings them up itself.",
+      "releases_at": "The list of the machine's releases was taken from GitHub at {at}.",
+      "releases_stale": "The list of the machine's releases is not fresh: {said} — the known ones are shown.",
+      "releases_unknown": "The list of the machine's releases is not taken from GitHub yet — the Panel's release is shown."
     },
     "part": {
       "agent": "link to the Panel",

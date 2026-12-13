@@ -207,7 +207,6 @@ def test_a_key_not_of_its_form_is_invalid(world: World) -> None:
     for bad in (
         {"box_key_public": base64.b64encode(b"short").decode()},
         {"age_key_public": "age1short"},
-        {"server_name": "x1"},  # no field of the old form (DM-241)
     ):
         answer = box.request(
             "POST",
@@ -216,8 +215,15 @@ def test_a_key_not_of_its_form_is_invalid(world: World) -> None:
             {"X-Primer-Protocol": "1", "Content-Type": "application/json"},
         )
         assert answer.status_code == 422, bad
-    # the pair: the good one registers
-    assert box.register(token).status_code == 201
+    # the pair: the good one registers -- changed by DM-293: a field it does not
+    # know (the old form's server_name, DM-241, or a newer machine's) passed over
+    answer = box.request(
+        "POST",
+        "/agent/v1/register",
+        json.dumps({**good, "server_name": "x1"}).encode(),
+        {"X-Primer-Protocol": "1", "Content-Type": "application/json"},
+    )
+    assert answer.status_code == 201, answer.text
 
 
 def test_only_servers_permission_makes_a_command(world: World) -> None:
@@ -325,8 +331,14 @@ def test_a_heartbeat_keeps_the_state_of_the_box(world: World) -> None:
         )
         == 1
     )
-    answer = box.send("POST", "/heartbeat", {**beat, "unknown": 1})
-    assert answer.status_code == 422  # strict: a field the contract does not know
+    # changed by DM-293 (the owner's word: tolerance, not strictness): a field
+    # of a newer machine is passed over, the known ones kept
+    answer = box.send(
+        "POST", "/heartbeat", {**beat, "machine_version": "0.1.10", "unknown": 1}
+    )
+    assert answer.status_code == 204
+    kept = f"SELECT machine_version FROM server_states WHERE server_id = '{server}'"
+    assert query_scalar(world.url, kept) == "0.1.10"
 
 
 FULL_STATE: dict[str, object] = {

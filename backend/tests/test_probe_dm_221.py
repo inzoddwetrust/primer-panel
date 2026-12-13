@@ -10,6 +10,7 @@ import uuid
 from tests.conftest import execute, query_scalar
 from tests.people import World
 from tests.test_fleet import server, snapshot
+from tests.test_probe_dm_218 import keep_releases
 
 API = "/api/v1/servers"
 TAG = "v0.1.13"
@@ -51,6 +52,9 @@ def test_probe_DM_221_the_machine_update_says_from_and_to(world: World) -> None:
     it. The pair: an update from the console has no "from" the Panel knows.
 
     Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    # Changed by DM-293, by the dispatcher's word: the releases of the machine
+    # are the Panel's cache of GitHub's (Redis), kept here -- its tag among them
+    keep_releases(("v0.1.12", TAG))
     sid = server(world, "alpha-a", version="0.1.12", state=snapshot())
     made = world.call(
         "super",

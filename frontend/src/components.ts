@@ -82,6 +82,19 @@ export function newerMachines(known: Known): string[] {
     .sort((a, b) => compareVersions(b, a))
 }
 
+// DM-293: how fresh the list of the machine's releases is -- from GitHub,
+// when; or why it is not fresh (the list kept is offered all the same)
+function releasesLine(known: Known): Text {
+  const told = known.buttons.find((b) => b.verb === 'self-update')?.releases ?? null
+  if (told?.said) return text('comp.machine.releases_stale', { said: told.said })
+  if (told?.at) {
+    const at = new Date(told.at)
+    const hhmm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
+    return text('comp.machine.releases_at', { at: hhmm })
+  }
+  return text('comp.machine.releases_unknown')
+}
+
 function dialog(
   title: Text,
   lines: Text[],
@@ -131,7 +144,7 @@ export function machineAct(known: Known): Act | null {
     tag: null,
     dialog: dialog(
       text('act.dialog.self_update.title'),
-      [text('comp.machine.what')],
+      [text('comp.machine.what'), releasesLine(known)],
       (tag) => text('act.dialog.self_update.confirm', { tag: tag ?? '' }),
       (tag) => ({ tag }),
       {

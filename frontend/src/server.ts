@@ -26,6 +26,9 @@ export interface Button {
   // The field whose release below the box's machine asks "are you sure?"
   // (DM-218: `tag` of `self-update`); null -- none.
   sure_below: string | null
+  // DM-293: of self-update -- when the machine's releases came from GitHub,
+  // and why they are not fresh; null -- another button
+  releases?: { at: string | null; said: string | null } | null
 }
 
 export interface RunRow {
