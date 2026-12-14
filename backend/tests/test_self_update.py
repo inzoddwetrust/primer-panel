@@ -91,9 +91,9 @@ def test_a_box_whose_machine_is_not_known_is_refused(
     # v0.1.14 is too; changed by DM-241: v0.1.15 is too; changed by DM-244:
     # v0.1.16 is too; changed by DM-252: v0.1.18 is too; changed by DM-228:
     # v0.1.19 is too; v0.1.20 and v0.1.21 too (DM-228 fixes); v0.1.22 to
-    # v0.1.24 too (DM-291 fix), v0.1.25 is not
+    # v0.1.24 too (DM-291 fix), v0.1.25 too (DM-293 fix), v0.1.26 is not
     "tag",
-    ["v0.1.11", "v0.1.25", "0.1.12", "v0.1.12 ", "latest", "", 12],
+    ["v0.1.11", "v0.1.26", "0.1.12", "v0.1.12 ", "latest", "", 12],
 )
 def test_a_tag_that_is_no_release_of_the_table_is_refused(
     world: World, tag: object

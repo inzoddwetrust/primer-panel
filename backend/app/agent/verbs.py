@@ -62,7 +62,7 @@ box's of the Panel."""
 
 SELF_UPDATE = "self-update"
 TAG = "tag"
-MACHINE_PIN = "v0.1.24"
+MACHINE_PIN = "v0.1.25"
 """The release of the machine's wheel the Panel is pinned at
 (``requirements.lock``, ``pyproject.toml``: a test holds them equal) -- what
 the Panel uses of the machine's code. Changed by DM-293: no list of releases
