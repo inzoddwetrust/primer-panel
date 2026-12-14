@@ -110,7 +110,13 @@ def test_probe_DM_158_no_answer_gives_a_secret(
     neither is in the answers of the edits, a log line, the audit or the
     message of the commit. The pair: the box decrypts both.
 
-    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral.
+
+    Changed by DM-310 (the owner's word 08.12, 09.12: secrets in the open): the
+    reading of the passport gives them -- it and the project's known secrets
+    (offered to a new server of the project, DM-310) are the only GET routes
+    that do; every other route, the answers of the edits, a log line, the
+    audit, the copy and its commit message -- still without them."""
     caplog.set_level(logging.DEBUG)
     provided = PASSPORT.format(name=SERVER).replace(
         "  ssl: letsencrypt\n",
@@ -135,10 +141,14 @@ def test_probe_DM_158_no_answer_gives_a_secret(
     refused = put_secret(ops_world, sid, 1, MARKER, stack="comms", key="X", expect=409)
     answers.append(json.dumps(refused))
 
+    open_ = {
+        "/api/v1/servers/{server_id}/passport",
+        "/api/v1/projects/{project_id}/secrets",
+    }
     gets = [
         route
         for route in _api_routes(inner_app(ops_world.client.app).routes)
-        if "GET" in (route.methods or set())
+        if "GET" in (route.methods or set()) and route.path_format not in open_
     ]
     found = {
         "server": str(sid),
@@ -158,6 +168,8 @@ def test_probe_DM_158_no_answer_gives_a_secret(
     assert len(gets) >= 21 and walked == 2 * len(gets)  # every GET, both people
     passport = ops_world.call("super", "GET", f"/api/v1/servers/{sid}/passport")
     assert isinstance(passport, dict) and passport["state"] == "ready"
+    # the pair of DM-310: the reading of the passport gives both values
+    assert MARKER in json.dumps(passport) and TLS_MARKER in json.dumps(passport)
 
     work(ops_world)  # changed by DM-246: the copy -- its commit message too
     texts = query_scalar(ops_world.url, "SELECT string_agg(text, '') FROM passports")

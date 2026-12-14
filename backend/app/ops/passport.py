@@ -23,7 +23,7 @@
 
 import os
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -235,9 +235,14 @@ def _state(value: object) -> str:
     return "empty" if value == "SECRET" else "set"
 
 
-def view(data: dict[str, object]) -> dict[str, object]:
-    """The passport without a secret's value: the plain fields, the secrets
-    by name and state, the rules of the fields that are not obvious."""
+def view(
+    data: dict[str, object], values: Mapping[str, str] | None = None
+) -> dict[str, object]:
+    """The passport: the plain fields, the secrets by name and state, the
+    rules of the fields that are not obvious. Changed by DM-310 (the owner's
+    word 08.12, 09.12: secrets in the open): ``values`` -- a secret's value
+    beside its state, for the reading of the passport alone."""
+    known = values or {}
     fields: list[dict[str, object]] = []
     secrets: list[dict[str, object]] = []
     tls: list[dict[str, object]] = []
@@ -247,9 +252,22 @@ def view(data: dict[str, object]) -> dict[str, object]:
             fields.append({"path": list(path), "value": value})
             shown.add(path)
         elif len(path) == 3 and path[0] == "asked":
-            secrets.append({"stack": path[1], "key": path[2], "state": _state(value)})
+            secrets.append(
+                {
+                    "stack": path[1],
+                    "key": path[2],
+                    "state": _state(value),
+                    "value": known.get(".".join(path)),
+                }
+            )
         elif len(path) == 3:
-            tls.append({"key": path[2], "state": _state(value)})
+            tls.append(
+                {
+                    "key": path[2],
+                    "state": _state(value),
+                    "value": known.get(".".join(path)),
+                }
+            )
         # else: a leaf of a secret subtree at another depth (an empty
         # mapping, or a form the loader refuses) -- never shown
     rules = [

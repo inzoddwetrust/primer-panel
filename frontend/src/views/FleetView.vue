@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useApi } from '../api/client'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
+import CopyButton from '../components/CopyButton.vue'
 import StoreEvery from '../components/StoreEvery.vue'
 import { attentionOf, awaitingFresh, updateDue, type FleetServer } from '../fleet'
 import { useMeStore } from '../stores/me'
@@ -200,6 +201,7 @@ function lastAction(server: FleetServer): string {
               <th scope="col">{{ t('fleet.state') }}</th>
               <th scope="col">{{ t('fleet.last_action') }}</th>
               <th scope="col">{{ t('fleet.heartbeat') }}</th>
+              <th scope="col">{{ t('fleet.ip') }}</th>
               <th scope="col">{{ t('fleet.machine') }}</th>
             </tr>
           </thead>
@@ -255,6 +257,14 @@ function lastAction(server: FleetServer): string {
                     ? t('fleet.no_data')
                     : ago(server.heartbeat_at, t, new Date(), true)
                 }}
+              </td>
+              <!-- DM-310: the server's address, as its box's heartbeat came -->
+              <td data-test="ip">
+                <template v-if="server.ip">
+                  <span class="mono">{{ server.ip }}</span>
+                  <CopyButton :text="server.ip" :test-id="`copy-ip-${server.name}`" />
+                </template>
+                <template v-else>{{ t('fleet.no_data') }}</template>
               </td>
               <td data-test="machine">{{ server.machine_version ?? t('fleet.no_data') }}</td>
             </tr>

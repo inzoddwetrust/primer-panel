@@ -315,8 +315,8 @@ def _copy_of(row: Passport) -> dict[str, object]:
 @router.get("")
 async def read_passport(found: Reading, core: CoreOf) -> dict[str, object]:
     """The server's passport from the Panel's base (changed by DM-246): no
-    git nor sops on the way -- the secrets' values opened in memory only to
-    check the passport whole, none in the answer."""
+    git nor sops on the way. Changed by DM-310 (the owner's word 08.12,
+    09.12): the secrets' values in the answer, in the open."""
     session = found.scope.session
     panel_key = await _panel_key(core.ops)
     named = {"panel_key": panel_key, "store": store_name(core.settings.ops_repo)}
@@ -338,7 +338,8 @@ async def read_passport(found: Reading, core: CoreOf) -> dict[str, object]:
         "state": "invalid" if whole.problems else "ready",
         "base": version,
         "version": version,
-        **view(_shown(now.plain.data, values)),
+        # changed by DM-310: the values in the open -- this route alone
+        **view(_shown(now.plain.data, values), values),
         "problems": whole.problems,
         "apply": {
             "version": applied,

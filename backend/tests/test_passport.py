@@ -179,16 +179,28 @@ def message_of(side: OpsSide) -> str:
 # --- reading ----------------------------------------------------------------------
 
 
-def test_reading_names_the_secrets_and_shows_none(
+def test_reading_names_the_secrets_and_shows_their_values(
     ops_world: World, ops_side: OpsSide
 ) -> None:
     sid = server(ops_world, age=ops_side.box_public)
     found = read(ops_world, sid)
     assert found["state"] == "ready"
     assert found["base"] == 7 and found["version"] == 7
+    # changed by DM-310 (the owner's word 08.12, 09.12: secrets in the open):
+    # a set secret's value beside its state, none of a switched-off one
     assert found["secrets"] == [
-        {"stack": "comms", "key": "TELEGRAM_BOT_TOKEN", "state": "set"},
-        {"stack": "comms", "key": "MAILGUN_API_KEY", "state": "switched_off"},
+        {
+            "stack": "comms",
+            "key": "TELEGRAM_BOT_TOKEN",
+            "state": "set",
+            "value": SECRET,
+        },
+        {
+            "stack": "comms",
+            "key": "MAILGUN_API_KEY",
+            "state": "switched_off",
+            "value": None,
+        },
     ]
     assert found["tls"] == []
     assert found["problems"] == []
@@ -207,7 +219,6 @@ def test_reading_names_the_secrets_and_shows_none(
     }
     assert found["store"] == "primer-ops"
     assert found["panel_key"] == ops_side.panel_public
-    assert SECRET not in json.dumps(found)
 
 
 def test_any_member_reads_a_stranger_does_not(
@@ -256,7 +267,8 @@ def test_a_passport_the_machine_refuses_is_shown_and_mended(
     problems = found["problems"]
     assert isinstance(problems, list) and problems
     assert all(p.startswith("policies.gc.keep_releases [") for p in problems)
-    assert SECRET not in json.dumps(found)
+    # changed by DM-310: the value in the open, the problems name no value
+    assert SECRET not in json.dumps(problems)
     refused = apply(ops_world, sid, expect=409)
     assert "the machine refuses" in refused["error"]["message"]  # type: ignore[index]
     # an edit that leaves it refused is refused; the one that mends it passes
@@ -279,7 +291,7 @@ def _pem(kind: str, body: str) -> str:
     )
 
 
-def test_tls_is_named_and_never_shown(ops_world: World, ops_side: OpsSide) -> None:
+def test_tls_is_named_and_shown(ops_world: World, ops_side: OpsSide) -> None:
     provided = PASSPORT.format(name=SERVER).replace(
         "  ssl: letsencrypt\n",
         "  ssl: provided\n  tls:\n    cert: |\n"
@@ -290,12 +302,12 @@ def test_tls_is_named_and_never_shown(ops_world: World, ops_side: OpsSide) -> No
     ops_side.put(SERVER, ops_side.encrypt(provided))
     sid = server(ops_world, age=ops_side.box_public)
     found = read(ops_world, sid)
-    assert found["tls"] == [
-        {"key": "cert", "state": "set"},
-        {"key": "key", "state": "set"},
-    ]
-    text = json.dumps(found)
-    assert "stand-in-certificate" not in text and "stand-in-private-key" not in text
+    # changed by DM-310 (the owner's word 08.12, 09.12): in the open
+    tls = found["tls"]
+    assert isinstance(tls, list)
+    assert [(t["key"], t["state"]) for t in tls] == [("cert", "set"), ("key", "set")]
+    assert "stand-in-certificate" in tls[0]["value"]
+    assert "stand-in-private-key" in tls[1]["value"]
     cert = (
         "-----BEGIN CERTIFICATE-----\na-new-certificate-0001\n"
         "-----END CERTIFICATE-----\n"
@@ -303,7 +315,7 @@ def test_tls_is_named_and_never_shown(ops_world: World, ops_side: OpsSide) -> No
     put_secret(ops_world, sid, found["base"], cert, tls="cert")
     work(ops_world)
     assert "a-new-certificate-0001" in ops_side.as_box(SERVER)
-    assert "a-new-certificate-0001" not in json.dumps(read(ops_world, sid))
+    assert "a-new-certificate-0001" in json.dumps(read(ops_world, sid))
 
 
 def test_primer_ops_out_of_reach_changes_no_request(

@@ -47,6 +47,8 @@ from app.fleet.router import router as fleet_router
 from app.ops.replace import router as replace_router
 from app.ops.repo import OpsPlaces, OpsRepo
 from app.ops.router import router as passport_router
+from app.passports.changes import router as changes_router
+from app.passports.known import router as known_secrets_router
 from app.passports.storage import fleet_router as every_store_router
 from app.passports.storage import router as store_router
 from app.passports.work import worker
@@ -159,6 +161,8 @@ def create_app(
     app.include_router(manage_router)  # DM-252
     app.include_router(backups_agent_router)  # DM-228
     app.include_router(backups_router)  # DM-228
+    app.include_router(known_secrets_router)  # DM-310
+    app.include_router(changes_router)  # DM-310
     app.include_router(replace_router)  # DM-244
     app.include_router(store_router)  # DM-246
     app.include_router(every_store_router)  # DM-246

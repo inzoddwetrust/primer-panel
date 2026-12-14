@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
-import ConfirmBox from '../components/ConfirmBox.vue'
+import CopyButton from '../components/CopyButton.vue'
 import LiveButton from '../components/LiveButton.vue'
 import RoleChange from '../components/RoleChange.vue'
 import SecretsBox from '../components/SecretsBox.vue'
@@ -28,7 +28,11 @@ import { useMeStore } from '../stores/me'
 
 // A server's passport (DM-158): read from primer-ops, the secrets by name and
 // state only. With the permission `passport` a field is changed, a secret
-// typed in, and "apply" queues `update` ("are you sure?" on prod). Read
+// typed in, and "apply" queues `update` ("are you sure?" on prod). Changed by
+// DM-310 (the owner's word 08.12, 09.12; the dispatcher's Р4): the secrets
+// with their values in the open, each with "Copy"; the parameters a section of
+// their own; no "apply" here -- a save says "Apply on the server →", the
+// server's card with its window. Read
 // once, after an action that went, and by "read again": every reading is a
 // fetch of primer-ops. A refusal stays on the screen (no reading after it).
 // A secret's value is wiped from the page as its request leaves -- whatever
@@ -44,8 +48,6 @@ const missingServer = ref(false)
 const error = ref<unknown>(null)
 const busy = ref(false)
 const saved = ref<Edited | null>(null)
-const queued = ref(false)
-const asking = ref(false)
 
 interface FieldEdit {
   path: string[]
@@ -486,23 +488,6 @@ function saveSecret(): Promise<boolean | null> {
   })
 }
 
-function apply(): Promise<boolean | null> {
-  if (head.value?.role === 'prod') {
-    asking.value = true
-    return Promise.resolve(null) // only asked
-  }
-  return send(false)
-}
-
-async function send(confirmed: boolean): Promise<boolean> {
-  asking.value = false
-  queued.value = false
-  return actThenLoad(async () => {
-    await api.post(apiPath`${base()}/passport/apply`, { confirmed })
-    queued.value = true
-  })
-}
-
 onMounted(() => void load())
 
 // The canvas' board "Паспорт" (DM-221 B, the gate's В7): the fields in its
@@ -525,9 +510,19 @@ function section(paths: string[]): Field[] {
     .filter((field): field is Field => field !== undefined)
 }
 
+// changed by DM-310: the parameters (`params.*`) a section of their own, in
+// sight, not under "Other settings"
+const params = computed(() =>
+  (shown(passport.value) ? passport.value.fields : []).filter(
+    (field) => field.path[0] === 'params',
+  ),
+)
 const others = computed(() =>
   (shown(passport.value) ? passport.value.fields : []).filter(
-    (field) => !placed.has(dotted(field.path)) && !dotted(field.path).startsWith('domains.'),
+    (field) =>
+      !placed.has(dotted(field.path)) &&
+      !dotted(field.path).startsWith('domains.') &&
+      field.path[0] !== 'params',
   ),
 )
 const domains = computed(() =>
@@ -617,9 +612,13 @@ function changeable(field: Field): boolean {
       <p class="lead">{{ t('passport.lead') }}</p>
       <ApiErrorNote v-if="error" :error="error" />
       <p v-if="saved" class="hint-note ok" data-test="saved">
-        {{ t('passport.saved') }} {{ saved.version }}
+        {{ t('passport.saved') }} {{ saved.version }} ·
+        <RouterLink
+          :to="{ name: 'server', params: { serverId }, query: { apply: '1' } }"
+          data-test="saved-apply"
+          >{{ t('apply.saved') }}</RouterLink
+        >
       </p>
-      <p v-if="queued" class="hint-note ok" data-test="queued">{{ t('passport.queued') }}</p>
 
       <RoleChange
         v-if="roleOpen && head && shown(passport)"
@@ -747,6 +746,8 @@ function changeable(field: Field): boolean {
           v-model="newSecrets"
           :secrets="newChecked.secrets"
           :known="newChecked.known"
+          :project="head?.project.id"
+          :role="head?.role"
         />
         <div class="btns">
           <LiveButton look="main" :act="replace" :disabled="!newReady" test-id="replace-save">{{
@@ -766,7 +767,12 @@ function changeable(field: Field): boolean {
       >
         <b>{{ t('passport.missing_title') }}</b>
         <p class="mu">{{ t('passport.missing_hint') }}</p>
-        <SecretsBox v-model="missingValues" :secrets="passport.missing" />
+        <SecretsBox
+          v-model="missingValues"
+          :secrets="passport.missing"
+          :project="head?.project.id"
+          :role="head?.role"
+        />
         <LiveButton
           look="main"
           :act="saveMissing"
@@ -876,6 +882,30 @@ function changeable(field: Field): boolean {
                 <small v-if="hint(field)">{{ hint(field) }}</small>
               </div>
             </section>
+            <section v-if="params.length" class="box" data-test="params">
+              <h2>{{ t('passport.section.params') }}</h2>
+              <div
+                v-for="field in params"
+                :key="dotted(field.path)"
+                class="f"
+                :data-test="`field-${dotted(field.path)}`"
+              >
+                <span class="k mono">{{ field.path.slice(1).join('.') }}</span>
+                <span class="sec">
+                  <span class="val mono">{{ valueText(field) }}</span>
+                  <CopyButton :text="valueText(field)" />
+                  <button
+                    v-if="changeable(field)"
+                    type="button"
+                    class="btn"
+                    data-test="edit"
+                    @click="startField(field)"
+                  >
+                    {{ t('passport.edit') }}
+                  </button>
+                </span>
+              </div>
+            </section>
             <details v-if="others.length" class="box">
               <summary>{{ t('passport.section.other') }}</summary>
               <div
@@ -972,7 +1002,12 @@ function changeable(field: Field): boolean {
                     >
                   </template>
                   <template v-else>
-                    <span>{{ t(`passport.state.${item.state}`) }}</span>
+                    <!-- DM-310: the value in the open, with "Copy" -->
+                    <template v-if="item.value">
+                      <span class="val mono" data-test="secret-value-shown">{{ item.value }}</span>
+                      <CopyButton :text="item.value" test-id="copy-secret" />
+                    </template>
+                    <span v-else>{{ t(`passport.state.${item.state}`) }}</span>
                     <button
                       v-if="editable && item.state === 'set'"
                       type="button"
@@ -993,7 +1028,11 @@ function changeable(field: Field): boolean {
               >
                 <span class="k">{{ t(`passport.tls.${part.key}`) }}</span>
                 <span class="sec">
-                  <span>{{ t(`passport.state.${part.state}`) }}</span>
+                  <template v-if="part.value">
+                    <pre class="val mono tls" data-test="tls-value-shown">{{ part.value }}</pre>
+                    <CopyButton :text="part.value" test-id="copy-tls" />
+                  </template>
+                  <span v-else>{{ t(`passport.state.${part.state}`) }}</span>
                   <button
                     v-if="editable"
                     type="button"
@@ -1135,23 +1174,13 @@ function changeable(field: Field): boolean {
                 · {{ t('passport.version_n', { n: passport.apply.version }) }}</template
               >
             </span>
-            <LiveButton
-              v-if="editable"
-              look="main"
-              :act="apply"
-              :disabled="busy"
-              :busy="t('live.saving')"
-              test-id="apply"
+            <RouterLink
+              v-if="passport.apply.state !== 'applied'"
+              :to="{ name: 'server', params: { serverId }, query: { apply: '1' } }"
+              data-test="to-apply"
+              >{{ t('apply.saved') }}</RouterLink
             >
-              {{ t('passport.apply') }}
-            </LiveButton>
           </div>
-          <ConfirmBox
-            v-if="asking"
-            :message="t('passport.sure')"
-            :act="() => send(true)"
-            @cancel="asking = false"
-          />
         </template>
       </template>
     </template>
@@ -1254,6 +1283,20 @@ details.box summary {
 code.k {
   word-break: break-all;
   min-width: 0;
+}
+/* DM-310: a long name wraps, never over its value */
+.f .k,
+.f .sec,
+.val {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+pre.tls {
+  margin: 0;
+  max-height: 140px;
+  overflow: auto;
+  white-space: pre-wrap;
+  flex: 1 1 100%;
 }
 .grp {
   display: flex;

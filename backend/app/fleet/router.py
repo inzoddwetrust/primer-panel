@@ -153,6 +153,8 @@ class FleetServer(BaseModel):
     project: ProjectRef
     heartbeat_at: datetime | None
     machine_version: str | None
+    # DM-310: the address the agent last came from; None -- never came
+    ip: str | None = None
     machine_release: str
     verdict: VerdictRef | None
     stacks: list[StackRef] | None
@@ -506,6 +508,7 @@ async def describe(
                 ),
                 heartbeat_at=None if state is None else state.last_heartbeat_at,
                 machine_version=None if state is None else state.machine_version,
+                ip=None if state is None else state.ip,
                 # changed by DM-293: the newest release known from GitHub
                 machine_release=newest,
                 verdict=verdict,

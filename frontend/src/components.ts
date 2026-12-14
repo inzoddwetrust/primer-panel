@@ -8,12 +8,13 @@
 //
 // Updates, by the server's role (the owner's word, 29.11):
 // - the machine -- to its newest release (`self-update`);
-// - the brand -- `update brand`: a test or preview server takes the newest
-//   commit of the brand's branch; the product and the services stay;
-// - the product -- on test and preview `update <product>` (test: the newest
-//   code of its branch, services by its lock; preview: the passport's tag); on
-//   prod the update is a chosen release tag (`deploy <tag>`) -- one place to
-//   update on every role;
+// - changed by DM-310 (the owner's word 14.12, the dispatcher's Р3): the brand
+//   and the product go through the passport and `update` -- one window "Apply
+//   on the server" (the pseudo-verb PASSPORT: the card edits the passport, if
+//   anything, and opens the window); no `update brand`, no `update <product>`
+//   or `deploy` of their own any more. The product's version typed (test) or
+//   chosen among the tags (prod) goes into `product.ref`; the brand has
+//   nothing to type -- its button opens the window;
 // - a service -- on test alone, `update <service>[=X.Y.Z]`: no version -- the
 //   newest the product's range allows, the machine chooses; prod -- none, the
 //   product's release gives its version.
@@ -21,6 +22,7 @@
 import {
   REF,
   can,
+  type Change,
   compareVersions,
   raw,
   shortRelease,
@@ -35,6 +37,10 @@ import { measured, type Components, type MachinePart, type Remote } from './flee
 export type Product = Exclude<Components['product'], { unmeasured: string }>
 export type Brand = Components['brand'][number]
 export type ServiceComponent = Exclude<Components['services'], { unmeasured: string }>[number]
+
+// DM-310: the act whose window edits the passport (if anything) and then
+// opens "Apply on the server"; its args: `{path, value}`, or none.
+export const PASSPORT = 'passport'
 
 export const VERSION = '^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$'
 
@@ -158,53 +164,54 @@ export function machineAct(known: Known): Act | null {
   }
 }
 
-// The brand: `update brand`, every slot of it at once.
+// The brand (changed by DM-310, the dispatcher's word 14.12): its button opens
+// "Apply on the server". Lit only when there is something to take: the
+// passport asks another ref of a slot, or a slot's branch has a newer commit
+// in the box's mirror; else inactive -- "latest version", or "no data" when
+// the mirror has no head of a branch (no key, not reachable).
 export function brandAct(known: Known): Act | null {
   const brand = componentsOf(known)?.brand ?? []
   if (brand.length === 0 || !can(known, 'update')) return null
-  const branch = brand.find((b) => b.kind === 'branch')?.ref ?? null
-  const prod = known.server.role === 'prod'
-  // DM-241 (the live check of v0.1.5): a brand the passport pins by its
-  // version has no branch to take the newest commit of -- the machine refuses
-  // `update brand`; the button is inactive and says so
-  const pinned = !prod && branch === null
+  const changes: Change[] = known.changes ?? []
+  const asked = changes.some((c) => c.component.startsWith('brand '))
+  const newer = brand.some((b) => b.kind === 'branch' && behindHead(releaseOf(b.release), b.remote))
+  const unknown = brand.some(
+    (b) => b.kind === 'branch' && (!measured(b.remote) || b.remote.head === undefined),
+  )
   return {
     id: 'update-brand',
-    verb: 'update',
+    verb: PASSPORT,
     main: true,
     label: text('comp.update'),
     why: null,
-    off: pinned ? text('comp.brand.pinned') : null,
+    off: asked || newer ? null : unknown ? text('comp.brand.no_data') : text('comp.brand.latest'),
     tag: null,
     dialog: dialog(
       text('comp.brand.title'),
-      [
-        branch !== null && !prod
-          ? text('comp.brand.what_branch', { branch })
-          : text('comp.brand.what_passport'),
-        text('comp.brand.keeps'),
-      ],
-      () => text('comp.brand.confirm'),
-      () => ({ component: 'brand' }),
+      [],
+      () => text('apply.go'),
+      () => ({}),
     ),
   }
 }
 
-// The product: on test and preview `update <product>`; on prod a release tag
-// to deploy, chosen from the tags the box's mirror holds.
+// The product (changed by DM-310): its version goes into the passport's
+// `product.ref` -- typed on test and preview (the passport's ref at first),
+// chosen among the tags of the box's mirror on prod -- then "Apply on the
+// server" shows what changes.
 export function productAct(known: Known): Act | null {
   const product = productOf(known)
-  if (product === null) return null
+  if (product === null || !can(known, 'update')) return null
   const name = product.stack
   const release = releaseOf(product.release)
   const shown = shortRelease(release) ?? ''
+  const into = (ref: string) => ({ path: ['product', 'ref'], value: ref })
   if (known.server.role === 'prod') {
-    if (!can(known, 'deploy')) return null
     const tags = measured(product.remote) ? product.remote.tags.map((t) => t.tag) : []
-    const fresh = tags.find((tag) => tag !== release) ?? tags[0] ?? null
+    const fresh = tags.find((tag) => tag !== product.ref) ?? tags[0] ?? null
     return {
       id: `update-${name}`,
-      verb: 'deploy',
+      verb: PASSPORT,
       main: false,
       label: text('comp.update'),
       why: null,
@@ -212,16 +219,16 @@ export function productAct(known: Known): Act | null {
       tag: null,
       dialog: dialog(
         text('comp.product.deploy_title', { name }),
-        [text('comp.product.now', { release: shown }), text('act.dialog.deploy.what')],
-        (tag) => text('act.dialog.deploy.confirm', { tag: tag ?? '' }),
-        (tag) => ({ ref: tag }),
+        [text('comp.product.now', { release: shown }), text('comp.passport_then')],
+        (tag) => text('comp.into_passport', { ref: tag ?? '' }),
+        (tag) => into(tag ?? ''),
         {
           choice: {
             label: text('act.dialog.deploy.version'),
             options: tags.map((tag) => ({
               value: tag,
               title: raw(tag),
-              ...(tag === release ? { hint: [text('act.dialog.deploy.current')] } : {}),
+              ...(tag === product.ref ? { hint: [text('act.dialog.deploy.current')] } : {}),
             })),
             initial: fresh ?? '',
           },
@@ -229,17 +236,13 @@ export function productAct(known: Known): Act | null {
       ),
     }
   }
-  // changed by DM-252 (the owner's word in DM-248): on test "Обновить" puts
-  // the version typed -- a branch, a tag or a commit, the passport's ref at
-  // first -- by `deploy <ref>`; never inactive
-  if (!can(known, 'deploy')) return null
   const behind = behindHead(release, product.remote)
   const lines: Text[] = [text('comp.product.now', { release: shown })]
   if (behind) lines.push(text('comp.product.behind'))
-  lines.push(text('comp.product.services'))
+  lines.push(text('comp.passport_then'))
   return {
     id: `update-${name}`,
-    verb: 'deploy',
+    verb: PASSPORT,
     main: false,
     label: text('comp.update'),
     why: null,
@@ -248,8 +251,8 @@ export function productAct(known: Known): Act | null {
     dialog: dialog(
       text('comp.product.title', { name }),
       lines,
-      (_, typed) => text('comp.product.put', { ref: typed ?? '' }),
-      (_, typed) => ({ ref: typed }),
+      (_, typed) => text('comp.into_passport', { ref: typed ?? '' }),
+      (_, typed) => into(typed ?? ''),
       {
         field: {
           label: text('comp.product.which'),

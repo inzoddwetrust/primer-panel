@@ -7,7 +7,7 @@ import { page } from '../testing'
 import type { Me } from '../stores/me'
 
 // The passport as the API gives it, written out: the secrets by name and
-// state, never a value (DM-158). Changed by DM-246: from the Panel's base --
+// state (DM-158; changed by DM-310: with their values, in the open). Changed by DM-246: from the Panel's base --
 // its version is what an edit is asked on; the copy in GitHub beside it.
 const BASE = 7
 const NEXT = 8
@@ -361,11 +361,12 @@ describe('the page of a passport', () => {
 
   it('reads only, without `passport`; the superadmin edits', async () => {
     const reader = await open({ [PASSPORT]: ready() }, me(['deploy_test']))
-    for (const control of ['edit', 'replace', 'new-secret', 'apply']) {
+    // changed by DM-310: "apply" left the page for the server's card
+    for (const control of ['edit', 'replace', 'new-secret']) {
       expect(reader.wrapper.find(`[data-test="${control}"]`).exists()).toBe(false)
     }
     const superadmin = await open({ [PASSPORT]: ready() }, me([], true))
-    expect(superadmin.wrapper.find('[data-test="apply"]').exists()).toBe(true)
+    expect(superadmin.wrapper.find('[data-test="edit"]').exists()).toBe(true)
   })
 
   it('sends a field back in its own JSON type, from the base it read', async () => {
@@ -518,41 +519,78 @@ describe('a secret on the page', () => {
   })
 })
 
-describe('"apply" on the page', () => {
-  it('queues at once on test', async () => {
-    const { wrapper, asked } = await open({ [PASSPORT]: ready(), [APPLY]: { id: 'c1' } })
-    await wrapper.get('[data-test="apply"]').trigger('click')
-    await flushPromises()
-    expect(asked.find((call) => call.method === 'POST')?.body).toEqual({ confirmed: false })
-    expect(wrapper.get('[data-test="queued"]').text()).toContain('update')
-  })
-
-  it('asks "are you sure?" on prod, and sends confirmed only after yes', async () => {
-    const { wrapper, asked } = await page(PassportView, { serverId: 's1' }, me(['passport']), {
-      [SERVER]: head('prod'),
-      [PASSPORT]: ready(),
-      [APPLY]: { id: 'c1' },
-    })
-    await wrapper.get('[data-test="apply"]').trigger('click')
-    await flushPromises()
-    expect(asked.some((call) => call.method === 'POST')).toBe(false)
-    await wrapper.get('[data-test="confirm-no"]').trigger('click')
-    await wrapper.get('[data-test="apply"]').trigger('click')
-    await wrapper.get('[data-test="confirm-yes"]').trigger('click')
-    await flushPromises()
-    const posts = asked.filter((call) => call.method === 'POST').map((call) => call.body)
-    expect(posts).toEqual([{ confirmed: true }])
-  })
-
-  it('shows a refusal of the API', async () => {
+// Changed by DM-310 (the dispatcher's Р4): "apply" is no button of this page
+// -- a save says "Apply on the server →", the server's card with its window
+// open; a passport not applied says the same.
+describe('"apply" leaves the page (DM-310)', () => {
+  it('is no button here; a save leads to the card’s window', async () => {
     const { wrapper } = await open({
       [PASSPORT]: ready(),
-      [APPLY]: refusal(409, 'conflict', 'the machine refuses this passport'),
+      [FIELD]: { version: NEXT },
+      [APPLY]: { id: 'c1' },
     })
-    await wrapper.get('[data-test="apply"]').trigger('click')
+    expect(wrapper.find('[data-test="apply"]').exists()).toBe(false)
+    // pending: the way to the card's window is in sight
+    expect(wrapper.get('[data-test="to-apply"]').attributes('href')).toBe('/servers/s1?apply=1')
+    await wrapper.findAll('[data-test="edit"]')[0]!.trigger('click')
+    await wrapper.get('[data-test="field-text"]').setValue('test2.alpha.example')
+    await wrapper.get('[data-test="field-form"]').trigger('submit')
     await flushPromises()
-    expect(wrapper.get('[data-test="api-error"]').text()).toContain('machine refuses')
-    expect(wrapper.find('[data-test="queued"]').exists()).toBe(false)
+    const saved = wrapper.get('[data-test="saved"]')
+    expect(saved.text()).toContain(BUILT_IN.en?.apply.saved)
+    expect(saved.get('[data-test="saved-apply"]').attributes('href')).toBe('/servers/s1?apply=1')
+  })
+
+  it('says nothing to apply when the server took the passport', async () => {
+    const { wrapper } = await open({
+      [PASSPORT]: { ...ready(), apply: { version: 7, state: 'applied' } },
+    })
+    expect(wrapper.find('[data-test="to-apply"]').exists()).toBe(false)
+  })
+})
+
+// DM-310 (the owner's word 08.12, 09.12: secrets in the open): each value in
+// sight with "Copy"; the parameters a section of their own; a long name wraps.
+describe('secrets and parameters in sight (DM-310)', () => {
+  const OPEN = {
+    ...ready(),
+    fields: [
+      ...ready().fields,
+      { path: ['params', 'alpha', 'A_VERY_LONG_PARAMETER_NAME_OF_THE_PRODUCT_0123'], value: 'p-1' },
+    ],
+    secrets: [
+      { stack: 'comms', key: 'TELEGRAM_BOT_TOKEN', state: 'set', value: 'tg-value-0001' },
+      { stack: 'comms', key: 'MAILGUN_API_KEY', state: 'switched_off', value: null },
+    ],
+    tls: [{ key: 'cert', state: 'set', value: '-----BEGIN CERTIFICATE-----' }],
+  }
+
+  it('shows each secret’s value with "Copy", none said encrypted', async () => {
+    const { wrapper } = await open({ [PASSPORT]: OPEN })
+    const token = wrapper.get('[data-test="secret-comms.TELEGRAM_BOT_TOKEN"]')
+    expect(token.get('[data-test="secret-value-shown"]').text()).toBe('tg-value-0001')
+    expect(token.find('[data-test="copy-secret"]').exists()).toBe(true)
+    expect(wrapper.get('[data-test="tls-cert"] [data-test="tls-value-shown"]').text()).toBe(
+      '-----BEGIN CERTIFICATE-----',
+    )
+    // the pair: a secret with no value says its state
+    expect(wrapper.get('[data-test="secret-comms.MAILGUN_API_KEY"]').text()).toContain(
+      'switched off',
+    )
+    expect(wrapper.text()).not.toMatch(/not shown/i)
+  })
+
+  it('puts the parameters in their own section, in sight', async () => {
+    const { wrapper } = await open({ [PASSPORT]: OPEN })
+    const params = wrapper.get('[data-test="params"]')
+    expect(params.text()).toContain(BUILT_IN.en?.passport.section.params)
+    const row = params.get(
+      '[data-test="field-params.alpha.A_VERY_LONG_PARAMETER_NAME_OF_THE_PRODUCT_0123"]',
+    )
+    expect(row.text()).toContain('p-1')
+    expect(row.find('details').exists()).toBe(false)
+    // not under "Other settings"
+    expect(wrapper.get('details').text()).not.toContain('A_VERY_LONG_PARAMETER_NAME')
   })
 })
 

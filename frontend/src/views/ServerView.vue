@@ -2,10 +2,11 @@
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   serverBoard,
   type Act,
+  type Change,
   type Copy,
   type Known,
   type Profile,
@@ -15,6 +16,8 @@ import {
 import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ActionDialog from '../components/ActionDialog.vue'
+import ApplyWindow from '../components/ApplyWindow.vue'
+import CopyButton from '../components/CopyButton.vue'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConnectBox from '../components/ConnectBox.vue'
 import InstalledBox from '../components/InstalledBox.vue'
@@ -23,6 +26,7 @@ import BackupsBox from '../components/BackupsBox.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
 import RemoveServer from '../components/RemoveServer.vue'
 import { attentionOf, awaitingFresh, type FleetServer } from '../fleet'
+import { PASSPORT } from '../components'
 import { shown, type Passport } from '../passport'
 import type { KeyWait } from '../run'
 import type { Button, RunRow } from '../server'
@@ -52,6 +56,7 @@ const { t, te, locale } = useI18n()
 const { me } = storeToRefs(useMeStore())
 const api = useApi()
 const router = useRouter()
+const route = useRoute()
 
 interface CommandRow {
   id: string
@@ -81,6 +86,16 @@ const profiles = ref<Profile[] | null>(null)
 const missingServer = ref(false)
 const error = ref<unknown>(null)
 const open = ref<Act | null>(null)
+// DM-310: what applying the passport changes, and its window open
+interface Changes {
+  version: number | null
+  applied: number | null
+  state: 'applied' | 'pending' | 'unknown' | 'absent'
+  changes: Change[]
+}
+const changes = ref<Changes | null>(null)
+const applying = ref(false)
+const applyError = ref<unknown>(null)
 let timer: ReturnType<typeof setInterval> | undefined
 
 const base = () => apiPath`/api/v1/servers/${props.serverId}`
@@ -164,6 +179,53 @@ async function loadBranch(): Promise<void> {
   }
 }
 
+// DM-310: what applying the passport changes on the server.
+async function loadChanges(): Promise<void> {
+  try {
+    changes.value = await api.get<Changes>(apiPath`${base()}/passport/changes`)
+  } catch {
+    // the card stands without it: the brand's button by the mirror alone
+  }
+}
+
+// DM-310 (the dispatcher's Р3): the product's version goes into the passport
+// -- a field changed only when it differs -- and the window "Apply on the
+// server" opens with what changes.
+async function intoPassport(all: Record<string, unknown>[]): Promise<void> {
+  const edits = all.filter((args) => Array.isArray(args['path']))
+  if (edits.length > 0) {
+    let passport = await api.get<Passport>(apiPath`${base()}/passport`)
+    for (const args of edits) {
+      if (!shown(passport)) throw new ApiError(409, 'conflict', t('apply.no_passport'), null)
+      const path = args['path'] as string[]
+      const now = passport.fields.find((f) => f.path.join('.') === path.join('.'))?.value
+      if (now === args['value']) continue
+      await api.put(apiPath`${base()}/passport/field`, {
+        base: passport.base,
+        path,
+        value: args['value'],
+      })
+      passport = await api.get<Passport>(apiPath`${base()}/passport`)
+    }
+  }
+  await loadChanges()
+  open.value = null
+  applyError.value = null
+  applying.value = true
+}
+
+// A component's button: the product's and the brand's (DM-310) -- the brand,
+// nothing to choose, opens "Apply on the server" at once.
+function openAct(act: Act): void {
+  if (act.verb === PASSPORT && act.dialog.field === null && act.dialog.choice === null) {
+    applyError.value = null
+    applying.value = true
+    void loadChanges()
+    return
+  }
+  open.value = act
+}
+
 async function findings(runId: string): Promise<Findings | null> {
   const page = await api.get<{ findings: Findings | null }>(apiPath`${base()}/runs/${runId}`)
   return page.findings
@@ -220,6 +282,12 @@ onMounted(async () => {
   void loadKept()
   await load()
   if (head.value && head.value.role !== 'prod') void loadBranch()
+  // DM-310: a passport saved and not applied -- the window at once; and when
+  // the passport's page sent the person here to apply
+  await loadChanges()
+  if (changes.value?.state === 'pending' || route.query['apply'] !== undefined) {
+    applying.value = true
+  }
   void loadFound()
   timer = setInterval(() => {
     void load()
@@ -245,6 +313,7 @@ const known = computed((): Known | null => {
     behind: behind.value,
     profiles: profiles.value,
     renewFailed: renewFailed.value,
+    changes: changes.value?.changes ?? null,
     when: (moment: string) => dayAndTime(moment, t, locale.value, new Date(), true),
     size: (bytes: number) => sizeOf(bytes, t, locale.value),
     now: new Date(),
@@ -332,8 +401,10 @@ async function retryInstall(): Promise<boolean> {
   }
 }
 
-// DM-246 (B4): "apply" from the card -- the server takes its passport now
+// DM-246 (B4): "apply" from the card -- the server takes its passport now.
+// Changed by DM-310: from the window "Apply on the server" alone.
 async function applyPassport(): Promise<boolean> {
+  applyError.value = null
   try {
     const made = await api.post<CommandRow>(apiPath`${base()}/passport/apply`, {
       confirmed: true,
@@ -344,12 +415,13 @@ async function applyPassport(): Promise<boolean> {
     })
     return true
   } catch (failure: unknown) {
-    error.value = failure
+    applyError.value = failure
     return false
   }
 }
 
 async function queue(verb: string, all: Record<string, unknown>[]): Promise<void> {
+  if (verb === PASSPORT) return intoPassport(all)
   const made: CommandRow[] = []
   for (const args of all) {
     made.push(
@@ -549,15 +621,32 @@ function sslLine(found: FleetServer): string {
               })
             }}</b>
             <div class="line">
-              <LiveButton
-                look="main"
-                :act="applyPassport"
-                :busy="t('live.saving')"
-                test-id="old-copy-apply"
-                >{{ t('passport.apply') }}</LiveButton
+              <button
+                type="button"
+                class="btn main"
+                data-test="old-copy-apply"
+                @click="applying = true"
               >
+                {{ t('apply.go') }}
+              </button>
             </div>
           </div>
+        </section>
+        <!-- DM-310: the passport saved and not applied -- one big button -->
+        <section
+          v-else-if="changes?.state === 'pending' && !applying"
+          class="hint-note warn apply-bar"
+          data-test="apply-bar"
+        >
+          <b>{{ t('apply.pending', { n: changes.version ?? '' }) }}</b>
+          <button
+            type="button"
+            class="btn main big"
+            data-test="apply-open"
+            @click="applying = true"
+          >
+            {{ t('apply.go') }}
+          </button>
         </section>
 
         <dl v-if="head.connected !== false" class="facts" data-test="facts">
@@ -565,6 +654,14 @@ function sslLine(found: FleetServer): string {
             <dt>{{ t('fleet.heartbeat') }}</dt>
             <dd>
               {{ head.heartbeat_at === null ? t('fleet.no_data') : ago(head.heartbeat_at, t) }}
+            </dd>
+          </div>
+          <!-- DM-310: the server's address, as its box's heartbeat came -->
+          <div class="fact" data-test="ip">
+            <dt>{{ t('server.ip') }}</dt>
+            <dd>
+              <span class="mono" data-test="ip-value">{{ head.ip ?? t('fleet.no_data') }}</span>
+              <CopyButton v-if="head.ip" :text="head.ip" test-id="copy-ip" />
             </dd>
           </div>
           <div class="fact">
@@ -624,7 +721,7 @@ function sslLine(found: FleetServer): string {
            nothing of what is installed or of actions yet -->
       <ConnectBox v-if="head && head.connected === false" :server-id="serverId" />
       <div v-else-if="head" class="cols">
-        <InstalledBox v-if="known" :known="known" :no-parts="firstInstall" @open="open = $event" />
+        <InstalledBox v-if="known" :known="known" :no-parts="firstInstall" @open="openAct" />
         <section class="box">
           <h2>{{ t('server.actions') }}</h2>
           <p v-if="board.groups.length === 0" class="empty" data-test="no-buttons">
@@ -748,6 +845,14 @@ function sslLine(found: FleetServer): string {
           </div>
         </div>
       </section>
+      <ApplyWindow
+        v-if="applying && head"
+        :version="changes?.version ?? null"
+        :changes="changes?.changes ?? null"
+        :error="applyError"
+        :apply="applyPassport"
+        @close="applying = false"
+      />
       <ActionDialog
         v-if="open"
         :key="open.id"
@@ -761,6 +866,16 @@ function sslLine(found: FleetServer): string {
 </template>
 
 <style scoped>
+.apply-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.btn.big {
+  font-size: 15px;
+  padding: 10px 22px;
+}
 .instance .btn {
   font-size: 12px;
   padding: 3px 10px;

@@ -17,7 +17,18 @@ primer-ops into the base (its file did not read): why, and when it was tried.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, LargeBinary, String, Text, func
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -46,12 +57,29 @@ class Passport(Base):
 
 
 class PassportSecret(Base):
-    __tablename__ = "passport_secrets"
+    """A secret of a server's passport, sealed. Changed by DM-310 (the owner's
+    word 14.12): it outlives its server -- ``server_id`` NULL once the server
+    is removed, its project and the server's name kept, the server it was
+    sealed for (``sealed_for``) the associated data of its seal -- offered to
+    a new server of the project."""
 
-    server_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("servers.id", ondelete="CASCADE"), primary_key=True
+    __tablename__ = "passport_secrets"
+    __table_args__ = (
+        UniqueConstraint("server_id", "path", name="uq_passport_secrets_server_path"),
     )
-    path: Mapped[str] = mapped_column(String(255), primary_key=True)
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    server_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("servers.id", ondelete="SET NULL")
+    )
+    sealed_for: Mapped[uuid.UUID] = mapped_column(Uuid)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE")
+    )
+    source_server: Mapped[str] = mapped_column(String(255))
+    path: Mapped[str] = mapped_column(String(255))
     value_enc: Mapped[bytes] = mapped_column(LargeBinary)
     nonce: Mapped[bytes] = mapped_column(LargeBinary)
     set_at: Mapped[datetime] = mapped_column(

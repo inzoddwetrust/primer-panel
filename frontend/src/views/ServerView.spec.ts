@@ -228,6 +228,23 @@ const BACKUPS = {
   ],
 }
 
+// DM-310: a passport of the base (version 4, product.ref "dev"), applied
+const SHOWN = {
+  state: 'ready',
+  base: 4,
+  version: 4,
+  fields: [{ path: ['product', 'ref'], value: 'dev' }],
+  secrets: [],
+  tls: [],
+  rules: [],
+  problems: [],
+  apply: { version: 4, state: 'applied' },
+  copy: { version: 4, behind: false, error: null, next_at: null },
+  store: 'primer-ops',
+  panel_key: 'k',
+}
+const APPLIED = { version: 4, applied: 4, state: 'applied', changes: [] }
+
 function answers(server: unknown, extra: Record<string, unknown> = {}) {
   return {
     'GET /api/v1/servers/s1': server,
@@ -240,6 +257,11 @@ function answers(server: unknown, extra: Record<string, unknown> = {}) {
     // DM-228: the server's backups
     'GET /api/v1/servers/s1/backups': BACKUPS,
     'POST /api/v1/servers/s1/commands': { id: COMMAND, state: 'queued', run_id: null },
+    // DM-310: the passport, what applying it changes, its edit and its apply
+    'GET /api/v1/servers/s1/passport': SHOWN,
+    'GET /api/v1/servers/s1/passport/changes': APPLIED,
+    'PUT /api/v1/servers/s1/passport/field': { version: 5 },
+    'POST /api/v1/servers/s1/passport/apply': { id: COMMAND, state: 'queued', run_id: null },
     ...extra,
   }
 }
@@ -249,11 +271,18 @@ async function card(server: unknown = standing('test'), extra: Record<string, un
 }
 
 // Press a button, tick what is dangerous, confirm; what was posted.
+// Changed by DM-310: a component's update through the passport -- its window,
+// if it has one, then "Apply on the server".
 async function press(wrapper: VueWrapper, id: string): Promise<void> {
   await wrapper.get(`[data-test="button-${id}"]`).trigger('click')
+  await flushPromises()
   const tick = wrapper.find('[data-test="understand"] input')
   if (tick.exists()) await tick.setValue(true)
-  await wrapper.get('[data-test="dialog-confirm"]').trigger('click')
+  const confirm = wrapper.find('[data-test="dialog-confirm"]')
+  if (confirm.exists()) await confirm.trigger('click')
+  await flushPromises()
+  const apply = wrapper.find('[data-test="apply-on-server"]')
+  if (apply.exists()) await apply.trigger('click')
   await flushPromises()
 }
 
@@ -277,10 +306,13 @@ describe('a server’s card', () => {
     // update puts the version typed (the passport's ref at first) by deploy,
     // and a test box rolls back too (the machine's DM-248); the claim is the
     // same.
-    const expected: Record<
-      string,
-      Record<string, { verb: string; args: Record<string, unknown> }>
-    > = {
+    // Changed by DM-310, by the dispatcher's word (Р3, 14.12): the brand's and
+    // the product's updates go through the passport and `update` -- the
+    // product's version into product.ref when it differs, then one window
+    // "Apply on the server", its POST .../passport/apply; written out the same
+    // way, the claim is the same.
+    type Sent = { verb: string; args: Record<string, unknown> } | { put?: unknown; apply: true }
+    const expected: Record<string, Record<string, Sent>> = {
       test: {
         seed: { verb: 'seed', args: { list_: true } },
         doctor: { verb: 'doctor', args: {} },
@@ -294,8 +326,8 @@ describe('a server’s card', () => {
         reinstall: { verb: 'reinstall', args: { confirm: 'alpha-test' } },
         destroy: { verb: 'destroy', args: { confirm: 'alpha-test' } },
         'update-machine': { verb: 'self-update', args: { tag: 'v0.1.13' } },
-        'update-brand': { verb: 'update', args: { component: 'brand' } },
-        'update-shop': { verb: 'deploy', args: { ref: 'dev' } },
+        'update-brand': { apply: true },
+        'update-shop': { apply: true },
         rollback: { verb: 'rollback', args: {} },
         'update-store': { verb: 'update', args: { component: 'store' } },
         'restart-shop': { verb: 'restart', args: { stack: 'shop' } },
@@ -309,8 +341,11 @@ describe('a server’s card', () => {
         'stop-store-s3': { verb: 'stop', args: { stack: 'store', service: 's3' } },
       },
       prod: {
-        'update-shop': { verb: 'deploy', args: { ref: 'v1.2.0' } },
-        'update-brand': { verb: 'update', args: { component: 'brand' } },
+        'update-shop': {
+          put: { base: 4, path: ['product', 'ref'], value: 'v1.2.0' },
+          apply: true,
+        },
+        'update-brand': { apply: true },
         rollback: { verb: 'rollback', args: {} },
       },
     }
@@ -323,10 +358,74 @@ describe('a server’s card', () => {
         expect(shown).toContain(id)
         const { wrapper: fresh, asked } = await card(components(role))
         await press(fresh, id)
-        const posts = asked.filter((a) => a.method === 'POST').map((a) => a.body)
-        expect(posts, id).toEqual([{ ...body, confirmed: true }])
+        const posts = asked.filter((a) => a.method === 'POST').map((a) => [a.path, a.body])
+        const puts = asked.filter((a) => a.method === 'PUT').map((a) => a.body)
+        if ('apply' in body) {
+          expect(posts, id).toEqual([['/api/v1/servers/s1/passport/apply', { confirmed: true }]])
+          expect(puts, id).toEqual(body.put === undefined ? [] : [body.put])
+        } else {
+          expect(posts, id).toEqual([['/api/v1/servers/s1/commands', { ...body, confirmed: true }]])
+          expect(puts, id).toEqual([])
+        }
       }
     }
+  })
+
+  it('test_probe_DM_310_one_apply_on_the_server_page', async () => {
+    // DM-310 (the owner's word 14.12, the mock-up approved): a passport saved
+    // and not applied -- the window at once, "Component · Now · Will be";
+    // "Later" leaves one big "Apply on the server"; it applies -- the
+    // passport's `update`, then the command's screen. No tick on prod.
+    const PENDING = {
+      version: 5,
+      applied: 4,
+      state: 'pending',
+      changes: [
+        { component: 'product', now: 'dev', will: 'v1.2.0' },
+        { component: 'brand skin', now: 'main @ fedcba987654', will: 'main @ 0123456789ab' },
+      ],
+    }
+    for (const role of ['test', 'prod']) {
+      const { wrapper, asked, router } = await card(components(role), {
+        'GET /api/v1/servers/s1/passport/changes': PENDING,
+      })
+      const window = wrapper.get('[data-test="apply-window"]')
+      expect(window.findAll('th').map((th) => th.text())).toEqual(['Component', 'Now', 'Will be'])
+      expect(window.get('[data-test="change-product"]').text()).toContain('v1.2.0')
+      expect(window.find('[data-test="understand"]').exists(), role).toBe(false)
+      await wrapper.get('[data-test="apply-later"]').trigger('click')
+      expect(wrapper.find('[data-test="apply-window"]').exists()).toBe(false)
+      const bar = wrapper.get('[data-test="apply-bar"]')
+      expect(bar.text()).toContain('version 5')
+      await bar.get('[data-test="apply-open"]').trigger('click')
+      await wrapper.get('[data-test="apply-on-server"]').trigger('click')
+      await flushPromises()
+      const posts = asked.filter((a) => a.method === 'POST').map((a) => [a.path, a.body])
+      expect(posts, role).toEqual([['/api/v1/servers/s1/passport/apply', { confirmed: true }]])
+      expect(router.currentRoute.value.name).toBe('command')
+    }
+    // the pair: a passport applied -- no window, no bar
+    const applied = await card(components('test'))
+    expect(applied.wrapper.find('[data-test="apply-window"]').exists()).toBe(false)
+    expect(applied.wrapper.find('[data-test="apply-bar"]').exists()).toBe(false)
+    // sent from the passport's page ("Apply on the server →"): the window open
+    const sent = await page(
+      ServerView,
+      { serverId: 's1' },
+      ME,
+      answers(components('test')),
+      '/servers/s1?apply=1',
+    )
+    expect(sent.wrapper.find('[data-test="apply-nothing"]').exists()).toBe(true)
+  })
+
+  it('shows the server’s address with "Copy" (DM-310)', async () => {
+    const { wrapper } = await card({ ...standing('test'), ip: '38.180.114.142' })
+    expect(wrapper.get('[data-test="ip-value"]').text()).toBe('38.180.114.142')
+    expect(wrapper.find('[data-test="copy-ip"]').exists()).toBe(true)
+    const none = await card(standing('test'))
+    expect(none.wrapper.get('[data-test="ip-value"]').text()).toBe(BUILT_IN.en?.fleet.no_data)
+    expect(none.wrapper.find('[data-test="copy-ip"]').exists()).toBe(false)
   })
 
   it('leads to the command’s screen at once', async () => {
@@ -560,6 +659,7 @@ describe('a server’s card', () => {
 
   it('says what the live check of v0.1.5 found, in words (DM-241)', async () => {
     // a brand pinned by version: the update inactive, its phrase in sight
+    // (changed by DM-310: nothing the passport asks -- "latest version")
     const server = components('test')
     const pinned = await card({
       ...server,
@@ -570,8 +670,8 @@ describe('a server’s card', () => {
     })
     const brand = pinned.wrapper.get('[data-test="button-update-brand"]')
     expect((brand.element as HTMLButtonElement).disabled).toBe(true)
-    expect(pinned.wrapper.get('[data-test="brand-pinned"]').text()).toContain(
-      BUILT_IN.en?.comp.brand.pinned,
+    expect(pinned.wrapper.get('[data-test="brand-off"]').text()).toContain(
+      BUILT_IN.en?.comp.brand.latest,
     )
     // a machine behind: no "needs attention", the state is "working"
     const behind = await card({ ...server, reasons: ['machine-behind'] })

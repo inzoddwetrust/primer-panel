@@ -179,7 +179,8 @@
     "store_same": "совпадает",
     "store_show": "показать",
     "store_take": "Заменить у отмеченных: {n}",
-    "store_button": "Обновить из GitHub {store}"
+    "store_button": "Обновить из GitHub {store}",
+    "ip": "IP"
   },
   "server": {
     "stands": "Что установлено",
@@ -208,7 +209,8 @@
       "stood": "Машина уже стояла: {to}"
     },
     "renews_itself": "продлится сам",
-    "behind_branch": "сервер отстал от ветки"
+    "behind_branch": "сервер отстал от ветки",
+    "ip": "IP"
   },
   "run": {
     "status": {
@@ -278,19 +280,16 @@
     "bad_json": "Значение не годится: число или JSON — как у поля.",
     "absent": "Паспорта этого сервера нет в Панели. Его можно взять из GitHub {store}.",
     "copy_key": "Скопировать ключ",
-    "apply": "Применить на сервере",
     "apply_state": {
       "applied": "применён",
       "pending": "ждёт применения",
       "unknown": "пока неизвестно"
     },
-    "queued": "Поставлено: update",
-    "sure": "Это prod. Применить паспорт?",
     "rule": {
       "keep_releases": "1 удаляет каталог предыдущего релиза: откат скачает его исходники заново."
     },
     "heading": "Паспорт {name}",
-    "lead": "Всё, что сервер знает о себе: что на нём стоит, какие у него адреса и настройки. Ключи хранятся зашифрованными, их значения здесь не показываются.",
+    "lead": "Всё, что сервер знает о себе: что на нём стоит, его адреса, настройки и ключи.",
     "on": "включено",
     "off": "выключено",
     "editing": "Новое значение:",
@@ -298,7 +297,8 @@
       "server": "Сервер",
       "addresses": "Адреса",
       "possibilities": "Возможности",
-      "other": "Остальные настройки"
+      "other": "Остальные настройки",
+      "params": "Parameters"
     },
     "f": {
       "server_name": "Имя",
@@ -755,9 +755,7 @@
       },
       "deploy": {
         "version": "Версия",
-        "current": "стоит сейчас",
-        "what": "Что будет: сборка, миграция базы, если она есть, запуск.",
-        "confirm": "Выкатить {tag}"
+        "current": "стоит сейчас"
       },
       "rollback": {
         "title": "Откатить {product} на {release}",
@@ -1021,15 +1019,11 @@
       "name": "Бренд",
       "branch": "ветка {branch}",
       "behind": "на ветке есть новее",
-      "update_title": "Обновить бренд до последнего коммита ветки",
       "title": "Обновить бренд",
-      "what_branch": "Сервер поставит последний коммит ветки бренда {branch}.",
-      "what_passport": "Сервер поставит версию бренда, которую задаёт паспорт.",
-      "keeps": "Код продукта и сервисы не меняются.",
-      "confirm": "Обновить бренд",
-      "note_test": "Бренд — главный компонент. «Обновить» ставит последний коммит ветки бренда и не трогает код продукта и сервисы.",
-      "note_prod": "Бренд — главный компонент. «Обновить» ставит версию бренда из паспорта и не трогает код продукта и сервисы.",
-      "pinned": "бренд закреплён версией — обновление по ветке недоступно"
+      "note_test": "Бренд — главный компонент. «Обновить» открывает «Apply on the server»: последний коммит ветки бренда или версия, которую просит паспорт.",
+      "note_prod": "Бренд — главный компонент. «Обновить» открывает «Apply on the server»: версия бренда, которую просит паспорт.",
+      "latest": "latest version",
+      "no_data": "no data"
     },
     "product": {
       "title": "Обновить {name}",
@@ -1040,13 +1034,11 @@
       "what_tag": "Сервер поставит {tag} из паспорта.",
       "behind": "На ветке есть новый код.",
       "behind_short": "на ветке есть новее",
-      "services": "Сервисы встанут по локу продукта.",
       "confirm": "Обновить {name}",
       "update_title": "Обновить {name} до свежего кода ветки",
       "deploy_hint": "Выкатить другую версию {name}",
       "which": "Какую версию поставить",
       "which_hint": "Ветка, тег или коммит — по умолчанию из паспорта.",
-      "put": "Поставить {ref}",
       "kind_commit": "коммит {commit}"
     },
     "service": {
@@ -1075,7 +1067,9 @@
         "panel": "из Панели",
         "timer": "автоматически"
       }
-    }
+    },
+    "passport_then": "The version goes into the passport; then the window “Apply on the server” shows what changes.",
+    "into_passport": "Into the passport: {ref}"
   },
   "hist": {
     "update_brand": "Обновление бренда",
@@ -1096,7 +1090,7 @@
     "drop": "Перетащите паспорт сервера сюда",
     "or": "или",
     "choose": "Выбрать файл",
-    "file_hint": "Файл паспорта YAML. Секреты в нём Панель сразу зашифрует и больше не покажет.",
+    "file_hint": "Файл паспорта YAML. Секреты из него Панель хранит в своей базе зашифрованными.",
     "too_big": "Файл больше 1 МиБ — это не паспорт.",
     "refused": "Паспорт не принят, ошибок: {n}",
     "fix": "Исправьте файл и перетащите его снова.",
@@ -1129,11 +1123,15 @@
   },
   "secrets": {
     "title": "Секреты сервера",
-    "hint": "Панель зашифрует их сразу и больше не покажет. В файл паспорта их не вписывают — там стоит SECRET.",
+    "hint": "В файл паспорта их не вписывают — там стоит SECRET.",
     "known": "известен — останется как есть",
     "of": "секрет стека {stack}",
     "left": "Осталось ввести: {n}",
-    "refused": "Секреты не приняты:"
+    "refused": "Секреты не приняты:",
+    "offered": "Known in the project",
+    "from": "from {server} ({role})",
+    "deleted": "deleted",
+    "use": "Use"
   },
   "install": {
     "going": "Ставим {product}",
@@ -1208,5 +1206,19 @@
       "with": "Поставить с восстановлением из копии",
       "pick": "Выберите копию проекта"
     }
+  },
+  "apply": {
+    "title": "Apply on the server",
+    "lead": "The server takes its passport (version {n}). What changes:",
+    "component": "Component",
+    "now": "Now",
+    "will": "Will be",
+    "unknown": "not known",
+    "nothing": "Nothing differs from what the server runs: applying makes it take the passport again.",
+    "go": "Apply on the server",
+    "later": "Later",
+    "pending": "The passport (version {n}) is saved and not applied on the server.",
+    "saved": "Apply on the server →",
+    "no_passport": "The server has no passport in the Panel yet."
   }
 }

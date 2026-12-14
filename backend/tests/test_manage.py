@@ -110,8 +110,12 @@ def test_a_removal_only_from_the_panel_takes_the_history_keeps_the_audit(
     remove(ops_world, sid, "panel", who="staff_a", expect=403)
     ops_world.call("super", "DELETE", f"{API}/{sid}", {"how": "panel"}, expect=409)
     assert remove(ops_world, sid, "panel") == {"removed": True, "command": None}
-    for table in ("servers", "passports", "passport_secrets"):
+    for table in ("servers", "passports"):
         assert query_scalar(ops_world.url, f"SELECT count(*) FROM {table}") == 0, table
+    # changed by DM-310 (the owner's word 14.12): the secrets outlive their
+    # server -- kept, of no server, offered to a new server of the project
+    kept = "SELECT count(*) FROM passport_secrets WHERE server_id IS NULL"
+    assert query_scalar(ops_world.url, kept) == 1
     assert (
         query_scalar(
             ops_world.url, "SELECT count(*) FROM audit WHERE action = 'server.remove'"
@@ -233,7 +237,9 @@ def test_the_removal_goes_leaves_first_by_every_foreign_key(migrated_db: str) ->
     checked = 0
     for child, parent, on_delete in asyncio.run(keys()):
         if parent in emptied and child != parent:
-            if on_delete == "c":  # CASCADE
+            # CASCADE; changed by DM-310: SET NULL -- the secrets outlive
+            # their server
+            if on_delete in ("c", "n"):
                 continue
             assert child in emptied, (child, parent)
             assert order.index(child) < order.index(parent), (child, parent)

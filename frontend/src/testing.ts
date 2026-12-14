@@ -50,12 +50,14 @@ export async function page(
   props: Record<string, unknown>,
   me: Me,
   answers: Record<string, Answer>,
+  // DM-310: the address the page stands at (a query it reads)
+  at = '/projects',
 ) {
   const pinia = createPinia()
   setActivePinia(pinia)
   useMeStore().me = me
   const router = createPanelRouter(createMemoryHistory())
-  await router.push('/projects')
+  await router.push(at)
   const api = fakeApi(answers)
   const wrapper = mount(component, {
     props,

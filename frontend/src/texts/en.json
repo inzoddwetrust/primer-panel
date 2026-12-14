@@ -179,7 +179,8 @@
     "store_same": "same",
     "store_show": "show",
     "store_take": "Replace the marked: {n}",
-    "store_button": "Refresh from GitHub {store}"
+    "store_button": "Refresh from GitHub {store}",
+    "ip": "IP"
   },
   "server": {
     "stands": "What is installed",
@@ -208,7 +209,8 @@
       "stood": "The machine was already on {to}"
     },
     "renews_itself": "renews itself",
-    "behind_branch": "the server is behind its branch"
+    "behind_branch": "the server is behind its branch",
+    "ip": "IP"
   },
   "run": {
     "status": {
@@ -278,19 +280,16 @@
     "bad_json": "The value is not valid: a number or JSON as the field has.",
     "absent": "The Panel has no passport of this server. It can be taken from GitHub {store}.",
     "copy_key": "Copy the key",
-    "apply": "Apply on the server",
     "apply_state": {
       "applied": "applied",
       "pending": "waiting to be applied",
       "unknown": "not known yet"
     },
-    "queued": "Queued: update",
-    "sure": "This is prod. Apply the passport?",
     "rule": {
       "keep_releases": "1 removes the directory of the previous release: a rollback fetches its sources again."
     },
     "heading": "The passport of {name}",
-    "lead": "All the server knows of itself: what stands on it, its addresses and settings. Keys are kept encrypted; their values are not shown here.",
+    "lead": "All the server knows of itself: what stands on it, its addresses, settings and keys.",
     "on": "on",
     "off": "off",
     "editing": "The new value:",
@@ -298,7 +297,8 @@
       "server": "Server",
       "addresses": "Addresses",
       "possibilities": "Possibilities",
-      "other": "Other settings"
+      "other": "Other settings",
+      "params": "Parameters"
     },
     "f": {
       "server_name": "Name",
@@ -755,9 +755,7 @@
       },
       "deploy": {
         "version": "Version",
-        "current": "stands now",
-        "what": "What happens: build, database migration if there is one, start.",
-        "confirm": "Deploy {tag}"
+        "current": "stands now"
       },
       "rollback": {
         "title": "Roll {product} back to {release}",
@@ -1021,15 +1019,11 @@
       "name": "Brand",
       "branch": "branch {branch}",
       "behind": "the branch has newer",
-      "update_title": "Update the brand to the newest commit of its branch",
       "title": "Update the brand",
-      "what_branch": "The server puts the newest commit of the brand's branch {branch}.",
-      "what_passport": "The server puts the brand's version the passport gives.",
-      "keeps": "The product's code and the services stay as they are.",
-      "confirm": "Update the brand",
-      "note_test": "The brand is the main component. “Update” puts the newest commit of the brand's branch and leaves the product's code and the services.",
-      "note_prod": "The brand is the main component. “Update” puts the brand's version of the passport and leaves the product's code and the services.",
-      "pinned": "the brand is pinned by its version — no update by a branch"
+      "note_test": "The brand is the main component. “Update” opens “Apply on the server”: the newest commit of the brand's branch, or the version the passport asks.",
+      "note_prod": "The brand is the main component. “Update” opens “Apply on the server”: the brand's version the passport asks.",
+      "latest": "latest version",
+      "no_data": "no data"
     },
     "product": {
       "title": "Update {name}",
@@ -1040,13 +1034,11 @@
       "what_tag": "The server puts {tag} of the passport.",
       "behind": "The branch has new code.",
       "behind_short": "the branch has newer",
-      "services": "The services follow the product's lock.",
       "confirm": "Update {name}",
       "update_title": "Update {name} to the newest code of its branch",
       "deploy_hint": "Deploy another version of {name}",
       "which": "Which version to put",
       "which_hint": "A branch, a tag or a commit — the passport's at first.",
-      "put": "Put {ref}",
       "kind_commit": "commit {commit}"
     },
     "service": {
@@ -1075,7 +1067,9 @@
         "panel": "from the Panel",
         "timer": "automatically"
       }
-    }
+    },
+    "passport_then": "The version goes into the passport; then the window “Apply on the server” shows what changes.",
+    "into_passport": "Into the passport: {ref}"
   },
   "hist": {
     "update_brand": "Brand update",
@@ -1096,7 +1090,7 @@
     "drop": "Drop the server's passport here",
     "or": "or",
     "choose": "Choose a file",
-    "file_hint": "The passport's YAML file. The Panel encrypts its secrets at once and never shows them again.",
+    "file_hint": "The passport's YAML file. The Panel keeps its secrets encrypted in its base.",
     "too_big": "The file is over 1 MiB — no passport.",
     "refused": "The passport is refused, problems: {n}",
     "fix": "Mend the file and drop it again.",
@@ -1129,11 +1123,15 @@
   },
   "secrets": {
     "title": "The server's secrets",
-    "hint": "The Panel encrypts them at once and never shows them again. They are not written into the passport's file — SECRET stands there.",
+    "hint": "They are not written into the passport's file — SECRET stands there.",
     "known": "known — stays as it is",
     "of": "a secret of stack {stack}",
     "left": "Left to type: {n}",
-    "refused": "The secrets are refused:"
+    "refused": "The secrets are refused:",
+    "offered": "Known in the project",
+    "from": "from {server} ({role})",
+    "deleted": "deleted",
+    "use": "Use"
   },
   "install": {
     "going": "Installing {product}",
@@ -1208,5 +1206,19 @@
       "with": "Install with the restore of a backup",
       "pick": "Choose a backup of the project"
     }
+  },
+  "apply": {
+    "title": "Apply on the server",
+    "lead": "The server takes its passport (version {n}). What changes:",
+    "component": "Component",
+    "now": "Now",
+    "will": "Will be",
+    "unknown": "not known",
+    "nothing": "Nothing differs from what the server runs: applying makes it take the passport again.",
+    "go": "Apply on the server",
+    "later": "Later",
+    "pending": "The passport (version {n}) is saved and not applied on the server.",
+    "saved": "Apply on the server →",
+    "no_passport": "The server has no passport in the Panel yet."
   }
 }

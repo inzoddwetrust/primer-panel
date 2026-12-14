@@ -1,21 +1,69 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useApi } from '../api/client'
+import { apiPath } from '../api/paths'
 
 // The secrets of a passport (DM-244, the owner's word): every key of its
 // `asked` is typed here -- whatever the file writes there (SECRET by
 // agreement) is never taken; the values go to the encrypted passport at once
-// and are never shown again once kept. Changed by DM-244, the customer's
+// (changed by DM-310: and are shown on the passport's page, in the open). Changed by DM-244, the customer's
 // comfort: the fields are plain text while typed -- no masking. A secret the server has already (on a
 // replacement) is said known and not asked.
+// Changed by DM-310 (the dispatcher's word 14.12): a secret outlives its
+// server and stays the project's -- each asked here is offered from the
+// project's servers, those of the same role first, a deleted one said so;
+// "Use" types its value in.
 
 const props = defineProps<{
   secrets: string[]
   known?: string[]
   modelValue: Record<string, string>
+  // DM-310: the project whose secrets are offered, and the role of the server
+  project?: string
+  role?: string | null
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: Record<string, string>] }>()
 const { t } = useI18n()
+const api = useApi()
+
+interface Offered {
+  path: string
+  value: string
+  server: string
+  role: string | null
+  deleted: boolean
+}
+const offered = ref<Offered[]>([])
+
+async function loadOffered(): Promise<void> {
+  offered.value = []
+  if (!props.project || props.secrets.length === 0) return
+  try {
+    offered.value = await api.get<Offered[]>(apiPath`/api/v1/projects/${props.project}/secrets`)
+  } catch {
+    // nothing offered -- the secrets are typed as before
+  }
+}
+watch(
+  () => [props.project, props.secrets.join(' ')],
+  () => void loadOffered(),
+  { immediate: true },
+)
+
+// The offers of a secret: of the same role first, the deleted servers last.
+function offersOf(path: string): Offered[] {
+  const rank = (o: Offered) => (o.deleted ? 2 : o.role === props.role ? 0 : 1)
+  return offered.value
+    .filter((o) => o.path === path)
+    .sort((a, b) => rank(a) - rank(b) || a.server.localeCompare(b.server))
+}
+
+function whose(offer: Offered): string {
+  const role =
+    offer.deleted || offer.role === null ? t('secrets.deleted') : t(`w.role.${offer.role}`)
+  return t('secrets.from', { server: offer.server, role })
+}
 
 const left = computed(() => props.secrets.filter((path) => !props.modelValue[path]).length)
 
@@ -49,6 +97,22 @@ function stackOf(path: string): string {
         :value="modelValue[path] ?? ''"
         @input="set(path, ($event.target as HTMLInputElement).value)"
       />
+      <span
+        v-for="offer in offersOf(path)"
+        :key="`${offer.server}:${offer.deleted}`"
+        class="offer"
+        :data-test="`offer-${path}`"
+      >
+        <span class="mu small">{{ t('secrets.offered') }}: {{ whose(offer) }}</span>
+        <button
+          type="button"
+          class="btn"
+          :data-test="`use-${path}`"
+          @click.prevent="set(path, offer.value)"
+        >
+          {{ t('secrets.use') }}
+        </button>
+      </span>
     </label>
     <p v-if="secrets.length" class="mu" data-test="secrets-left">
       {{ t('secrets.left', { n: left }) }}
@@ -89,5 +153,12 @@ function stackOf(path: string): string {
 }
 .small {
   font-size: 12px;
+}
+.offer {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 </style>

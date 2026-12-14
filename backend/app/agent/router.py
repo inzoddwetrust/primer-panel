@@ -47,6 +47,7 @@ from app.agent.tolerant import read_known
 from app.audit.models import ActorKind
 from app.audit.service import record
 from app.config import Settings
+from app.core.client_ip import client_ip
 from app.core.database import get_db_session
 from app.core.errors import ErrorClass, PanelError
 from app.core.ratelimit import rate_limit
@@ -193,10 +194,13 @@ async def passport(box: Box, core: Annotated[Core, Depends(get_core)]) -> Respon
 
 
 @router.post("/heartbeat", status_code=204)
-async def heartbeat(box: Box) -> Response:
+async def heartbeat(box: Box, request: Request) -> Response:
     beat = _parsed(Heartbeat, box.body)
     values = {
         "last_heartbeat_at": datetime.now(UTC),
+        # DM-310: the address the agent came from -- X-Real-IP of the Panel's
+        # own nginx alone (``app.core.client_ip``), the peer otherwise
+        "ip": client_ip(request),
         "measured_at": beat.measured_at,
         "machine_version": beat.machine_version,
         "protocol_version": box.protocol,
@@ -212,7 +216,7 @@ async def heartbeat(box: Box) -> Response:
         server_id=box.server.id, snapshot=snapshot, **values
     )
     # A light heartbeat keeps the last full form; a full one replaces it.
-    changed = dict(values)
+    changed: dict[str, object] = dict(values)
     if snapshot is not None:
         changed["snapshot"] = snapshot
     await box.session.execute(

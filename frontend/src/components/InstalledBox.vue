@@ -32,6 +32,7 @@ import {
   serviceUpdateAct,
   servicesOf,
   stacksOf,
+  PASSPORT,
   type Brand,
 } from '../components'
 import { measured, type MachinePart } from '../fleet'
@@ -45,6 +46,7 @@ const { t, te, locale } = useI18n()
 
 const ICON: Record<string, string> = {
   'self-update': '↑',
+  [PASSPORT]: '↑',
   update: '↑',
   deploy: '↑',
   restart: '↻',
@@ -191,8 +193,12 @@ function title(act: Act, service?: string): string {
   if (service !== undefined && act.verb === 'update') {
     return t('comp.service.update_title', { name: service })
   }
-  if (act.verb === 'deploy') return t('comp.product.deploy_hint', { name: productName.value })
-  if (act.verb === 'update') return t('comp.product.update_title', { name: productName.value })
+  // changed by DM-310: the product's update goes through the passport
+  if (act.verb === PASSPORT) {
+    return props.known.server.role === 'prod'
+      ? t('comp.product.deploy_hint', { name: productName.value })
+      : t('comp.product.update_title', { name: productName.value })
+  }
   return say(act.label)
 }
 
@@ -252,7 +258,8 @@ function serviceRelease(release: string | { unmeasured: string }): string {
             t('comp.brand.branch', { branch: brandBranch })
           }}</template
           ><template v-if="brandBehind"> · {{ t('comp.brand.behind') }}</template
-          ><span v-if="brandUpdate?.off" data-test="brand-pinned">
+          ><!-- changed by DM-310: "latest version" / "no data" when nothing to take -->
+          <span v-if="brandUpdate?.off" data-test="brand-off">
             · {{ say(brandUpdate.off) }}</span
           ></span
         >
@@ -262,7 +269,7 @@ function serviceRelease(release: string | { unmeasured: string }): string {
             class="btn"
             :class="{ main: brandUpdate.off === null }"
             :disabled="brandUpdate.off !== null"
-            :title="brandUpdate.off ? say(brandUpdate.off) : t('comp.brand.update_title')"
+            :title="brandUpdate.off ? say(brandUpdate.off) : t('apply.title')"
             data-test="button-update-brand"
             @click="emit('open', brandUpdate)"
           >

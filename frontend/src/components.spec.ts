@@ -6,6 +6,7 @@ import {
   machineAct,
   newerMachines,
   partWell,
+  PASSPORT,
   productAct,
   serviceUpdateAct,
   stacksOf,
@@ -106,43 +107,59 @@ describe('the updates of the components', () => {
     ).toBe('comp.machine.releases_unknown')
   })
 
-  it('the brand: update brand, on every role', () => {
+  it('test_probe_DM_310_the_brand_button_is_lit_only_when_there_is_something', () => {
+    // DM-310 (the dispatcher's word 14.12): the brand's button opens "Apply on
+    // the server" (PASSPORT, nothing typed); lit only when the box's mirror
+    // has a newer commit of its branch or the passport asks another ref
     for (const role of ['test', 'preview', 'prod']) {
       const brand = brandAct(at(role))
-      expect(brand?.verb, role).toBe('update')
-      expect(brand?.dialog.args(null), role).toEqual({ component: 'brand' })
+      expect(brand?.verb, role).toBe(PASSPORT)
+      expect(brand?.dialog.field, role).toBeNull()
+      expect(brand?.dialog.choice, role).toBeNull()
+      // the mirror's head is what stands: nothing to take
+      expect(brand?.off, role).toEqual({ key: 'comp.brand.latest' })
     }
-    expect(brandAct(at('test'))?.dialog.lines[0]).toEqual({
-      key: 'comp.brand.what_branch',
-      params: { branch: 'main' },
+    const slot = components().brand[0]!
+    const newer = [{ ...slot, release: 'fedcba987654' }]
+    expect(brandAct(at('test', { brand: newer }))?.off).toBeNull()
+    const asked = known({
+      server: server({ components: components() }),
+      changes: [{ component: 'brand skin', now: 'main', will: 'v1.4.2' }],
     })
-    expect(brandAct(at('prod'))?.dialog.lines[0]?.key).toBe('comp.brand.what_passport')
-    expect(brandAct(at('test', { brand: [] }))).toBeNull()
-    // DM-241 (the live check of v0.1.5): a brand the passport pins by version
-    // has no branch to update by -- inactive with its phrase on test; prod
-    // goes by its passport
+    expect(brandAct(asked)?.off).toBeNull()
+    // a product's change does not light the brand
+    const product = known({
+      server: server({ components: components() }),
+      changes: [{ component: 'product', now: 'dev', will: 'v1.2.0' }],
+    })
+    expect(brandAct(product)?.off).toEqual({ key: 'comp.brand.latest' })
+    // the mirror does not know the branch's head: "no data", not lit
+    const blind = [{ ...slot, release: 'fedcba987654', remote: { unmeasured: 'no-key' } }]
+    expect(brandAct(at('test', { brand: blind }))?.off).toEqual({ key: 'comp.brand.no_data' })
+    // pinned by its version: lit only by the passport
     const tagged = components().brand.map((b) => ({ ...b, kind: 'tag' as const, ref: 'v1.4.2' }))
-    expect(brandAct(at('test', { brand: tagged }))?.off?.key).toBe('comp.brand.pinned')
-    expect(brandAct(at('preview', { brand: tagged }))?.off?.key).toBe('comp.brand.pinned')
-    expect(brandAct(at('prod', { brand: tagged }))?.off).toBeNull()
-    expect(brandAct(at('test'))?.off).toBeNull()
+    expect(brandAct(at('test', { brand: tagged }))?.off).toEqual({ key: 'comp.brand.latest' })
+    expect(brandAct(at('test', { brand: [] }))).toBeNull()
   })
 
-  it('the product: update <product> on test and preview, a release tag on prod', () => {
-    // changed by DM-252 (the owner's word in DM-248): on test and preview the
-    // version typed, the passport's ref at first, by deploy -- never inactive
+  it('the product: its version into the passport -- typed on test, a tag on prod (DM-310)', () => {
+    // changed by DM-310 (the dispatcher's Р3): the version goes into the
+    // passport's product.ref, then "Apply on the server"
     for (const role of ['test', 'preview']) {
       const update = productAct(at(role))
-      expect(update?.verb, role).toBe('deploy')
+      expect(update?.verb, role).toBe(PASSPORT)
       expect(update?.off, role).toBeNull()
       const ref = (components().product as { ref: string }).ref
       expect(update?.dialog.field?.initial, role).toBe(ref)
       expect(update?.dialog.field?.required, role).toBe(true)
-      expect(update?.dialog.args(null, 'a1b2c3d'), role).toEqual({ ref: 'a1b2c3d' })
+      expect(update?.dialog.args(null, 'a1b2c3d'), role).toEqual({
+        path: ['product', 'ref'],
+        value: 'a1b2c3d',
+      })
     }
     const deploy = productAct(at('prod'))
-    expect(deploy?.verb).toBe('deploy')
-    expect(deploy?.dialog.args('v1.1.0')).toEqual({ ref: 'v1.1.0' })
+    expect(deploy?.verb).toBe(PASSPORT)
+    expect(deploy?.dialog.args('v1.1.0')).toEqual({ path: ['product', 'ref'], value: 'v1.1.0' })
     expect(deploy?.dialog.choice?.options.map((o) => o.value)).toEqual(['v1.2.0', 'v1.1.0'])
     // the window names the product's own version, not a service's (live check 29.11)
     expect(productAct(at('test'))?.dialog.lines).toContainEqual({

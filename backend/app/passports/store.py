@@ -27,6 +27,7 @@ from app.core.errors import ErrorClass, PanelError
 from app.ops.passport import SECRET_ROOTS, SWITCHED_OFF, Plain, checked, touches
 from app.passports.crypto import Sealed, seal, unseal
 from app.passports.models import Passport, PassportSecret
+from app.projects.models import Server
 
 PLACEHOLDER = "SECRET"
 Path_ = tuple[str, ...]
@@ -135,7 +136,9 @@ async def values_of(
         select(PassportSecret).where(PassportSecret.server_id == server)
     )
     return {
-        row.path: unseal(key, server, row.path, Sealed(row.value_enc, row.nonce))
+        row.path: unseal(
+            key, row.sealed_for, row.path, Sealed(row.value_enc, row.nonce)
+        )
         for row in rows
     }
 
@@ -184,11 +187,19 @@ async def put(
     await session.execute(
         delete(PassportSecret).where(PassportSecret.server_id == server)
     )
+    owner = (
+        await session.execute(
+            select(Server.project_id, Server.name).where(Server.id == server)
+        )
+    ).one()
     for path, value in values.items():
         sealed = seal(key, server, path, value)
         session.add(
             PassportSecret(
                 server_id=server,
+                sealed_for=server,
+                project_id=owner.project_id,
+                source_server=owner.name,
                 path=path,
                 value_enc=sealed.value_enc,
                 nonce=sealed.nonce,

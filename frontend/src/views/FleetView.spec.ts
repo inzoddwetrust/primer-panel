@@ -91,6 +91,16 @@ describe('the fleet', () => {
     )
   })
 
+  it('shows each server’s address with "Copy" (DM-310)', async () => {
+    const seen = server('a-seen', { ip: '38.180.114.142' })
+    const blind = server('b-blind')
+    const { wrapper } = await page(FleetView, {}, ME, { 'GET /api/v1/servers': [seen, blind] })
+    const cell = wrapper.get('[data-test="server-a-seen"] [data-test="ip"]')
+    expect(cell.text()).toContain('38.180.114.142')
+    expect(cell.find('[data-test="copy-ip-a-seen"]').exists()).toBe(true)
+    expect(wrapper.get('[data-test="server-b-blind"] [data-test="ip"]').text()).toBe(NO_DATA)
+  })
+
   it('counts a server whose machine is behind as working, with an update apart (DM-241)', async () => {
     // the live check of v0.1.5: "0 of 2 working" when only the machines were behind
     const behind = (name: string) =>

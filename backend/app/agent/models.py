@@ -58,6 +58,8 @@ class ServerState(Base):
     journals_without_verdict: Mapped[list[str]] = mapped_column(JSONB)
     last_run_id: Mapped[str | None] = mapped_column(String(32))
     snapshot: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    # DM-310: the address the agent last came from (``app.core.client_ip``)
+    ip: Mapped[str | None] = mapped_column(String(45))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -130,10 +130,21 @@ export interface Known {
   profiles: Profile[] | null
   // When the last renewal by the timer failed, or null.
   renewFailed: string | null
+  // DM-310: what applying the passport changes (GET .../passport/changes);
+  // null or absent -- not read
+  changes?: Change[] | null
   // A moment as the page shows it ("17 February"), and a size of bytes.
   when: (moment: string) => string
   size: (bytes: number) => string
   now: Date
+}
+
+// DM-310: a line of the window "Apply on the server": a component, as the
+// box runs it now (null -- not measured) and as the passport makes it.
+export interface Change {
+  component: string
+  now: string | null
+  will: string
 }
 
 export interface Board {

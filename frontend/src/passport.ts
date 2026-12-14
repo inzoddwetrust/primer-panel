@@ -1,6 +1,7 @@
 // A server's passport as the API gives it (DM-158; changed by DM-246: from
-// the Panel's own base, its copy in GitHub said beside it): the secrets by
-// name and state -- never a value. The page
+// the Panel's own base, its copy in GitHub said beside it). Changed by DM-310
+// (the owner's word 08.12, 09.12: secrets in the open): each secret with its
+// value. The page
 // holds no rule of the passport: the API checks every edit with the machine's
 // loader; here are only the types and how a typed value goes back as JSON.
 
@@ -19,11 +20,14 @@ export interface Secret {
   stack: string
   key: string
   state: SecretState
+  // DM-310: the value, in the open; null -- none kept
+  value?: string | null
 }
 
 export interface TlsPart {
   key: 'cert' | 'key'
   state: SecretState
+  value?: string | null
 }
 
 // Changed by DM-246: by the version the server took from the Panel.

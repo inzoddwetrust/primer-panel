@@ -171,6 +171,48 @@ describe('a new server by its passport', () => {
     wrapper.unmount()
   })
 
+  it('offers the project’s secrets, the same role first, a deleted server said (DM-310)', async () => {
+    const { wrapper } = await view({
+      [CHECK]: { ...GOOD, secrets: ['comms.TELEGRAM_BOT_TOKEN', 'comms.ZOOM_SECRET'] },
+      'GET /api/v1/projects/pa/secrets': [
+        {
+          path: 'comms.TELEGRAM_BOT_TOKEN',
+          value: 'tg-prod',
+          server: 'a-prod',
+          role: 'prod',
+          deleted: false,
+        },
+        {
+          path: 'comms.TELEGRAM_BOT_TOKEN',
+          value: 'tg-gone',
+          server: 'old-test',
+          role: null,
+          deleted: true,
+        },
+        {
+          path: 'comms.TELEGRAM_BOT_TOKEN',
+          value: 'tg-test',
+          server: 'z-test',
+          role: 'test',
+          deleted: false,
+        },
+      ],
+    })
+    await drop(wrapper)
+    const offers = wrapper.findAll('[data-test="offer-comms.TELEGRAM_BOT_TOKEN"]')
+    expect(offers.map((o) => o.text())).toEqual([
+      'Known in the project: from z-test (test)Use',
+      'Known in the project: from a-prod (production)Use',
+      'Known in the project: from old-test (deleted)Use',
+    ])
+    await offers[0]!.get('button').trigger('click')
+    const field = wrapper.get('[data-test="ask-comms.TELEGRAM_BOT_TOKEN"] input')
+    expect((field.element as HTMLInputElement).value).toBe('tg-test')
+    // the pair: a secret no server of the project had -- nothing offered
+    expect(wrapper.find('[data-test="offer-comms.ZOOM_SECRET"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('takes no file over 1 MiB', async () => {
     const { wrapper, asked } = await view({ [CHECK]: GOOD })
     await drop(wrapper, 'x'.repeat(1024 * 1024 + 1))

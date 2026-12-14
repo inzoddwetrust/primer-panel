@@ -313,6 +313,8 @@ onBeforeUnmount(() => {
       v-if="made === null && checked && good && checked.secrets.length"
       v-model="secrets"
       :secrets="checked.secrets"
+      :project="chosen"
+      :role="checked.role"
     />
     <!-- DM-228: install with the restore of a backup of the project -->
     <section

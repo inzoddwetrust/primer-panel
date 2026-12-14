@@ -14,6 +14,8 @@ export interface FleetServer {
   role: string
   project: { id: string; slug: string; name: string; kind: string }
   heartbeat_at: string | null
+  // DM-310: the address the box's heartbeat came from (the agent's X-Real-IP)
+  ip?: string | null
   machine_version: string | null
   machine_release: string
   verdict: {
