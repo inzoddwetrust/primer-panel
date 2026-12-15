@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import CommandView from './CommandView.vue'
 import { BUILT_IN } from '../texts'
 import { page } from '../testing'
@@ -99,5 +99,44 @@ describe('a command waiting for its server', () => {
   it('is "not found" for a command it cannot see', async () => {
     const { wrapper } = await screen(undefined)
     expect(wrapper.find('[data-test="not-found"]').exists()).toBe(true)
+  })
+})
+
+// DM-317: the Panel restarts in the middle of its own update -- the command's
+// screen says so and goes on asking, never an error box.
+describe('a command through the restart of the Panel', () => {
+  it('says the Panel is not answering, then follows the command again', async () => {
+    vi.useFakeTimers()
+    try {
+      const answers = [502, 504, 200]
+      const { wrapper } = await screen(() => {
+        const status = answers.shift() ?? 200
+        return status === 200
+          ? new Response(JSON.stringify(command('taken')), { status })
+          : new Response('<html>bad gateway</html>', { status })
+      })
+      expect(wrapper.get('[data-test="restarting"]').text()).toBe(en?.restart.note)
+      expect(wrapper.find('[data-test="api-error"]').exists()).toBe(false)
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(wrapper.find('[data-test="restarting"]').exists()).toBe(true)
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(wrapper.find('[data-test="restarting"]').exists()).toBe(false)
+      expect(wrapper.get('[data-test="command-state"]').text()).toBe(en?.cmd.state.taken)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows any other failure as before', async () => {
+    const { wrapper } = await screen(
+      () =>
+        new Response('{"error":{"class":"forbidden","message":"No"}}', {
+          status: 403,
+        }),
+    )
+    expect(wrapper.find('[data-test="restarting"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="api-error"]').exists()).toBe(true)
+    wrapper.unmount()
   })
 })

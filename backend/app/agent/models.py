@@ -77,8 +77,10 @@ class RegistrationToken(Base):
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # DM-241: the token of one server, from its issue
-    server_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("servers.id"))
+    # DM-241: the token of one server, from its issue; changed by DM-317: a
+    # token of a server that runs already names none until the passport its
+    # box sends makes the server
+    server_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("servers.id"))
 
 
 class Command(Base):

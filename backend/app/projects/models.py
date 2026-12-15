@@ -19,7 +19,16 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Uuid, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    Uuid,
+    false,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -80,5 +89,10 @@ class Server(Base):
     removal_command: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     # DM-228: the backup the first install puts back (``install --restore``)
     install_restore: Mapped[str | None] = mapped_column(String(128))
+    # DM-317: the server ran its product before it was connected -- its
+    # passport came from its box, and no install is queued for it
+    came_running: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
     registered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     detached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

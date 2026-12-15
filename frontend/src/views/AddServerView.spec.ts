@@ -1,5 +1,5 @@
 import { BUILT_IN } from '../texts'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
@@ -321,5 +321,76 @@ describe('a new server by its passport', () => {
       restore: 'b9',
     })
     wrapper.unmount()
+  })
+})
+
+// DM-317: a server that runs already -- no file; a token of the project and
+// one command whose box sends the passport it runs on; nothing installed.
+describe('a server that runs already', () => {
+  const RUNNING = 'POST /api/v1/projects/pa/servers/running'
+  const TID = '00000000-0000-0000-0000-0000000000d1'
+  const LINE = ` T=${TOKEN}; printf 'X-Primer-Token: %s...' "$T" | curl ... bash install.sh`
+  const CONNECTED = {
+    ...MADE,
+    command: null,
+    state: 'registered',
+    registered_at: '2026-12-15T10:00:00Z',
+    install: null,
+    running: true,
+  }
+
+  it('gives the command, waits for the passport, then the box: nothing installed', async () => {
+    vi.useFakeTimers()
+    try {
+      let polls = 0
+      const { wrapper, asked } = await view({
+        [RUNNING]: {
+          token: TID,
+          command: LINE,
+          expires_at: '2099-01-01T00:00:00Z',
+          connection: null,
+        },
+        [`GET /api/v1/projects/pa/servers/running/${TID}`]: () => {
+          polls += 1
+          const connection = polls < 2 ? null : CONNECTED
+          return new Response(
+            JSON.stringify({
+              token: TID,
+              command: null,
+              expires_at: '2099-01-01T00:00:00Z',
+              connection,
+            }),
+            { status: 200 },
+          )
+        },
+        [`GET /api/v1/servers/${SID}/connect`]: CONNECTED,
+      })
+      expect(wrapper.find('[data-test="drop"]').exists()).toBe(true)
+      await wrapper.get('[data-test="mode-running"]').trigger('click')
+      expect(wrapper.find('[data-test="drop"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="running-command"]').exists()).toBe(false)
+      await wrapper.get('[data-test="running-take"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-test="running-command"]').element.textContent).toBe(LINE)
+      expect(wrapper.find('[data-test="running-waiting"]').exists()).toBe(true)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(wrapper.find('[data-test="running-waiting"]').exists()).toBe(true)
+      await vi.advanceTimersByTimeAsync(3000)
+      await flushPromises()
+      expect(wrapper.get('[data-test="step-registered"]').text()).toBe(en?.connect.registered)
+      expect(wrapper.get('[data-test="step-running"]').text()).toBe(en?.connect.running_registered)
+      expect(wrapper.find('[data-test="step-passport-wait"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="step-install"]').exists()).toBe(false)
+      // the box registered and nothing is installed: no more asking
+      const before = asked.length
+      await vi.advanceTimersByTimeAsync(30000)
+      expect(asked.length).toBe(before)
+      expect(asked.filter((a) => a.method === 'POST').map((a) => a.path)).toEqual([
+        '/api/v1/projects/pa/servers/running',
+      ])
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

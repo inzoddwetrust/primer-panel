@@ -11,6 +11,7 @@ import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import { codeText } from '../codes'
+import { unanswered } from '../restart'
 import { verbWord } from '../words'
 
 const props = defineProps<{ serverId: string; commandId: string }>()
@@ -38,6 +39,8 @@ const command = ref<CommandOut | null>(null)
 const name = ref<string | null>(null)
 const missing = ref(false)
 const error = ref<unknown>(null)
+// DM-317: the Panel is restarting (its own update) -- said, and asked again
+const restarting = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 let stopped = false
 
@@ -48,6 +51,7 @@ async function poll(): Promise<void> {
     const found = await api.get<CommandOut>(apiPath`${base()}/commands/${props.commandId}`)
     command.value = found
     error.value = null
+    restarting.value = false
     if (found.run_id !== null) {
       await router.replace({
         name: 'run',
@@ -61,7 +65,8 @@ async function poll(): Promise<void> {
       missing.value = true
       return
     }
-    error.value = failure
+    restarting.value = unanswered(failure)
+    error.value = restarting.value ? null : failure
   }
   if (!stopped) timer = setTimeout(() => void poll(), POLL_MS)
 }
@@ -124,7 +129,8 @@ const refusal = computed(() => {
         <RouterLink :to="{ name: 'server', params: { serverId } }">{{ name ?? '' }}</RouterLink>
         / {{ t('cmd.history') }}
       </div>
-      <ApiErrorNote v-if="error" :error="error" />
+      <p v-if="restarting" class="note warn" data-test="restarting">{{ t('restart.note') }}</p>
+      <ApiErrorNote v-else-if="error" :error="error" />
       <template v-if="command">
         <div class="head">
           <h1 data-test="command-verb">{{ verbWord(command.verb, 'done', t, te) }}</h1>

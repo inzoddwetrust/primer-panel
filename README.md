@@ -15,8 +15,11 @@ machine `pridem` installs it from `primer.yaml`.
   comms' chat baseline, three `msg.*` types each with a category; CI runs
   `comms validate --profile` with the comms of `primer.lock`.
 - `deploy/panel-passport.example.yaml` -- the sample of the passport of the
-  Panel's own box, without one value: that box stands on a passport FILE for
-  ever (R-25); each `<...>` names where its value comes from.
+  Panel's own box, without one value: the file of the Panel's first install
+  on a bare box (`pridem install --passport <file>`); each `<...>` names where
+  its value comes from. Changed by DM-317 (R-25 cancelled): once the Panel
+  runs, its box is connected to it as a server that runs already, and its
+  passport lives in the Panel, as every server's.
 - `docker-compose.storage.yml` -- the second entry, `panel-storage` (DM-203):
   the Panel's object storage, RustFS pinned by digest, `persistent: true`,
   its root secret minted. No port, no route: its point `files` is for the
@@ -45,29 +48,34 @@ machine `pridem` installs it from `primer.yaml`.
   (append only). The superadmin is the person whose Telegram id the Panel's
   passport names: `SUPERADMIN_TELEGRAM_ID`, a `param` of `primer.yaml`. The
   API's own description (`/docs`, `/redoc`, `/openapi.json`) is not served.
-- A server's passport (DM-158): `/servers/:serverId/passport`, from the
-  server's card -- its fields, the rules of those that are not obvious, the
-  secrets by name and state, "apply" with "are you sure?" on `prod`; a
-  secret's value leaves the page with its request. `GET
-  /api/v1/servers/{id}/passport` reads it from `primer-ops` with the Panel's
-  age key -- the secrets of `asked` and `policies.tls` by name and state,
-  never a value; `PUT .../passport/field` and `.../passport/secret` (the
-  permission `passport`) are one commit of `primer-ops` each, the value of a
-  secret on `sops`' stdin, the version one up, checked by the pinned machine's
-  loader; a stale `base` is refused 409, no merge. `POST .../passport/apply`
-  queues `update`; it is applied when a green verdict read the server's file
-  at the head. `OPS_REPO` is `ssh.github.com:443` or `file://`; the write key
-  and the age key are files of the stack (`app/ops/`). A server whose box reads
-  its passport from a file (`state: file`) is not edited here, nor one
-  primer-ops holds damaged (`state: damaged`: `sops-damaged`, `not-a-file`);
-  "apply" reads primer-ops first and refuses a passport the box would fail
-  on -- absent, damaged, refused by the machine.
-- A new server (DM-157): `/projects/:projectId/servers/new` -- a one-time
-  registration token (an hour, the permission `servers`), shown once with the
-  command a box registers by (` PRIDEM_REGISTER_TOKEN=<token> pridem register
-  --panel <api>`: the token in the environment, never an argument) and, for a
-  bare VPS, the machine's `install.sh` of the Panel's pinned release; the page
-  waits for the box (`GET .../registration-tokens/{id}`, never the token).
+- A server's passport (DM-158; changed by DM-246, DM-310):
+  `/servers/:serverId/passport`, from the server's card -- its fields, the
+  rules of those that are not obvious, its secrets with their values (DM-310).
+  The passport and its secrets are kept in the Panel's own base
+  (`app/passports/`): the secrets sealed by a key derived from the Panel's age
+  key (`OPS_AGE_KEY`, the file `/run/panel/ops-age.key`); the box's `sops`
+  file and the copy in `primer-ops` are made from the base in the background.
+  `GET /api/v1/servers/{id}/passport` reads it from the base; `PUT
+  .../passport/field` and `.../passport/secret` (the permission `passport`)
+  are one version up each, checked by the pinned machine's loader; a stale
+  `base` is refused 409, no merge. `POST .../passport/apply` queues `update`;
+  it is applied when the newest green verified verdict whose `fetch_passport`
+  took the passport from the Panel (`source: panel`) names its version or a
+  later one.
+- A new server (DM-157; changed by DM-241): `/projects/:projectId/servers/new`
+  -- its passport first: checked by the pinned machine's loader, kept in the
+  base, the server waiting for its box; then one command, shown once: the
+  machine's `install.sh` with the server's one-time token (an hour, the
+  permission `servers`) in the environment, never an argument, and the
+  Panel's address; the box registers, and the Panel queues `install`.
+- A server that runs already (DM-317) -- the Panel's own among them: on the
+  same page, a token of the project and one command, shown once. Its first
+  half sends the passport the box runs on (the machine's copy,
+  `/opt/pridem/passport.yaml`, the token in a header read from stdin) to
+  `POST /api/v1/connect/passport`, which makes the server of it (`came_running`)
+  at its own version; its second half is `install.sh` with the same token.
+  No `install` is queued for such a server: its product runs, and the next
+  `update` is its "↑".
 - A run waiting for a key to a repository (DM-159): on the run's page and the
   server's card, the public key (no secret: every member of the project sees
   it), the page of the repository's deploy keys when the machine named one,

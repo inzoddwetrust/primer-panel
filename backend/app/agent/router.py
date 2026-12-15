@@ -118,7 +118,8 @@ async def register(
     is the token of one server, waiting for its box; the box brings its keys
     -- the one its requests are signed with and its age key, which the Panel
     puts among its passport's recipients once this is answered
-    (``app.agent.connect``), then queues ``install``."""
+    (``app.agent.connect``), then queues ``install`` -- none for a server that
+    runs already (DM-317)."""
     protocol_of(request)
     asked = _parsed(RegisterRequest, await request.body())
     try:
@@ -132,7 +133,9 @@ async def register(
         .where(RegistrationToken.token_hash == digest)
         .with_for_update()
     )
-    if token is None:
+    if token is None or token.server_id is None:
+        # DM-317: a token of a server that runs already registers no box
+        # before the box's passport has made its server
         raise AgentRefusalError("token-unknown")
     if token.used_at is not None:
         raise AgentRefusalError("token-used")

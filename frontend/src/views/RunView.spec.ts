@@ -530,3 +530,73 @@ describe('a run says the truth by its facts (DM-229)', () => {
     )
   })
 })
+
+// DM-317: the Panel's own server is a server of the Panel -- its update
+// restarts the Panel in the middle of the run.
+describe('a run through the restart of the Panel', () => {
+  function logLine(seq: number, text: string) {
+    return {
+      event: 'log',
+      seq,
+      at: `2026-11-24T12:00:0${seq}.000Z`,
+      phase: 'main',
+      stack: 'alpha',
+      name: 'up',
+      stream: 'stdout',
+      line: text,
+    }
+  }
+
+  it('test_probe_DM_317_the_run_page_outlives_the_restart', async () => {
+    // The stream cut (nginx 502/504 closes an EventSource for good): the page
+    // says why, opens a new stream after its pause -- again after a second
+    // cut, the pause grown -- reads the page again, and every line is once
+    // (the new stream sends them from the first); the outcome comes after.
+    vi.useFakeTimers()
+    try {
+      let reads = 0
+      const { wrapper, streams } = await view({
+        [PAGE]: () => {
+          reads += 1
+          return new Response(JSON.stringify(runPage()), { status: 200 })
+        },
+      })
+      streams[0]?.send('line', logLine(1, 'one'))
+      streams[0]?.send('line', logLine(2, 'two'))
+      streams[0]?.send('error', null)
+      await flushPromises()
+      expect(streams[0]?.closed).toBe(true)
+      expect(wrapper.get('[data-test="restarting"]').text()).toBe(BUILT_IN.en?.restart.note)
+      expect(streams).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(streams).toHaveLength(2)
+      streams[1]?.send('error', null)
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(streams).toHaveLength(2) // the pause grew to 4 s
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(streams).toHaveLength(3)
+      expect(reads).toBe(3)
+      for (const [seq, text] of [
+        [1, 'one'],
+        [2, 'two'],
+        [3, 'three'],
+      ] as const) {
+        streams[2]?.send('line', logLine(seq, text))
+      }
+      await flushPromises()
+      expect(wrapper.find('[data-test="restarting"]').exists()).toBe(false)
+      const log = wrapper.get('[data-test="log"]').text()
+      expect(log.match(/one/g)).toHaveLength(1)
+      expect(log.match(/two/g)).toHaveLength(1)
+      expect(log).toContain('three')
+      streams[2]?.send('status', { status: 'finished' })
+      await flushPromises()
+      expect(streams[2]?.closed).toBe(true)
+      streams[2]?.send('error', null) // a closed stream ends: no new one
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(streams).toHaveLength(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

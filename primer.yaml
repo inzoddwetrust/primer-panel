@@ -96,5 +96,10 @@ host:
         # the offer on the exact address (location =, no 301 to the "/" form)
         /agent/v1/backups: { max_body: "0", buffering: false }
         /agent/v1/backups/: { max_body: "0", buffering: false }
+        # a box's history (DM-317): a box registered with no cursor sends
+        # every verdict of its history/ -- twenty envelopes a request, each a
+        # verdict and its report, past 1M on a box that ran for weeks; the
+        # agent posts it to this exact address alone
+        /agent/v1/history: { max_body: 16M }
 
 report: { health: /health, ready: /ready, logs: json, junit: false }

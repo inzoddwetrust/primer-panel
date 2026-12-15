@@ -1119,7 +1119,15 @@
     "project_first": "Выберите проект — Панель проверит паспорт для него.",
     "added": "Паспорт добавлен:",
     "replace_file": "Заменить",
-    "remove_file": "Убрать"
+    "remove_file": "Убрать",
+    "mode_passport": "By its passport",
+    "mode_running": "A server that runs already",
+    "running_lead": "For a server whose product runs already — the Panel’s own among them. Its box sends the passport it runs on, once; nothing is installed.",
+    "running_take": "Get the command",
+    "running_run_it": "Run it once on that server as root. The command holds until {until}.",
+    "running_waiting": "Waiting for the server’s passport",
+    "running_waiting_text": "The command sends it first, then the server connects. The page updates itself.",
+    "running_registered": "Its product runs already: nothing is installed. The next update is its “↑”."
   },
   "secrets": {
     "title": "Секреты сервера",
@@ -1220,5 +1228,8 @@
     "pending": "The passport (version {n}) is saved and not applied on the server.",
     "saved": "Apply on the server →",
     "no_passport": "The server has no passport in the Panel yet."
+  },
+  "restart": {
+    "note": "The Panel is not answering — it may be restarting. The page reconnects by itself."
   }
 }

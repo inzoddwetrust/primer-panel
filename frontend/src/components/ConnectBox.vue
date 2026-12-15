@@ -13,7 +13,8 @@ import { dayAndTime } from '../when'
 // command -- when this page made it (a token is shown once) -- with "copy";
 // "a command again" (the old one stops); then, by itself, where the box is:
 // connected, its passport taken, its product being installed -- a link to
-// the run of `install`.
+// the run of `install`; changed by DM-317: a server that came running is
+// connected and nothing is installed.
 
 const props = defineProps<{ serverId: string; connection?: Connection | null }>()
 const { t, locale } = useI18n()
@@ -44,7 +45,13 @@ async function poll(): Promise<void> {
   } catch (failure: unknown) {
     error.value = failure
   }
-  if (!stopped && install.value?.run_id == null) timer = setTimeout(() => void poll(), POLL_MS)
+  // DM-317: a server that came running is done once registered -- no install
+  const done = install.value?.run_id != null || (now.value?.running === true && registered())
+  if (!stopped && !done) timer = setTimeout(() => void poll(), POLL_MS)
+}
+
+function registered(): boolean {
+  return now.value?.state === 'registered'
 }
 
 async function again(): Promise<boolean> {
@@ -99,7 +106,11 @@ onBeforeUnmount(() => {
       <li data-test="step-registered">
         <span class="cdot ok"></span>{{ t('connect.registered') }}
       </li>
-      <li v-if="install && install.state !== 'queued'" data-test="step-passport">
+      <!-- DM-317: a server that came running -- nothing is installed -->
+      <li v-if="now?.running" data-test="step-running">
+        <span class="cdot ok"></span>{{ t('connect.running_registered') }}
+      </li>
+      <li v-else-if="install && install.state !== 'queued'" data-test="step-passport">
         <span class="cdot ok"></span>{{ t('connect.passport_given') }}
       </li>
       <li v-else data-test="step-passport-wait">
@@ -121,7 +132,7 @@ onBeforeUnmount(() => {
         >
       </li>
     </ul>
-    <p class="mu small">{{ t('connect.later') }}</p>
+    <p v-if="!now?.running" class="mu small">{{ t('connect.later') }}</p>
     <ApiErrorNote v-if="error" :error="error" />
     <RouterLink :to="{ name: 'server', params: { serverId } }" data-test="to-server">{{
       t('connect.to_server')

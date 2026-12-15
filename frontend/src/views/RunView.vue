@@ -13,6 +13,7 @@ import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ActionDialog from '../components/ActionDialog.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
 import { useRuntimeConfig } from '../config-key'
+import { unanswered } from '../restart'
 import { useMeStore } from '../stores/me'
 import { between, dayAndTime, lengthLong } from '../when'
 import { sizeOf, stepWord, verbWord } from '../words'
@@ -56,6 +57,18 @@ const product = ref('')
 const router = useRouter()
 const keyWait = ref<KeyWait | null>(null)
 let stream: StreamSource | undefined
+// DM-317: the Panel restarts in the middle of a run of its own update (its
+// server is a server of the Panel). An EventSource that nginx answered 502 or
+// 504 is closed for good: the page opens a new one after a pause that grows
+// to RETRY_MAX_MS, says why meanwhile (`restarting`), and drops the lines the
+// new stream sends again -- every line comes from its first, by its seq.
+const RETRY_FIRST_MS = 2000
+const RETRY_MAX_MS = 30000
+const restarting = ref(false)
+let lastSeq = 0
+let retry: ReturnType<typeof setTimeout> | undefined
+let pause = RETRY_FIRST_MS
+let over = false
 
 // DM-291 fix: a warning in the machine's words -- its code by the catalog
 // with its parameters; the package (slot) named beside it
@@ -97,7 +110,9 @@ async function load(): Promise<void> {
     run.value = await api.get<RunPage>(base())
     status.value = run.value.status
     keyWait.value = run.value.key_wait
+    error.value = null
   } catch (failure: unknown) {
+    if (restarting.value && unanswered(failure)) return // the note says it
     if (failure instanceof ApiError && failure.status === 404) {
       missing.value = true
       return
@@ -116,7 +131,26 @@ function listen(): void {
   }
   stream = open(config.apiOrigin + path)
   stream.addEventListener('line', (event) => {
-    lines.value = [...lines.value, JSON.parse(event.data) as Line]
+    restarting.value = false
+    pause = RETRY_FIRST_MS
+    const line = JSON.parse(event.data) as Line
+    if (typeof line.seq === 'number') {
+      if (line.seq <= lastSeq) return // sent again by a new stream
+      lastSeq = line.seq
+    }
+    lines.value = [...lines.value, line]
+  })
+  stream.addEventListener('error', () => {
+    if (over) return
+    restarting.value = true
+    stream?.close()
+    clearTimeout(retry)
+    retry = setTimeout(() => {
+      if (over) return
+      void load()
+      listen()
+    }, pause)
+    pause = Math.min(pause * 2, RETRY_MAX_MS)
   })
   stream.addEventListener('key', (event) => {
     keyWait.value = JSON.parse(event.data) as KeyWait | null
@@ -124,7 +158,9 @@ function listen(): void {
   stream.addEventListener('status', (event) => {
     const next = (JSON.parse(event.data) as { status: string }).status
     status.value = next
+    restarting.value = false
     if (next === 'finished' || next === 'abandoned') {
+      over = true
       stream?.close()
       void load()
     }
@@ -233,7 +269,11 @@ onMounted(async () => {
   if (run.value) void loadProduct()
   if (!missing.value) listen()
 })
-onBeforeUnmount(() => stream?.close())
+onBeforeUnmount(() => {
+  over = true
+  clearTimeout(retry)
+  stream?.close()
+})
 
 const title = computed(() => {
   const verb = run.value?.verb
@@ -312,7 +352,8 @@ function seconds(value: unknown): string {
         }}</RouterLink>
         / {{ t('server.runs') }}
       </div>
-      <ApiErrorNote v-if="error" :error="error" />
+      <p v-if="restarting" class="note warn" data-test="restarting">{{ t('restart.note') }}</p>
+      <ApiErrorNote v-else-if="error" :error="error" />
       <div class="head">
         <h1>{{ title }}</h1>
         <span class="pill" :class="outcome.look === 'run' ? '' : outcome.look" data-test="status"

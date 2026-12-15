@@ -15,6 +15,7 @@ from app.access.login import router as login_router
 from app.access.permissions import ALL, Permission
 from app.access.router import router
 from app.access.rules import AnyActor, Rule
+from app.agent.connect import box_router as running_box_router
 from app.agent.connect import router as connect_router
 from app.agent.manage import router as manage_router
 from app.agent.people import router as servers_router
@@ -245,7 +246,10 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
     server removed (two routes of a router of their own). Changed by DM-228, by
     the dispatcher's word: the backups -- five routes of the agent's protocol,
     five of the people's (a server's backups, a project's, the Panel's copies, a
-    copy of the Panel now, re-read the backup server)."""
+    copy of the Panel now, re-read the backup server). Changed by DM-317, by
+    the dispatcher's word: a server that runs already -- two routes more on
+    the router of the connection (a token of the project, its state) and the
+    box's passport on a router of its own (public, as ``register``)."""
     # The machine's verbs are actions, each with its permission or READ.
     assert {action.value for action in MACHINE_VERBS} == set(VERBS)
     assert set(ACTION_PERMISSION) == set(Action)
@@ -270,6 +274,7 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
         *runs_router.routes,
         *passport_router.routes,
         *connect_router.routes,
+        *running_box_router.routes,
         *replace_router.routes,
         *store_router.routes,
         *every_store_router.routes,
@@ -278,11 +283,11 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
         *backups_router.routes,
     ]
     counted = _rules_of(every)
-    # login 3, servers 7, agent 8, fleet 2, runs 3, passport 4, connect 4,
-    # replace 2, store 2, the store of every server 2, the role and the removal 2,
-    # the backups' agent 5 and people 5
+    # login 3, servers 7, agent 8, fleet 2, runs 3, passport 4, connect 6,
+    # the running box's passport 1, replace 2, store 2, the store of every
+    # server 2, the role and the removal 2, the backups' agent 5 and people 5
     assert len(counted) == (
-        len(_routes()) + 3 + 7 + 8 + 2 + 3 + 4 + 4 + 2 + 2 + 2 + 2 + 5 + 5
+        len(_routes()) + 3 + 7 + 8 + 2 + 3 + 4 + 6 + 1 + 2 + 2 + 2 + 2 + 5 + 5
     )
     assert set(counted.values()) == {1}, counted
     for route in every:

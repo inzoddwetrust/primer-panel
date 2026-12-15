@@ -5,6 +5,7 @@ import { useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConnectBox from '../components/ConnectBox.vue'
+import RunningConnect from '../components/RunningConnect.vue'
 import LiveButton from '../components/LiveButton.vue'
 import SecretsBox from '../components/SecretsBox.vue'
 import { codeText } from '../codes'
@@ -16,7 +17,9 @@ import { useMeStore } from '../stores/me'
 // and the Panel checks it with the pinned machine's loader: the problems in
 // words, nothing kept; a passport that passes says the server it makes, and
 // "save" keeps it in primer-ops encrypted and gives the one command of the
-// new server (ConnectBox), then waits for the box.
+// new server (ConnectBox), then waits for the box. Changed by DM-317: or a
+// server that runs already -- no file: a token of the project and one command
+// whose box sends the passport it runs on (RunningConnect).
 
 interface Problem {
   path: string
@@ -40,6 +43,8 @@ const api = useApi()
 
 const MAX_BYTES = 1024 * 1024
 
+// DM-317: by its passport's file, or a server that runs already
+const mode = ref<'passport' | 'running'>('passport')
 const text = ref<string | null>(null)
 const secrets = ref<Record<string, string>>({})
 const checked = ref<Checked | null>(null)
@@ -247,9 +252,38 @@ onBeforeUnmount(() => {
           </option>
         </select>
       </div>
+      <div class="btns modes" data-test="modes">
+        <button
+          type="button"
+          class="btn"
+          :class="{ on: mode === 'passport' }"
+          :aria-pressed="mode === 'passport'"
+          data-test="mode-passport"
+          @click="mode = 'passport'"
+        >
+          {{ t('connect.mode_passport') }}
+        </button>
+        <button
+          type="button"
+          class="btn"
+          :class="{ on: mode === 'running' }"
+          :aria-pressed="mode === 'running'"
+          data-test="mode-running"
+          @click="mode = 'running'"
+        >
+          {{ t('connect.mode_running') }}
+        </button>
+      </div>
       <p v-if="!projectId && chosen === '' && text !== null" class="note" data-test="pick-first">
         {{ t('connect.project_first') }}
       </p>
+      <RunningConnect
+        v-if="mode === 'running' && chosen !== ''"
+        :key="chosen"
+        :project-id="chosen"
+      />
+    </template>
+    <template v-if="made === null && mode === 'passport'">
       <p class="step-label">{{ t('connect.step_passport') }}</p>
       <input
         ref="picker"
@@ -310,7 +344,7 @@ onBeforeUnmount(() => {
     </template>
 
     <SecretsBox
-      v-if="made === null && checked && good && checked.secrets.length"
+      v-if="made === null && mode === 'passport' && checked && good && checked.secrets.length"
       v-model="secrets"
       :secrets="checked.secrets"
       :project="chosen"
@@ -318,7 +352,7 @@ onBeforeUnmount(() => {
     />
     <!-- DM-228: install with the restore of a backup of the project -->
     <section
-      v-if="made === null && checked && good && projectBackups.length"
+      v-if="made === null && mode === 'passport' && checked && good && projectBackups.length"
       class="box restore-with"
       data-test="restore-with"
     >
@@ -338,7 +372,7 @@ onBeforeUnmount(() => {
         </option>
       </select>
     </section>
-    <div v-if="made === null && checked && good" class="btns save-row">
+    <div v-if="made === null && mode === 'passport' && checked && good" class="btns save-row">
       <LiveButton
         look="main"
         :act="save"
@@ -390,6 +424,13 @@ onBeforeUnmount(() => {
 }
 .save-row {
   margin-top: 12px;
+}
+.modes {
+  margin: 12px 0 4px;
+}
+.modes .btn.on {
+  border-color: var(--ac);
+  background: var(--ac-bg);
 }
 .res ul {
   margin: 8px 0;

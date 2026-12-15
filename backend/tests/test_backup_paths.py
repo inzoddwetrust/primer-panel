@@ -22,11 +22,14 @@ def test_the_backups_take_any_size_as_a_stream_the_rest_keeps_its_limit() -> Non
     assert api.max_body == "1M"
     located = {head: rest for head, *rest in _paths("api", api)}
     # changed by DM-228 FIX 4: the offer's exact address too -- the prefix
-    # location answers its address without "/" by a 301 (nginx, proxy_pass)
+    # location answers its address without "/" by a 301 (nginx, proxy_pass);
+    # changed by DM-317: a box's history, its exact address
+    # (test_history_has_its_own_limit)
     assert {head.split()[-1] for head in located} == {
         "/api/v1/streams/",
         "/agent/v1/backups",
         "/agent/v1/backups/",
+        "/agent/v1/history",
     }
     exact = next(v for h, v in located.items() if h.endswith("/agent/v1/backups"))
     exact_head = next(h for h in located if h.endswith("/agent/v1/backups"))

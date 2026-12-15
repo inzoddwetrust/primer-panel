@@ -1,7 +1,10 @@
-# The passport of the Panel's own box -- a FILE, for ever (R-25, the owner's
-# word of 24.11): `pridem install --passport <this file, filled>`. It is not
-# in primer-ops and the Panel never shows or edits it: the file in the owner's
-# hands brings the Panel back from the console, without the Panel.
+# The passport of the Panel's own box -- the file of the Panel's first install
+# on a bare box: `pridem install --passport <this file, filled>`. Changed by
+# DM-317 (R-25 cancelled, the owner's word 12.12, 14.12, 15.12): once the
+# Panel runs, its box is connected to it as a server that runs already -- the
+# box sends the passport it runs on (the machine's copy) once -- and from then
+# on the passport lives in the Panel, edited and applied there as every
+# server's.
 #
 # THIS IS A SAMPLE, WITHOUT ONE VALUE (DM-160). Every <...> is what the owner
 # puts there; nothing of it is committed. Its form is contract 1; the machine's

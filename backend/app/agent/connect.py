@@ -21,8 +21,22 @@ The way of a new server:
 4. **The box takes its passport** (``GET /agent/v1/passport``, signed) --
    ``passport-none`` until its key is a recipient.
 
-The Panel's own server (``primer.team``) is the one exception: its passport is
-a file (R-25), it is in no fleet.
+Changed by DM-317 (the owner's word 12.12, 14.12, 15.12; R-25 cancelled): a
+server that runs its product already -- the Panel's own among them -- is
+connected without an install and without a file of the person's:
+
+1. **A token of the project** (``running``), with no server yet: the person
+   gets one command (``running_command_line``).
+2. **The box sends the passport it runs on** -- the machine's copy,
+   ``/opt/pridem/passport.yaml``, secrets and all -- by the first half of that
+   command (``running_passport``): the pinned machine's loader reads it whole,
+   the server is made of it, marked ``came_running``, the passport kept at its
+   own version (the box refuses an older one, ``version-back``) and the token
+   bound to the server. The values of ``asked`` are the file's here -- the one
+   way they are (DM-244 asks them of the person).
+3. **The box registers** by the second half -- ``install.sh`` with the same
+   token, as any box; ``connect_box`` queues no ``install`` for a server that
+   came running: its product is there, and ``install`` is no update.
 """
 
 import hashlib
@@ -32,12 +46,22 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from pridem.steps.passport import PASSPORT_COPY
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.access.permissions import Permission
-from app.access.rules import ProjectWrite, Scope, ServerRead, ServerScope, ServerWrite
+from app.access.rules import (
+    ProjectRead,
+    ProjectWrite,
+    Public,
+    Scope,
+    ServerRead,
+    ServerScope,
+    ServerWrite,
+)
 from app.agent.models import Command, CommandState, RegistrationToken
 from app.agent.releases import known
 from app.agent.verbs import MACHINE_PIN
@@ -45,7 +69,9 @@ from app.audit.models import ActorKind
 from app.audit.service import record
 from app.backups.models import Backup
 from app.config import Settings
+from app.core.database import get_db_session
 from app.core.errors import ErrorClass, PanelError
+from app.core.ratelimit import rate_limit
 from app.core.state import Core, get_core, get_settings
 from app.ops.lock import ops_lock
 from app.ops.passport import (
@@ -56,19 +82,31 @@ from app.ops.passport import (
 )
 from app.ops.repo import OpsPlaces
 from app.ops.run import OpsCommandError
-from app.passports.store import put, text_of
+from app.passports.models import Passport
+from app.passports.store import joined, put, text_of, values_of
 from app.passports.work import build, fresh, secrets_key
-from app.projects.models import Server
+from app.projects.models import Project, Server
 
 router = APIRouter(prefix="/api/v1")
+box_router = APIRouter()
 
 TOKEN_TTL = timedelta(hours=1)
 RELEASES = "https://github.com/inzoddwetrust/primer/releases/download"
 INSTALL = "install"
+TOKEN_HEADER = "X-Primer-Token"  # noqa: S105 -- the name of a header
+"""The header the box's passport comes with (DM-317): the token, never in the
+address (an address is kept in logs)."""
+RUNNING_PASSPORT = "/connect/passport"
+"""Where a running box sends its passport (DM-317): out of ``/api/v1`` -- a
+box is no browser and sends no ``Origin`` (``app.core.origin``) -- and out of
+``/agent/v1``, the paths of contract 4; a router of its own, ``box_router``."""
 
 Writes = Annotated[Scope, Depends(ProjectWrite(Permission.SERVERS))]
 OnServer = Annotated[ServerScope, Depends(ServerWrite())]
 AboutServer = Annotated[ServerScope, Depends(ServerRead())]
+Reads = Annotated[Scope, Depends(ProjectRead(Permission.SERVERS))]
+Anybody = Annotated[None, Depends(Public())]
+Writer = Annotated[AsyncSession, Depends(get_db_session)]
 CoreOf = Annotated[Core, Depends(get_core)]
 SettingsOf = Annotated[Settings, Depends(get_settings)]
 
@@ -116,7 +154,8 @@ class Checked(BaseModel):
 
 class Connection(BaseModel):
     """A server's connection as the screen shows it. ``command`` -- only in the
-    answer that made its token (the token is shown once)."""
+    answer that made its token (the token is shown once); ``running`` -- the
+    server came running (DM-317): no ``install`` is ever queued for it."""
 
     server: dict[str, str]
     state: Literal["waiting", "registered"]
@@ -124,6 +163,19 @@ class Connection(BaseModel):
     expires_at: datetime | None
     registered_at: datetime | None
     install: uuid.UUID | None
+    running: bool
+
+
+class Running(BaseModel):
+    """A connection of a server that runs already (DM-317), as the screen
+    shows it: its token's id (never the token), the one command -- only in the
+    answer that made the token -- until when it holds, and the server once the
+    box's passport has made it."""
+
+    token: uuid.UUID
+    command: str | None
+    expires_at: datetime
+    connection: Connection | None
 
 
 def _as_problems(found: list[str]) -> list[Problem]:
@@ -194,12 +246,34 @@ def command_line(token: str, settings: Settings, release: str = MACHINE_PIN) -> 
     )
 
 
-def _token(server: Server, scope: Scope) -> tuple[str, RegistrationToken]:
+def running_command_line(
+    token: str, settings: Settings, release: str = MACHINE_PIN
+) -> str:
+    """The one command of a server that runs already (DM-317): its box sends
+    the passport it runs on -- the machine's copy -- to ``running_passport``,
+    then ``install.sh`` of ``release`` registers it with the same token. The
+    token is a shell variable: ``printf`` is bash's own, so the header reaches
+    curl on its stdin and no process has the token among its arguments
+    (DM-139); the line starts with a space, out of root's history (DM-157)."""
+    copy = "/" + str(PASSPORT_COPY)
+    header = f"{TOKEN_HEADER}: %s\\nContent-Type: application/yaml\\n"
+    return (
+        f" T={token}; printf '{header}' \"$T\" | curl -sS --fail-with-body "
+        f"-w '\\n' -H @- --data-binary @{copy} {settings.api_origin}{RUNNING_PASSPORT}"
+        " && "
+        f"curl -fsSLO {RELEASES}/{release}/install.sh && "
+        f"PRIDEM_REGISTER_TOKEN=$T PRIDEM_PANEL={settings.api_origin} bash install.sh"
+    )
+
+
+def _token(
+    project_id: uuid.UUID, server: Server | None, scope: Scope
+) -> tuple[str, RegistrationToken]:
     token = secrets.token_urlsafe(32)
     row = RegistrationToken(
         token_hash=hashlib.sha256(token.encode()).hexdigest(),
-        project_id=server.project_id,
-        server_id=server.id,
+        project_id=project_id,
+        server_id=None if server is None else server.id,
         created_by=scope.actor.user_id,
         expires_at=datetime.now(UTC) + TOKEN_TTL,
     )
@@ -325,7 +399,7 @@ async def create_server(
         scope.session, await secrets_key(core), server.id, whole, actor=actor, base=None
     )
     core.wake.set()
-    token, row = _token(server, scope)
+    token, row = _token(server.project_id, server, scope)
     record(
         scope.session,
         actor_kind=ActorKind.USER,
@@ -344,6 +418,7 @@ async def create_server(
         expires_at=row.expires_at,
         registered_at=None,
         install=None,
+        running=server.came_running,
     )
 
 
@@ -370,7 +445,7 @@ async def connect_again(
     )
     for row in old:
         row.expires_at = min(row.expires_at, now)
-    token, made = _token(server, found.scope)
+    token, made = _token(server.project_id, server, found.scope)
     record(
         found.scope.session,
         actor_kind=ActorKind.USER,
@@ -389,6 +464,7 @@ async def connect_again(
         expires_at=made.expires_at,
         registered_at=None,
         install=None,
+        running=server.came_running,
     )
 
 
@@ -418,14 +494,195 @@ async def connection(found: AboutServer) -> Connection:
         expires_at=expires,
         registered_at=server.registered_at,
         install=install,
+        running=server.came_running,
     )
+
+
+def _connection(server: Server, install: uuid.UUID | None = None) -> Connection:
+    return Connection(
+        server={"id": str(server.id), "name": server.name, "role": server.role},
+        state="waiting" if server.box_id is None else "registered",
+        command=None,
+        expires_at=None,
+        registered_at=server.registered_at,
+        install=install,
+        running=server.came_running,
+    )
+
+
+@router.post("/projects/{project_id}/servers/running", status_code=201)
+async def running_token(scope: Writes, settings: SettingsOf, core: CoreOf) -> Running:
+    """A token of a server that runs already (DM-317): no server yet -- the
+    box's passport makes it; the one command. The project's tokens of this
+    kind not used yet stop: one command holds at a time."""
+    now = datetime.now(UTC)
+    old = await scope.session.scalars(
+        select(RegistrationToken).where(
+            RegistrationToken.project_id == scope.project.id,
+            RegistrationToken.server_id.is_(None),
+            RegistrationToken.used_at.is_(None),
+        )
+    )
+    for row in old:
+        row.expires_at = min(row.expires_at, now)
+    token, made = _token(scope.project.id, None, scope)
+    await scope.session.flush()
+    record(
+        scope.session,
+        actor_kind=ActorKind.USER,
+        actor_id=scope.actor.user_id,
+        project_id=scope.project.id,
+        action="server.connect",
+        object_kind="project",
+        object_id=str(scope.project.id),
+        details={"running": True, "expires_at": made.expires_at.isoformat()},
+    )
+    return Running(
+        token=made.id,
+        command=running_command_line(token, settings, (await known(core)).newest),
+        expires_at=made.expires_at,
+        connection=None,
+    )
+
+
+@router.get("/projects/{project_id}/servers/running/{token_id}")
+async def running_state(token_id: uuid.UUID, scope: Reads) -> Running:
+    """Where a token of a server that runs already is (DM-317): no server yet,
+    or the server its box's passport made and its connection."""
+    made = await scope.session.scalar(
+        select(RegistrationToken).where(
+            RegistrationToken.id == token_id,
+            RegistrationToken.project_id == scope.project.id,
+        )
+    )
+    if made is None:
+        raise PanelError(ErrorClass.NOT_FOUND, "Not found")
+    server = (
+        None
+        if made.server_id is None
+        else await scope.session.get(Server, made.server_id)
+    )
+    if server is not None and not server.came_running:
+        raise PanelError(ErrorClass.NOT_FOUND, "Not found")  # a token of a new server
+    return Running(
+        token=made.id,
+        command=None,
+        expires_at=made.expires_at,
+        connection=None if server is None else _connection(server),
+    )
+
+
+def _refused(code: str, status: ErrorClass = ErrorClass.CONFLICT) -> PanelError:
+    """A refusal of the box's passport: its code first -- the console shows
+    the body (``--fail-with-body``) and nothing else."""
+    return PanelError(status, code)
+
+
+@box_router.post(
+    RUNNING_PASSPORT,
+    status_code=201,
+    # a public route: one-time tokens are tried here, as on register (DM-212)
+    dependencies=[Depends(rate_limit("running-passport", limit=10, window_s=60))],
+)
+async def running_passport(
+    request: Request, _: Anybody, session: Writer, core: CoreOf
+) -> Connection:
+    """The passport a running box sends (DM-317) -- the one its machine runs
+    on, secrets and all: read whole by the pinned machine's loader, of the
+    token's project and of a name no server has, it makes the server (came
+    running), is kept at its own version, and the token is bound to it. The
+    same passport again with the same token -- the line run twice -- is the
+    same answer; another is refused. Nothing is kept on a refusal."""
+    given = request.headers.get(TOKEN_HEADER, "")
+    if not given:
+        raise _refused("token-missing", ErrorClass.UNAUTHORIZED)
+    digest = hashlib.sha256(given.encode()).hexdigest()
+    # the token's row, then the server's: the order of register (DM-241 gate)
+    token = await session.scalar(
+        select(RegistrationToken)
+        .where(RegistrationToken.token_hash == digest)
+        .with_for_update()
+    )
+    if token is None:
+        raise _refused("token-unknown", ErrorClass.UNAUTHORIZED)
+    if token.used_at is not None:
+        raise _refused("token-used")
+    if token.expires_at <= datetime.now(UTC):
+        raise _refused("token-expired", ErrorClass.UNAUTHORIZED)
+    body = await request.body()
+    if not body or len(body) > MAX_BYTES:
+        raise _refused("passport-size", ErrorClass.INVALID)
+    plain = checked(body)
+    if plain.problems:
+        raise _refused(
+            "the passport is refused: " + "; ".join(plain.problems), ErrorClass.INVALID
+        )
+    key = await secrets_key(core)
+    if token.server_id is not None:
+        return await _again(session, key, token.server_id, plain.data)
+    project = await session.get(Project, token.project_id)
+    if project is None or project.archived_at is not None:
+        raise _refused("token-unknown", ErrorClass.UNAUTHORIZED)
+    if _repo_of(plain.data) != project.repo:
+        raise _refused("product-mismatch", ErrorClass.INVALID)
+    name, role = _server_of(plain.data)
+    if name is None or role is None:  # the loader passed it: never
+        raise _refused("the passport is refused", ErrorClass.INVALID)
+    if await session.scalar(select(Server.id).where(Server.name == name)) is not None:
+        raise _refused("name-taken", ErrorClass.INVALID)
+    server = Server(project_id=project.id, name=name, role=role, came_running=True)
+    session.add(server)
+    await session.flush()
+    passport = await put(
+        session, key, server.id, plain.data, actor=token.created_by, base=None
+    )
+    token.server_id = server.id
+    record(
+        session,
+        actor_kind=ActorKind.USER,
+        actor_id=token.created_by,
+        project_id=project.id,
+        action="server.create",
+        object_kind="server",
+        object_id=str(server.id),
+        details={
+            "name": server.name,
+            "role": server.role,
+            "version": passport.version,
+            "running": True,
+        },
+    )
+    await session.flush()
+    core.wake.set()
+    return _connection(server)
+
+
+async def _again(
+    session: AsyncSession,
+    key: bytes,
+    server_id: uuid.UUID,
+    data: Mapping[str, object],
+) -> Connection:
+    """The line run again: the server still waits for its box and keeps the
+    very passport sent -- the same answer; else ``token-used``."""
+    server = await session.scalar(
+        select(Server).where(Server.id == server_id).with_for_update()
+    )
+    row = await session.get(Passport, server_id)
+    if server is None or server.box_id is not None or row is None:
+        raise _refused("token-used")
+    kept = joined(row.text, await values_of(session, key, server_id))
+    if kept != {**data, "version": row.version}:
+        raise _refused("token-used")
+    return _connection(server)
 
 
 async def connect_box(core: Core, server_id: uuid.UUID) -> bool:
     """The box registered: its file of the passport made for its key, and
-    ``install`` queued once (changed by DM-246: the passport is the base's --
-    the file is made for the box's key, no key goes into primer-ops' file);
-    whether the box has its file now. Done again on its GET passport."""
+    ``install`` queued once -- unless the server came running (DM-317) --
+    (changed by DM-246: the passport is the base's -- the file is made for the
+    box's key, no key goes into primer-ops' file); whether the box has its file
+    now. Done again on its GET passport."""
     made = await fresh(core, server_id)
     if not made:
         try:
@@ -441,10 +698,11 @@ async def connect_box(core: Core, server_id: uuid.UUID) -> bool:
 
 async def _queue_install(core: Core, server_id: uuid.UUID) -> None:
     """``install`` of the server's product, once: asked by whoever issued the
-    token the box registered with."""
+    token the box registered with -- none for a server that came running."""
     async with core.sessions() as session, session.begin():
         server = await session.get(Server, server_id, with_for_update=True)
-        if server is None:
+        if server is None or server.came_running:
+            # DM-317: a server that runs already is updated, never installed
             return
         queued = await session.scalar(
             select(Command.id).where(
