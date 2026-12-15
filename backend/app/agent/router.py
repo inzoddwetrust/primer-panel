@@ -21,6 +21,7 @@ from pridem.protocol import (
 )
 from pridem.protocol import (
     CommandRefusal,
+    CommandStopped,
     EventBatch,
     EventsAccepted,
     Heartbeat,
@@ -276,6 +277,37 @@ async def refuse_command(command_id: uuid.UUID, box: Box) -> Response:
     return Response(status_code=204)
 
 
+@router.post("/commands/{command_id}/stopped", status_code=204)
+async def command_stopped(command_id: uuid.UUID, box: Box) -> Response:
+    """DM-312 (the machine's DM-309): ``stop-run`` signalled the run that held
+    the box -- the command is done; the run stopped comes with its own red
+    verdict (``interrupted``). Again -- nothing more. Another command, or one
+    of another box, is ``run-foreign``."""
+    stopped = _parsed(CommandStopped, box.body)
+    command = await box.session.scalar(
+        select(Command).where(Command.id == command_id).with_for_update()
+    )
+    if (
+        command is None
+        or command.server_id != box.server.id
+        or command.verb != queue.STOP_RUN
+    ):
+        raise AgentRefusalError("run-foreign")
+    if command.state != CommandState.DONE.value:
+        command.state = CommandState.DONE.value
+        record(
+            box.session,
+            actor_kind=ActorKind.BOX,
+            actor_id=box.server.id,
+            project_id=box.server.project_id,
+            action="command.stopped",
+            object_kind="command",
+            object_id=str(command.id),
+            details={"run_id": stopped.run_id},
+        )
+    return Response(status_code=204)
+
+
 RunIdPath = Annotated[str, Path(pattern=f"^{RUN_ID.pattern}$")]
 """A run id of the pinned machine's form (contract 2): another form is 422,
 not a key too long for its column (DM-212)."""
@@ -289,20 +321,33 @@ async def events(run_id: RunIdPath, box: Box) -> EventsAccepted:
 
 
 @router.post("/runs/{run_id}/verdict", status_code=204)
-async def verdict(run_id: RunIdPath, box: Box) -> Response:
+async def verdict(
+    run_id: RunIdPath, box: Box, core: Annotated[Core, Depends(get_core)]
+) -> Response:
     envelope = _parsed(VerdictEnvelope, box.body)
     signed = json.loads(box.body)["verdict"]
-    await runs.keep_verdict(box.session, box.server, run_id, envelope, signed)
+    superadmin = core.settings.superadmin_telegram_id
+    await runs.keep_verdict(
+        box.session, box.server, run_id, envelope, signed, superadmin
+    )
     return Response(status_code=204)
 
 
 @router.post("/history")
-async def history(box: Box) -> HistoryAccepted:
+async def history(
+    box: Box, core: Annotated[Core, Depends(get_core)]
+) -> HistoryAccepted:
     batch = _parsed(HistoryBatch, box.body)
     raw = json.loads(box.body)["envelopes"]
+    superadmin = core.settings.superadmin_telegram_id
     held = [
         await runs.keep_verdict(
-            box.session, box.server, envelope.verdict.run_id, envelope, item["verdict"]
+            box.session,
+            box.server,
+            envelope.verdict.run_id,
+            envelope,
+            item["verdict"],
+            superadmin,
         )
         for envelope, item in zip(batch.envelopes, raw, strict=True)
     ]

@@ -254,7 +254,17 @@
     "step_reason": "reason",
     "plan_count": "{total} · done {done}",
     "warnings": "Warnings of the machine: {n}",
-    "warning_package": "package {slot}"
+    "warning_package": "package {slot}",
+    "output": {
+      "title": "Output of {verb}"
+    },
+    "stop": {
+      "ask": "Stop the run",
+      "sure": "Stop this run now? Its steps left are skipped; it ends red.",
+      "go": "Stop now",
+      "cancel": "Cancel",
+      "asked": "Stopping — the run ends red by itself in a moment."
+    }
   },
   "add_server": {
     "link": "Connect a server"
@@ -368,7 +378,17 @@
     "hint_read": "Add this key to the repository's “Deploy keys”, without write access. The installation goes on by itself.",
     "hint_write": "Add this key to the repository's “Deploy keys”, with write access. The installation goes on by itself.",
     "attempt": "trying every {every} s · last try {at} · GitHub: {answer}",
-    "granted_now": "the key is accepted — the installation goes on"
+    "granted_now": "the key is accepted — the installation goes on",
+    "added": {
+      "title": "Added the key?",
+      "text": "The Panel looks at the keys now, and once they work it runs this again.",
+      "go": "I added the key"
+    },
+    "checked": {
+      "title": "The keys",
+      "ok": "works",
+      "no": "no access"
+    }
   },
   "w": {
     "verb": {
@@ -499,6 +519,26 @@
       "agent_install": {
         "do": "Install the link to the Panel",
         "done": "Link to the Panel installed"
+      },
+      "test": {
+        "do": "Run tests",
+        "done": "Tests"
+      },
+      "key-check": {
+        "do": "Check the keys",
+        "done": "Keys checked"
+      },
+      "logs-find": {
+        "do": "Search the logs",
+        "done": "Search in the logs"
+      },
+      "logs-tail": {
+        "do": "Logs",
+        "done": "Last lines of a log"
+      },
+      "stop-run": {
+        "do": "Stop the run",
+        "done": "Run stopped"
       }
     },
     "group": {
@@ -713,7 +753,9 @@
       "start": "Start",
       "restart_of": "Restart {name}",
       "stop_of": "Stop {name}",
-      "start_of": "Start {name}"
+      "start_of": "Start {name}",
+      "logs": "Logs",
+      "test": "Run tests"
     },
     "why": {
       "install": "Puts {product} on the server by its passport.",
@@ -729,7 +771,8 @@
       "reinstall": "Takes {product} off and puts it anew.",
       "destroy": "Takes {product} off the server.",
       "lost": "Data lost: {list}.",
-      "kept": "Data kept: {list}."
+      "kept": "Data kept: {list}.",
+      "test": "The tests of {product} on the release that runs"
     },
     "off": {
       "no_data": "No data on what stands on the server.",
@@ -855,6 +898,18 @@
         "title": "Repeat: {verb}",
         "what": "The machine repeats this run with the same settings.",
         "confirm": "Repeat"
+      },
+      "logs": {
+        "title": "Logs of {name}",
+        "what": "The last lines of {name}, as its container wrote them.",
+        "lines": "How many lines",
+        "lines_hint": "The last lines, counted from the end: 200, 1000…",
+        "confirm": "Show the lines"
+      },
+      "test": {
+        "title": "Run the tests of {product}",
+        "what": "The tests of {product} run on the release that stands, against a test database. Nothing is deployed.",
+        "confirm": "Run the tests"
       }
     },
     "size": {
@@ -1231,5 +1286,25 @@
   },
   "restart": {
     "note": "The Panel is not answering — it may be restarting. The page reconnects by itself."
+  },
+  "logs": {
+    "search": {
+      "title": "Search the logs",
+      "text": "Text",
+      "since": "Since",
+      "since_hint": "2h, 24h, 168h",
+      "lines": "Lines at most",
+      "lines_hint": "200",
+      "go": "Search"
+    },
+    "found": {
+      "title": "“{text}” in the logs",
+      "none": "Nothing with “{text}” in the logs of this server since then.",
+      "more": "More than {n} lines were found: narrow the text or the time."
+    },
+    "tail": {
+      "title": "Last lines of {name}",
+      "none": "The container wrote nothing."
+    }
   }
 }

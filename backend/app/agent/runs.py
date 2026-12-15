@@ -33,6 +33,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent import queue
+from app.agent.again import run_again
 from app.agent.box import AgentRefusalError
 from app.agent.manage import removed_by_verdict
 from app.agent.models import Event, Run, Verdict
@@ -123,9 +124,12 @@ async def keep_verdict(
     run_id: str,
     envelope: VerdictEnvelope,
     signed: Mapping[str, Json],
+    superadmin: int | None = None,
 ) -> str:
     """Keep the envelope; ``signed`` -- its verdict as the envelope's JSON
-    carries it."""
+    carries it. Changed by DM-312: the run's first verdict, green and
+    verified, of a ``key-check`` that names a run puts that run's command in
+    the queue again (``app.agent.again``; ``superadmin`` -- the Panel's)."""
     verdict = envelope.verdict
     if verdict.run_id != run_id:
         raise PanelError(ErrorClass.INVALID, "the verdict names another run")
@@ -140,7 +144,7 @@ async def keep_verdict(
     # a box that sends a verdict is registered: its key is there (DM-241)
     key = server.box_key_public or ""
     verified = bool(key) and verdict_holds(public_key(key), envelope.signature, signed)
-    await session.execute(
+    kept = await session.scalar(
         insert(Verdict)
         .values(
             run_id=run_id,
@@ -152,8 +156,12 @@ async def keep_verdict(
             report_llm=envelope.report_llm,
         )
         .on_conflict_do_nothing(index_elements=["run_id"])
+        .returning(Verdict.run_id)
     )
     await queue.finish(session, run)
+    first = kept is not None  # a verdict sent again keeps nothing more
+    green = first and verified and verdict.result == "green"
+    await run_again(session, server, run, green, superadmin)
     # DM-252: the destroy --all a removal waits for, green and verified --
     # the server goes with its history
     await removed_by_verdict(

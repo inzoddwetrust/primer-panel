@@ -3,7 +3,8 @@
 // components -- the machine with its parts (their state alone), the brand,
 // the product, its services -- each a line with its version, its state and
 // its own update (src/components.ts); under the product and each service,
-// every container, always in sight, with ↻ ■ ▶ by its state. A machine that
+// every container, always in sight, with ↻ ■ ▶ by its state -- and, changed
+// by DM-312, ≡ its last lines; ✓ the product's tests on a test server. A machine that
 // does not say its components: the stacks as the box measured them, every
 // container in sight too.
 import { computed } from 'vue'
@@ -11,7 +12,9 @@ import { useI18n } from 'vue-i18n'
 import {
   containerActs,
   entryActs,
+  logsAct,
   shortRelease,
+  testAct,
   type Act,
   type Entry,
   type Known,
@@ -52,6 +55,9 @@ const ICON: Record<string, string> = {
   restart: '↻',
   stop: '■',
   start: '▶',
+  // DM-312: the last lines of a container; the product's tests
+  'logs-tail': '≡',
+  test: '✓',
 }
 
 function say(text: Text): string {
@@ -175,12 +181,21 @@ function jobState(entry: Entry, service: Service): string | null {
 }
 
 function acts(entry: Entry, service: Service): Act[] {
-  return jobOf(entry, service) === null ? containerActs(props.known, entry, service) : []
+  const found = jobOf(entry, service) === null ? containerActs(props.known, entry, service) : []
+  // DM-312: "Logs" of every container, a job's too
+  const logs = logsAct(props.known, entry, service)
+  return logs ? [...found, logs] : found
 }
 
 const productButtons = computed((): Act[] => {
   const found = productUpdate.value
-  return [...(found ? [found] : []), ...stackActs(stacksOf(props.known, 'product'))]
+  // DM-312: "Run tests" at the product, where the API gives it (a test server)
+  const tests = testAct(props.known)
+  return [
+    ...(found ? [found] : []),
+    ...(tests ? [tests] : []),
+    ...stackActs(stacksOf(props.known, 'product')),
+  ]
 })
 
 function serviceButtons(service: (typeof services.value)[number]): Act[] {

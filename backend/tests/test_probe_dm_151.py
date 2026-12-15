@@ -155,7 +155,9 @@ def test_the_code_guards_exactly_the_changing_methods() -> None:
 def test_the_agent_is_not_guarded_by_origin() -> None:
     """Added by DM-153: a box is no browser; its signature guards its paths.
     Changed by DM-241: and the box's passport (``GET passport``). Changed by
-    DM-228, by the dispatcher's word: and the five paths of its backups."""
+    DM-228, by the dispatcher's word: and the five paths of its backups.
+    Changed by DM-312, by the dispatcher's word: and ``stopped`` of a
+    ``stop-run``."""
     from app.backups.agent import router as backups_agent_router
 
     paths = [
@@ -163,5 +165,5 @@ def test_the_agent_is_not_guarded_by_origin() -> None:
         for route in [*agent_router.routes, *backups_agent_router.routes]
         if isinstance(route, APIRoute)
     ]
-    assert len(paths) == 13
+    assert len(paths) == 14
     assert not any(guarded(path) for path in paths)

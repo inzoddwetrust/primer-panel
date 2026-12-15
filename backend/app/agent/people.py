@@ -21,6 +21,9 @@ command in a server's queue, the server's commands.
   row. Changed by DM-155: the rules of verbs moved to ``app.agent.verbs``.
   Changed by DM-218: ``self-update`` -- refused for a box whose machine has
   no such verb or is not known; a rollback of the machine comes confirmed.
+  Changed by DM-312: ``test`` on the role ``test`` alone; ``stop-run`` of a
+  run of the server that runs; ``key-check`` may name the run to run again
+  once it is green (``repeat_run``, ``app.agent.again``).
 - **What a server's card reads** (DM-155): its runs, the last first, and the
   buttons the person has on it (``app.agent.verbs.buttons``).
 - **A server of a project the person does not see is "not found"**, as every
@@ -33,6 +36,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
+from pridem.report.schema import RUN_ID
 from pridem.verbs import VERBS
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
@@ -47,6 +51,7 @@ from app.access.rules import (
     ServerScope,
     ServerWrite,
 )
+from app.agent.again import KEY_CHECK
 from app.agent.kept import Copy, Releases, copies, releases
 from app.agent.models import (
     Command,
@@ -60,12 +65,14 @@ from app.agent.releases import FRESH, known, refresh
 from app.agent.verbs import (
     CONFIRM,
     MACHINE_PIN,
+    STOP_RUN,
     buttons,
     destructive,
     needed_permission,
     needs_sure,
     no_self_update,
     not_a_button,
+    off_role,
     rolls_back,
 )
 from app.audit.models import ActorKind
@@ -89,6 +96,8 @@ class CommandIn(BaseModel):
     verb: str = Field(min_length=1, max_length=64)
     args: dict[str, object] = {}
     confirmed: bool = False
+    # DM-312: key-check only -- the run to run again once it is green
+    repeat_run: str | None = Field(default=None, pattern=RUN_ID.pattern)
 
 
 class CommandOut(BaseModel):
@@ -131,6 +140,32 @@ async def _machine_now(session: AsyncSession, server_id: uuid.UUID) -> str | Non
     return None if state is None else state.machine_version
 
 
+async def _running_here(
+    session: AsyncSession, server_id: uuid.UUID, run_id: object
+) -> None:
+    """``stop-run`` (DM-312): of a run of this server with no verdict yet --
+    a run that runs; else refused before the queue."""
+    run = None if not isinstance(run_id, str) else await session.get(Run, run_id)
+    if run is None or run.server_id != server_id:
+        raise PanelError(ErrorClass.INVALID, "no such run of the server")
+    if await session.get(Verdict, run.run_id) is not None:
+        raise PanelError(ErrorClass.CONFLICT, "the run is over")
+
+
+async def _to_repeat(
+    session: AsyncSession, server_id: uuid.UUID, verb: str, run_id: str
+) -> None:
+    """``repeat_run`` (DM-312): with ``key-check`` alone, of a run of this
+    server that is over and came from a command of the queue."""
+    if verb != KEY_CHECK:
+        raise PanelError(ErrorClass.INVALID, "repeat_run goes with key-check")
+    run = await session.get(Run, run_id)
+    if run is None or run.server_id != server_id or run.command_id is None:
+        raise PanelError(ErrorClass.INVALID, "no such run of the server to repeat")
+    if await session.get(Verdict, run.run_id) is None:
+        raise PanelError(ErrorClass.CONFLICT, "the run is not over")
+
+
 async def enqueue(
     found: ServerScope,
     body: CommandIn,
@@ -152,9 +187,15 @@ async def enqueue(
         verb.args.model_validate(body.args)
     except ValidationError as error:
         raise PanelError(ErrorClass.INVALID, f"the arguments of {body.verb}") from error
-    refusal = not_a_button(body.verb, body.args, releases)
+    refusal = not_a_button(body.verb, body.args, releases) or off_role(
+        body.verb, server.role
+    )
     if refusal is not None:
         raise PanelError(ErrorClass.INVALID, refusal)
+    if body.verb == STOP_RUN:
+        await _running_here(scope.session, server.id, body.args.get("run_id"))
+    if body.repeat_run is not None:
+        await _to_repeat(scope.session, server.id, body.verb, body.repeat_run)
     needed = needed_of(body.verb, body.args, server.role)
     if needed is not None and needed not in scope.permissions:
         raise PanelError(ErrorClass.FORBIDDEN, f"The permission {needed} is needed")
@@ -196,6 +237,7 @@ async def enqueue(
         machine_from=await _machine_now(scope.session, server.id)
         if body.verb == SELF_UPDATE
         else None,
+        repeat_run=body.repeat_run,
     )
     scope.session.add(command)
     await scope.session.flush()

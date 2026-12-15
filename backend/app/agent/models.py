@@ -90,11 +90,13 @@ class Command(Base):
             "state IN ('queued', 'taken', 'done', 'refused', 'expired', 'canceled')",
             name="ck_commands_state",
         ),
+        # changed by DM-312: ``stop-run`` is taken while the run it stops
+        # holds the box -- it is no second run
         Index(
             "uq_commands_one_taken",
             "server_id",
             unique=True,
-            postgresql_where=text("state = 'taken'"),
+            postgresql_where=text("state = 'taken' AND verb <> 'stop-run'"),
         ),
     )
 
@@ -116,6 +118,9 @@ class Command(Base):
     refusal_reason: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     # self-update only: the box's machine when the command was asked (DM-221)
     machine_from: Mapped[str | None] = mapped_column(String(64))
+    # DM-312: key-check only -- the run whose verb and arguments go to the
+    # queue again once this one is green ("I added the key")
+    repeat_run: Mapped[str | None] = mapped_column(String(32))
 
 
 class Run(Base):

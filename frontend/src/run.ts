@@ -37,7 +37,13 @@ export interface RunPage {
   machine_update: MachineUpdate | null
   // DM-229: the verdict's steps with their facts; null -- no verdict yet
   findings?: Findings | null
+  // DM-312: "Stop the run" (it runs, the person may), "I added the key" (it
+  // is over, came from the queue, the person may look at the keys)
+  can_stop?: boolean
+  can_key_check?: boolean
 }
+
+export type StepFact = Findings['steps'][number]
 
 // What a verdict found (DM-229): its steps with their facts, what `doctor`
 // found a step would do (null -- not a `doctor`), what was left incomplete.

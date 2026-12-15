@@ -249,7 +249,9 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
     copy of the Panel now, re-read the backup server). Changed by DM-317, by
     the dispatcher's word: a server that runs already -- two routes more on
     the router of the connection (a token of the project, its state) and the
-    box's passport on a router of its own (public, as ``register``)."""
+    box's passport on a router of its own (public, as ``register``). Changed
+    by DM-312, by the dispatcher's word: the agent's ``stopped`` of a
+    ``stop-run`` -- one route more on the agent's router."""
     # The machine's verbs are actions, each with its permission or READ.
     assert {action.value for action in MACHINE_VERBS} == set(VERBS)
     assert set(ACTION_PERMISSION) == set(Action)
@@ -283,11 +285,11 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
         *backups_router.routes,
     ]
     counted = _rules_of(every)
-    # login 3, servers 7, agent 8, fleet 2, runs 3, passport 4, connect 6,
+    # login 3, servers 7, agent 9, fleet 2, runs 3, passport 4, connect 6,
     # the running box's passport 1, replace 2, store 2, the store of every
     # server 2, the role and the removal 2, the backups' agent 5 and people 5
     assert len(counted) == (
-        len(_routes()) + 3 + 7 + 8 + 2 + 3 + 4 + 6 + 1 + 2 + 2 + 2 + 2 + 5 + 5
+        len(_routes()) + 3 + 7 + 9 + 2 + 3 + 4 + 6 + 1 + 2 + 2 + 2 + 2 + 5 + 5
     )
     assert set(counted.values()) == {1}, counted
     for route in every:

@@ -26,6 +26,7 @@
 // does not translate (a product, a tag, a stack) is a parameter.
 
 import type { FleetServer } from './fleet'
+import { LINES, LOG_LINES, remember, remembered } from './remembered'
 import type { Button } from './server'
 
 export interface Text {
@@ -683,4 +684,40 @@ export function containerActs(known: Known, entry: Entry, service: Service): Act
     .map((action) =>
       serviceAct(known, action, name, { stack: entry.entry, service: service.service }, true),
     )
+}
+
+// DM-312 (the machine's DM-309): the last lines of one container
+// (`logs-tail`). How many -- the person's, the last they typed (this
+// browser's); no number in the code.
+export function logsAct(known: Known, entry: Entry, service: Service): Act | null {
+  if (!can(known, 'logs-tail')) return null
+  const name = service.service
+  return simple(`logs-${entry.entry}-${name}`, 'logs-tail', text('act.label.logs'), null, {
+    title: text('act.dialog.logs.title', { name }),
+    lines: [text('act.dialog.logs.what', { name })],
+    field: {
+      label: text('act.dialog.logs.lines'),
+      hint: text('act.dialog.logs.lines_hint'),
+      pattern: LINES,
+      initial: remembered(LOG_LINES),
+      required: true,
+    },
+    confirm: () => text('act.dialog.logs.confirm'),
+    args: (_choice, typed) => {
+      remember(LOG_LINES, typed ?? '')
+      return { entry: entry.entry, service: name, lines: typed ?? '' }
+    },
+  })
+}
+
+// DM-312: the product's tests on the release that runs (`test`) -- on a test
+// server alone: the API gives the button nowhere else (the owner's word 14.12).
+export function testAct(known: Known): Act | null {
+  if (!can(known, 'test')) return null
+  const product = known.server.project.name
+  return simple('test', 'test', text('act.label.test'), text('act.why.test', { product }), {
+    title: text('act.dialog.test.title', { product }),
+    lines: [text('act.dialog.test.what', { product })],
+    confirm: () => text('act.dialog.test.confirm'),
+  })
 }

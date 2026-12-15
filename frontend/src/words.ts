@@ -32,6 +32,13 @@ export const VERBS = [
   'state',
   'report',
   'logs',
+  // DM-312 (the machine's DM-309): the buttons of the logs, the tests, the
+  // keys and the stop of a run
+  'test',
+  'key-check',
+  'logs-find',
+  'logs-tail',
+  'stop-run',
 ] as const
 
 // The verbs a run is named by besides VERBS (contract 2 header and verdict

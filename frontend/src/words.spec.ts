@@ -45,6 +45,12 @@ const MACHINE_VERBS = [
   'start',
   'stop',
   'restart',
+  // changed by DM-312: the machine's DM-309
+  'test',
+  'key-check',
+  'logs-find',
+  'logs-tail',
+  'stop-run',
 ]
 
 function value(language: 'ru' | 'en', path: string): unknown {

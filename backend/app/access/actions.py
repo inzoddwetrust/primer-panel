@@ -50,6 +50,13 @@ class Action(StrEnum):
     DESTROY = "destroy"
     VERB = "verb"
     SELF_UPDATE = "self-update"  # the machine updates itself (DM-163, DM-218)
+    # DM-312 (the machine's DM-309): the product's tests on the release that
+    # runs, the keys looked at once, the logs of the box, a run stopped
+    TEST = "test"
+    KEY_CHECK = "key-check"
+    LOGS_FIND = "logs-find"
+    LOGS_TAIL = "logs-tail"
+    STOP_RUN = "stop-run"
     # Actions of the Panel.
     PASSPORT_EDIT = "passport.edit"
     PASSPORT_APPLY = "passport.apply"
@@ -112,6 +119,13 @@ ACTION_PERMISSION: Mapping[Action, Permission | ByRole | None] = {
     # its first contact -- the token of "add a server" -- updates it, on any
     # role.
     Action.SELF_UPDATE: Permission.SERVERS,
+    # DM-312: as ``logs`` and the deploy -- a box's logs hold what its people
+    # wrote (what they paid, who they are): who deploys on the role reads them
+    Action.TEST: DEPLOY,
+    Action.KEY_CHECK: DEPLOY,
+    Action.LOGS_FIND: DEPLOY,
+    Action.LOGS_TAIL: DEPLOY,
+    Action.STOP_RUN: DEPLOY,
     Action.PASSPORT_EDIT: Permission.PASSPORT,
     Action.PASSPORT_APPLY: Permission.PASSPORT,
     Action.SERVER_ADD: Permission.SERVERS,

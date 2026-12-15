@@ -46,11 +46,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.access.rules import ServerRead, ServerScope
+from app.agent.again import KEY_CHECK
 from app.agent.models import Event, Run, ServerState, Verdict
 from app.agent.releases import known
 from app.agent.verbs import (
     CONFIRM,
     MACHINE_PIN,
+    STOP_RUN,
     destructive,
     needed_permission,
     needs_sure,
@@ -142,6 +144,11 @@ class RunPage(BaseModel):
     findings: Findings | None = None
     # DM-246 (the board "Установка"): how far the run is, by its lines
     progress: Progress | None = None
+    # DM-312: "Stop the run" -- the run runs and the person may stop it;
+    # "I added the key" -- the run is over, came from the queue, and the
+    # person may look at the keys (key-check runs it again once green)
+    can_stop: bool = False
+    can_key_check: bool = False
 
 
 async def _state_of(session: AsyncSession, server_id: uuid.UUID, run: Run) -> RunStatus:
@@ -232,6 +239,12 @@ async def run_page(
     state = await session.get(ServerState, found.server.id)
     machine = None if state is None else state.machine_version
     body = None if verdict is None else verdict.body
+    role, held = found.server.role, found.scope.permissions
+
+    def holds(verb: str) -> bool:
+        needed = needed_permission(verb, {}, role)
+        return needed is None or needed in held
+
     return RunPage(
         run_id=run.run_id,
         server_name=found.server.name,
@@ -257,6 +270,10 @@ async def run_page(
         machine_update=await _machine_update(session, run, header, body),
         findings=findings_of(body),
         progress=progress_of(lines),
+        can_stop=verdict is None and holds(STOP_RUN),
+        can_key_check=verdict is not None
+        and run.command_id is not None
+        and holds(KEY_CHECK),
     )
 
 

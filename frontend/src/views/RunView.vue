@@ -11,6 +11,8 @@ import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ActionDialog from '../components/ActionDialog.vue'
+import LiveButton from '../components/LiveButton.vue'
+import RunAnswer from '../components/RunAnswer.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
 import { useRuntimeConfig } from '../config-key'
 import { unanswered } from '../restart'
@@ -165,6 +167,58 @@ function listen(): void {
       void load()
     }
   })
+}
+
+// DM-312: "Stop the run" -- a run that runs (the owner's word 14.12: no
+// limit by default, a person stops a run that hangs); asked twice, then
+// `stop-run` of this run: the run ends red by itself and the page says it.
+const asking = ref(false)
+const stopAsked = ref(false)
+const stopError = ref<unknown>(null)
+const runs = computed(() => status.value === 'running' || status.value === 'silent')
+const stoppable = computed(() => run.value?.can_stop === true && runs.value && !stopAsked.value)
+
+async function stopRun(): Promise<boolean> {
+  stopError.value = null
+  try {
+    await api.post(apiPath`/api/v1/servers/${props.serverId}/commands`, {
+      verb: 'stop-run',
+      args: { run_id: props.runId },
+      confirmed: true,
+    })
+    stopAsked.value = true
+    asking.value = false
+    return true
+  } catch (failure: unknown) {
+    stopError.value = failure
+    return false
+  }
+}
+
+// DM-312: "I added the key" -- the machine waits for no key (DM-309): it
+// looks at the keys at once (`key-check`), and once they work the Panel runs
+// this run's command again (`repeat_run`).
+const keyError = ref<unknown>(null)
+const keyCheckable = computed(
+  () =>
+    run.value?.can_key_check === true &&
+    keyWait.value !== null &&
+    keyWait.value.state !== 'waiting',
+)
+
+async function keyAdded(): Promise<boolean> {
+  keyError.value = null
+  try {
+    const made = await api.post<{ id: string }>(
+      apiPath`/api/v1/servers/${props.serverId}/commands`,
+      { verb: 'key-check', args: {}, confirmed: true, repeat_run: props.runId },
+    )
+    await router.push({ name: 'command', params: { serverId: props.serverId, commandId: made.id } })
+    return true
+  } catch (failure: unknown) {
+    keyError.value = failure
+    return false
+  }
 }
 
 // "Repeat": the run's verb and arguments again, through the window of an
@@ -408,6 +462,43 @@ function seconds(value: unknown): string {
         </div>
       </div>
       <KeyWaitNote v-if="keyWait" :wait="keyWait" />
+      <!-- DM-312: the key added -- looked at now, the run again once it works -->
+      <section v-if="keyCheckable" class="hint-note warn" data-test="key-added">
+        <div>
+          <b>{{ t('key.added.title') }}</b>
+          <span class="mu">{{ t('key.added.text') }}</span>
+          <div class="line">
+            <LiveButton look="main" :act="keyAdded" test-id="key-added-go">{{
+              t('key.added.go')
+            }}</LiveButton>
+          </div>
+          <ApiErrorNote v-if="keyError" :error="keyError" />
+        </div>
+      </section>
+      <!-- DM-312: a run that runs, stopped by a person -->
+      <section v-if="stoppable || (stopAsked && runs)" class="hint-note" data-test="stop-run">
+        <div>
+          <template v-if="stopAsked">
+            <b data-test="stop-asked">{{ t('run.stop.asked') }}</b>
+          </template>
+          <template v-else-if="asking">
+            <b>{{ t('run.stop.sure') }}</b>
+            <div class="line">
+              <LiveButton look="danger" :act="stopRun" test-id="stop-go">{{
+                t('run.stop.go')
+              }}</LiveButton>
+              <button type="button" class="btn" data-test="stop-cancel" @click="asking = false">
+                {{ t('run.stop.cancel') }}
+              </button>
+            </div>
+          </template>
+          <button v-else type="button" class="btn" data-test="stop-ask" @click="asking = true">
+            {{ t('run.stop.ask') }}
+          </button>
+          <ApiErrorNote v-if="stopError" :error="stopError" />
+        </div>
+      </section>
+      <RunAnswer v-if="run?.findings" :steps="run.findings.steps" />
       <section class="box" :aria-label="t('run.steps')">
         <h2>
           {{ t('run.happened') }}

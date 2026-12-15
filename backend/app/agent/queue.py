@@ -8,6 +8,11 @@ The long-poll waits WITHOUT a transaction: it asks again every
 ``POLL_PAUSE_S`` seconds for up to ``POLL_WINDOW_S`` (under the agent's 60 s
 and nginx's 90 s, DM-147), then answers 204.
 
+Changed by DM-312: ``stop-run`` is the one command given while the server
+has a ``taken`` one -- the agent asks for it with its loop of the stop while
+a run holds the box (the machine's DM-309), and nothing else then; the index
+leaves it out. It ends by the agent's ``stopped`` (``done``) or a refusal.
+
 Commands do not repeat themselves: a ``taken`` one is ``expired`` once
 ``EXPIRE_AFTER`` has passed since it was taken -- lazily, wherever the
 server's commands are read (the box's next poll, the list of a person, a new
@@ -50,6 +55,8 @@ from app.agent.models import Command, CommandState, Run, ServerState
 from app.runs.status import dead
 
 logger = logging.getLogger(__name__)
+
+STOP_RUN = "stop-run"
 
 EXPIRE_AFTER = timedelta(minutes=10)
 POLL_WINDOW_S = 55.0
@@ -140,21 +147,23 @@ async def finish(session: AsyncSession, run: Run) -> None:
 
 async def take_next(session: AsyncSession, server_id: uuid.UUID) -> Command | None:
     """Take the server's oldest queued command, in the caller's transaction;
-    ``None`` -- nothing to give, or a command of the server is taken."""
+    ``None`` -- nothing to give, or a command of the server is taken and no
+    ``stop-run`` is queued (DM-312)."""
     await expire_taken(session, server_id)
     busy = await session.scalar(
         select(Command.id).where(
-            Command.server_id == server_id, Command.state == CommandState.TAKEN.value
+            Command.server_id == server_id,
+            Command.state == CommandState.TAKEN.value,
+            Command.verb != STOP_RUN,
         )
     )
-    if busy is not None:
-        return None
+    queued = select(Command).where(
+        Command.server_id == server_id, Command.state == CommandState.QUEUED.value
+    )
+    if busy is not None:  # DM-312: a run holds the box -- its stop alone
+        queued = queued.where(Command.verb == STOP_RUN)
     command = await session.scalar(
-        select(Command)
-        .where(
-            Command.server_id == server_id, Command.state == CommandState.QUEUED.value
-        )
-        .order_by(Command.requested_at, Command.id)
+        queued.order_by(Command.requested_at, Command.id)
         .limit(1)
         .with_for_update(skip_locked=True)
     )

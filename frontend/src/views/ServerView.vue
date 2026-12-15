@@ -23,6 +23,7 @@ import ConnectBox from '../components/ConnectBox.vue'
 import InstalledBox from '../components/InstalledBox.vue'
 import InstallState from '../components/InstallState.vue'
 import BackupsBox from '../components/BackupsBox.vue'
+import LogSearch from '../components/LogSearch.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
 import RemoveServer from '../components/RemoveServer.vue'
 import { attentionOf, awaitingFresh, type FleetServer } from '../fleet'
@@ -722,6 +723,8 @@ function sslLine(found: FleetServer): string {
       <ConnectBox v-if="head && head.connected === false" :server-id="serverId" />
       <div v-else-if="head" class="cols">
         <InstalledBox v-if="known" :known="known" :no-parts="firstInstall" @open="openAct" />
+        <!-- DM-312: a search in the logs of the whole server -->
+        <LogSearch v-if="mayVerb('logs-find')" :queue="queue" />
         <section class="box">
           <h2>{{ t('server.actions') }}</h2>
           <p v-if="board.groups.length === 0" class="empty" data-test="no-buttons">

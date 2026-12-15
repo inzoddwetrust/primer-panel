@@ -101,5 +101,10 @@ host:
         # verdict and its report, past 1M on a box that ran for weeks; the
         # agent posts it to this exact address alone
         /agent/v1/history: { max_body: 16M }
+        # a run's lines and its verdict (DM-312): the logs of the box and the
+        # whole output of a product's command are facts of the verdict, and
+        # again in its report -- past 1M; the agent posts under this prefix
+        # alone (runs/<run_id>/events, runs/<run_id>/verdict)
+        /agent/v1/runs/: { max_body: 16M }
 
 report: { health: /health, ready: /ready, logs: json, junit: false }

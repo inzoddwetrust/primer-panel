@@ -45,8 +45,9 @@ def test_the_migrated_schema_is_the_models(migrated_db: str) -> None:
     # passports in the base; changed by DM-252: a removal by a verdict; changed
     # by DM-228: the account of the backups; changed by DM-310: the server's
     # address, secrets that outlive their server; changed by DM-317: a token
-    # of no server yet, a server that came running
-    assert script_head() == "0011"
+    # of no server yet, a server that came running; changed by DM-312: a
+    # stop-run beside a run, the run a key-check runs again
+    assert script_head() == "0012"
     assert _differences(migrated_db) == []
 
 
@@ -63,8 +64,8 @@ def test_the_migrations_go_down_and_up_again(migrated_db: str) -> None:
     assert query_scalar(migrated_db, "SELECT to_regproc('audit_append_only')") is None
     command.upgrade(alembic_config(), "head")
     assert (
-        query_scalar(migrated_db, "SELECT version_num FROM alembic_version") == "0011"
-    )  # changed by DM-317: the head is a server that runs already
+        query_scalar(migrated_db, "SELECT version_num FROM alembic_version") == "0012"
+    )  # changed by DM-312: the head is a stop-run beside a run
     assert _differences(migrated_db) == []
 
 

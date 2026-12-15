@@ -70,6 +70,11 @@ DEPLOY = [
     "rollback",
     "gc",
     "ssl:renew",
+    # changed by DM-312, by the dispatcher's word: the machine's DM-309 --
+    # the keys looked at, the logs; "test" on a test server alone (below)
+    "key-check",
+    "logs-find",
+    "logs-tail",
 ]
 ALL_BUTTONS = [
     "status",
@@ -84,12 +89,15 @@ ALL_BUTTONS = [
     "rollback",
     "reinstall",
     "destroy",
+    "key-check",  # DM-312
     "db",
     "backup",
     "restore",
     "seed",
     "gc",
     "ssl:renew",
+    "logs-find",  # DM-312
+    "logs-tail",
     "verb",
 ]
 
@@ -152,10 +160,15 @@ def test_probe_DM_155_no_button_without_permission(world: World) -> None:
 
     Changed by DM-228, by the dispatcher's word: the pin v0.1.19 has the verb
     ``restore`` (a backup put back) -- of ``destructive``, in the superadmin's
-    list."""
+    list.
+
+    Changed by DM-312, by the dispatcher's word: the machine's DM-309 --
+    ``key-check``, ``logs-find``, ``logs-tail`` of who deploys on the role,
+    ``test`` on a test server alone, ``stop-run`` no button of the card (the
+    run's page has it)."""
     test, prod = server(world, "alpha-test"), server(world, "alpha-prod", "prod")
     staff = labels(world, "staff_a", test)  # deploy_test
-    assert sorted(staff) == sorted(READING + DEPLOY)
+    assert sorted(staff) == sorted([*READING, *DEPLOY, "test"])
     assert labels(world, "staff_a", prod) == READING  # no deploy_prod
     assert labels(world, "people_a", test) == READING  # only people
     assert labels(world, "super", prod) == ALL_BUTTONS

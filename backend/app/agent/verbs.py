@@ -27,7 +27,16 @@ page holds none (R-18, R-19).
   (``Destructive.declared``): given ``confirm``, it is taken as destructive.
   Confirmed by the server's name (the machine's ``--confirm``); changed by
   DM-229: the Panel puts it after the person's tick, R-18 is cancelled.
-- **On ``prod``** every action but reading is confirmed ("are you sure?").
+- **On ``prod``** every action but reading is confirmed ("are you sure?");
+  changed by DM-312: and but what changes nothing on the box (``QUIET``) --
+  the logs read, the keys looked at.
+- **``test``** (DM-312, the owner's word 14.12) is a button on the role
+  ``test`` alone: on another role the machine refuses it (``test-role``), so
+  the Panel offers and queues none.
+- **``stop-run``** (DM-312) writes no verdict -- the machine's mark -- and is
+  still a button, the one: the agent runs it while the box is held, and
+  answers ``stopped`` (``app.agent.queue``). Its ``run_id`` is a run of the
+  server that runs now (``app.agent.people``).
 - **``self-update``** (DM-218, PRIMER-PANEL-TZ-2 12): its ``tag`` is one of
   the releases of the machine the Panel knows (changed by DM-293: from GitHub,
   ``app.agent.releases``); a tag
@@ -62,7 +71,14 @@ box's of the Panel."""
 
 SELF_UPDATE = "self-update"
 TAG = "tag"
-MACHINE_PIN = "v0.1.25"
+TEST = "test"
+STOP_RUN = "stop-run"
+QUIET = frozenset({"logs-find", "logs-tail", "key-check"})
+"""Verbs that change nothing on the box (DM-312): no "are you sure?" on
+``prod`` -- a search of the logs is no deploy."""
+ROLE_ONLY: Mapping[str, str] = {TEST: "test"}
+"""A verb that is a button on one role alone (DM-312: ``test``)."""
+MACHINE_PIN = "v0.1.26"
 """The release of the machine's wheel the Panel is pinned at
 (``requirements.lock``, ``pyproject.toml``: a test holds them equal) -- what
 the Panel uses of the machine's code. Changed by DM-293: no list of releases
@@ -136,8 +152,18 @@ def needs_sure(verb: str, args: Mapping[str, object], role: str) -> bool:
     """ "Are you sure?": on ``prod``, every action but reading (R-18)."""
     return (
         role == ServerRole.PROD.value
+        and verb not in QUIET
         and needed_permission(verb, args, role) is not None
     )
+
+
+def off_role(verb: str, role: str) -> str | None:
+    """Why ``verb`` is no button on a server of ``role`` (DM-312); ``None`` --
+    it is one there."""
+    only = ROLE_ONLY.get(verb)
+    if only is None or only == role:
+        return None
+    return f"{verb} is a button on a server of the role {only} alone"
 
 
 @dataclass(frozen=True)
@@ -225,7 +251,7 @@ def not_a_button(
     if not spec.on_box:  # check reads a repository at a path, not a box
         return f"{verb} is no button: it runs on no box"
     silent = VERBS[verb].without_verdict(args)  # the machine's mark (DM-198)
-    if silent is not None:
+    if silent is not None and verb != STOP_RUN:  # DM-312: the agent answers it
         return f"{silent} is no button: it writes no verdict"
     preset = next(variant for variant in _variants(verb) if _matches(variant, args))
     fields, _ = _fields(verb, preset, releases)
@@ -251,6 +277,8 @@ def buttons(
         for preset in _variants(name):
             if not_a_button(name, preset, releases) is not None:
                 continue
+            if name == STOP_RUN or off_role(name, role) is not None:
+                continue  # DM-312: stop-run is the run page's; test on test
             needed = needed_permission(name, preset, role)
             if needed is not None and needed not in held:
                 continue

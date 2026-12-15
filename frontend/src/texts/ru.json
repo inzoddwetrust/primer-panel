@@ -254,7 +254,17 @@
     "step_reason": "причина",
     "plan_count": "{total} · готово {done}",
     "warnings": "Предупреждения машины: {n}",
-    "warning_package": "пакет {slot}"
+    "warning_package": "пакет {slot}",
+    "output": {
+      "title": "Output of {verb}"
+    },
+    "stop": {
+      "ask": "Stop the run",
+      "sure": "Stop this run now? Its steps left are skipped; it ends red.",
+      "go": "Stop now",
+      "cancel": "Cancel",
+      "asked": "Stopping — the run ends red by itself in a moment."
+    }
   },
   "add_server": {
     "link": "Подключить сервер"
@@ -368,7 +378,17 @@
     "hint_read": "Добавьте этот ключ в «Deploy keys» репозитория, без права записи. Установка продолжится сама.",
     "hint_write": "Добавьте этот ключ в «Deploy keys» репозитория, с правом записи. Установка продолжится сама.",
     "attempt": "пробую каждые {every} с · последняя попытка {at} · GitHub: {answer}",
-    "granted_now": "ключ принят — установка продолжается"
+    "granted_now": "ключ принят — установка продолжается",
+    "added": {
+      "title": "Added the key?",
+      "text": "The Panel looks at the keys now, and once they work it runs this again.",
+      "go": "I added the key"
+    },
+    "checked": {
+      "title": "The keys",
+      "ok": "works",
+      "no": "no access"
+    }
   },
   "w": {
     "verb": {
@@ -499,6 +519,26 @@
       "agent_install": {
         "do": "Подключить связь с Панелью",
         "done": "Установка связи с Панелью"
+      },
+      "test": {
+        "do": "Run tests",
+        "done": "Tests"
+      },
+      "key-check": {
+        "do": "Check the keys",
+        "done": "Keys checked"
+      },
+      "logs-find": {
+        "do": "Search the logs",
+        "done": "Search in the logs"
+      },
+      "logs-tail": {
+        "do": "Logs",
+        "done": "Last lines of a log"
+      },
+      "stop-run": {
+        "do": "Stop the run",
+        "done": "Run stopped"
       }
     },
     "group": {
@@ -713,7 +753,9 @@
       "start": "Запустить",
       "restart_of": "Перезапустить {name}",
       "stop_of": "Остановить {name}",
-      "start_of": "Запустить {name}"
+      "start_of": "Запустить {name}",
+      "logs": "Logs",
+      "test": "Run tests"
     },
     "why": {
       "install": "Поставит {product} на сервер по паспорту.",
@@ -729,7 +771,8 @@
       "reinstall": "Снесёт {product} и поставит заново.",
       "destroy": "Снесёт {product} с сервера.",
       "lost": "Пропадут данные: {list}.",
-      "kept": "Останутся данные: {list}."
+      "kept": "Останутся данные: {list}.",
+      "test": "The tests of {product} on the release that runs"
     },
     "off": {
       "no_data": "Нет данных о том, что стоит на сервере.",
@@ -855,6 +898,18 @@
         "title": "Повторить: {verb}",
         "what": "Машина повторит этот прогон с теми же настройками.",
         "confirm": "Повторить"
+      },
+      "logs": {
+        "title": "Logs of {name}",
+        "what": "The last lines of {name}, as its container wrote them.",
+        "lines": "How many lines",
+        "lines_hint": "The last lines, counted from the end: 200, 1000…",
+        "confirm": "Show the lines"
+      },
+      "test": {
+        "title": "Run the tests of {product}",
+        "what": "The tests of {product} run on the release that stands, against a test database. Nothing is deployed.",
+        "confirm": "Run the tests"
       }
     },
     "size": {
@@ -1231,5 +1286,25 @@
   },
   "restart": {
     "note": "The Panel is not answering — it may be restarting. The page reconnects by itself."
+  },
+  "logs": {
+    "search": {
+      "title": "Search the logs",
+      "text": "Text",
+      "since": "Since",
+      "since_hint": "2h, 24h, 168h",
+      "lines": "Lines at most",
+      "lines_hint": "200",
+      "go": "Search"
+    },
+    "found": {
+      "title": "“{text}” in the logs",
+      "none": "Nothing with “{text}” in the logs of this server since then.",
+      "more": "More than {n} lines were found: narrow the text or the time."
+    },
+    "tail": {
+      "title": "Last lines of {name}",
+      "none": "The container wrote nothing."
+    }
   }
 }

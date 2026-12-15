@@ -600,3 +600,69 @@ describe('a run through the restart of the Panel', () => {
     }
   })
 })
+
+// DM-312: "Stop the run" on a run that runs; "I added the key" on a run that
+// waited for one -- the keys looked at, this run again once they work.
+describe('a run stopped, a key added', () => {
+  const COMMANDS = 'POST /api/v1/servers/s1/commands'
+
+  it('test_probe_DM_312_a_running_run_is_stopped', async () => {
+    const posted: unknown[] = []
+    const { wrapper, asked } = await view({
+      [PAGE]: runPage({ status: 'running', can_stop: true }),
+      [COMMANDS]: (body: unknown) => {
+        posted.push(body)
+        return new Response(JSON.stringify({ id: 'c9' }), { status: 201 })
+      },
+    })
+    expect(wrapper.find('[data-test="stop-go"]').exists()).toBe(false)
+    await wrapper.get('[data-test="stop-ask"]').trigger('click')
+    await wrapper.get('[data-test="stop-cancel"]').trigger('click')
+    expect(posted).toEqual([]) // asked twice: a cancel sends nothing
+    await wrapper.get('[data-test="stop-ask"]').trigger('click')
+    await wrapper.get('[data-test="stop-go"]').trigger('click')
+    await flushPromises()
+    expect(posted).toEqual([{ verb: 'stop-run', args: { run_id: 'r1' }, confirmed: true }])
+    expect(wrapper.get('[data-test="stop-asked"]').text()).toBe(BUILT_IN.en?.run.stop.asked)
+    expect(asked.filter((a) => a.method === 'POST')).toHaveLength(1)
+    // a run that may not be stopped, or is over: no button
+    for (const page of [
+      runPage({ status: 'running', can_stop: false }),
+      runPage({ status: 'finished', can_stop: true }),
+    ]) {
+      const other = await view({ [PAGE]: page })
+      expect(other.wrapper.find('[data-test="stop-run"]').exists()).toBe(false)
+    }
+  })
+
+  it('test_probe_DM_312_the_key_added_runs_the_deploy_again', async () => {
+    const wait = {
+      run_id: 'r1',
+      repo: 'git@github.com:o/a.git',
+      key: 'ssh-ed25519 AAAA',
+      page: null,
+      write: false,
+      why: null,
+      state: 'not_granted',
+      reason: 'no-access',
+      opened_at: '2026-12-15T12:00:00Z',
+      attempt: null,
+    }
+    const posted: unknown[] = []
+    const { wrapper } = await view({
+      [PAGE]: runPage({ status: 'finished', can_key_check: true, key_wait: wait as never }),
+      [COMMANDS]: (body: unknown) => {
+        posted.push(body)
+        return new Response(JSON.stringify({ id: 'c7' }), { status: 201 })
+      },
+    })
+    await wrapper.get('[data-test="key-added-go"]').trigger('click')
+    await flushPromises()
+    expect(posted).toEqual([{ verb: 'key-check', args: {}, confirmed: true, repeat_run: 'r1' }])
+    // the pair: a person who may not look at the keys has no button
+    const other = await view({
+      [PAGE]: runPage({ status: 'finished', can_key_check: false, key_wait: wait as never }),
+    })
+    expect(other.wrapper.find('[data-test="key-added"]').exists()).toBe(false)
+  })
+})
