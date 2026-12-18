@@ -57,6 +57,22 @@ function fill(template: string, value: (name: string) => string): string {
   )
 }
 
+// DM-323 (the rest): the warning of every step for a check the passport turns
+// off (FIX2 DM-309) -- the plan gives each step `<step>:check-off` and
+// `<step>:check-off-saw` with the machine's one text (`pridem/plan.py`,
+// CHECK_OFF_TEXT, CHECK_OFF_SAW_TEXT), so the catalog's export has none.
+export const CHECK_OFF: Readonly<Record<string, string>> = {
+  'check-off': 'the check {check} is off by the passport',
+  'check-off-saw': 'the check {check} is off by the passport; it would have stopped here: {saw}',
+}
+
+function templateOf(catalog: Catalog, code: string): string | undefined {
+  const own = catalog[code]
+  if (own !== undefined) return own
+  const local = /^[a-z][a-z0-9_]*:(check-off(?:-saw)?)$/.exec(code)
+  return local ? CHECK_OFF[local[1]!] : undefined
+}
+
 // The words of `code` with its parameters in `language` (or English, when a
 // language has no file of codes); null -- a code no catalog knows.
 export function codeText(
@@ -65,7 +81,7 @@ export function codeText(
   params: Record<string, unknown>,
 ): string | null {
   const catalog = CODES[language] ?? CODES['en'] ?? {}
-  const template = catalog[code]
+  const template = templateOf(catalog, code)
   if (template === undefined) return null
   return fill(template, (name) => present(catalog, name, params[name]))
 }

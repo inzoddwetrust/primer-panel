@@ -37,9 +37,7 @@
     "admin": "admin",
     "logout": "Sign out",
     "loading": "Loading…",
-    "projects_link": "All projects",
-    "language": "Interface language",
-    "language_hint": "The choice is kept in your profile and follows you to other devices."
+    "projects_link": "All projects"
   },
   "error": {
     "network": "The Panel's API is not reachable.",
@@ -60,7 +58,8 @@
     "not_found": "Not found.",
     "loading": "Loading…",
     "close": "Close",
-    "raw": "{v}"
+    "raw": "{v}",
+    "sure": "Are you sure?"
   },
   "projects": {
     "heading": "Projects",
@@ -103,7 +102,8 @@
     "no_servers": "No servers yet.",
     "appoint_lead": "A project's admin gives people only what is checked here.",
     "appoint_choose": "Choose a person",
-    "all_rights": "every right"
+    "all_rights": "every right",
+    "appoint_open": "Choose a person"
   },
   "invites": {
     "heading": "Invite a person",
@@ -123,7 +123,8 @@
     "is_admin_hint": "will invite people and give them his own rights",
     "days_1": "1 day",
     "days_7": "7 days",
-    "days_30": "30 days"
+    "days_30": "30 days",
+    "open": "New invitation link"
   },
   "admins": {
     "heading": "The Panel's admins",
@@ -132,7 +133,7 @@
     "person": "Admin",
     "all_on": "all",
     "owner_only": "only the Panel's owner sees it",
-    "lead": "What each admin may in his project. An admin gives the project's people only what he has himself. «all» under a right turns it on for every admin — the Panel asks to confirm."
+    "lead": "What each admin may in his project. An admin gives the project's people only what he has himself. “all” under a right turns it on for every admin — the Panel asks to confirm."
   },
   "menu": {
     "fleet": "Servers",
@@ -210,26 +211,31 @@
     },
     "renews_itself": "renews itself",
     "behind_branch": "the server is behind its branch",
-    "ip": "IP"
+    "ip": "IP",
+    "checks_off": "Checks of the machine turned off in the passport: {list}.",
+    "commands_unread": "The product commands of {ref} are not read yet.",
+    "commands_read": "Read them",
+    "commands_reading": "Reading the product commands of {ref}…",
+    "commands_unavailable": "The product commands of {ref} cannot be read: the machine of this server has no “declared” yet."
   },
   "run": {
     "status": {
       "running": "running",
       "finished": "finished",
-      "abandoned": "abandoned: stopped without a verdict",
-      "silent": "the box is silent"
+      "abandoned": "stopped with no result: the server ended it without saying how it went",
+      "silent": "the server is silent"
     },
     "repeat": "Repeat",
     "repeat_from_card": "Repeat it from the server's card",
     "copy": "Copy the report",
     "steps": "Steps",
-    "log": "The run's log",
+    "log": "The log",
     "no_log": "No log.",
     "show_all": "Show all",
     "done_to": "{done} to {to}",
     "happened": "What happened",
     "no_steps": "No steps yet.",
-    "step_failed": "the run stopped here",
+    "step_failed": "it stopped here",
     "step_skipped": "skipped",
     "sum": {
       "outcome": "Outcome",
@@ -308,7 +314,9 @@
       "addresses": "Addresses",
       "possibilities": "Possibilities",
       "other": "Other settings",
-      "params": "Parameters"
+      "params": "Parameters",
+      "packages": "Packages",
+      "checks": "Checks of the machine"
     },
     "f": {
       "server_name": "Name",
@@ -358,21 +366,46 @@
     "new_param": "New parameter",
     "stack_other": "another stack…",
     "param_value": "value",
-    "param_taken": "{path} is in the passport already — “Change” changes it"
+    "param_taken": "{path} is in the passport already — “Change” changes it",
+    "missing_open": "Type them in",
+    "set": "Set",
+    "secret_value": "Value",
+    "spaced": "The value has a space, a tab or a line break in it. It is kept as typed — check it is meant so.",
+    "declared": {
+      "title": "What {ref} declares",
+      "reading": "Reading the fields of {ref}…",
+      "unavailable": "The fields of {ref} cannot be read: the machine of this server has no “declared” yet.",
+      "same": "The passport has every field {ref} declares, and none it does not read.",
+      "empty": "empty",
+      "when": "when {when}",
+      "turn_on": "Turn on",
+      "unread": "not read by {ref}",
+      "remove": "Remove",
+      "remove_sure": "Remove {path} from the passport? This version of the product does not read it."
+    },
+    "checks_lead": "Every check is on unless turned off here. A run does not stop on a check that is off.",
+    "check_unknown": "not known to this machine",
+    "check_turn_off": "Turn off",
+    "check_turn_on": "Turn on",
+    "was": "was",
+    "will": "will be",
+    "replace_same": "The new file changes nothing.",
+    "replace_paste": "or paste the passport’s text",
+    "replace_take": "Check the text"
   },
   "key": {
     "state": {
-      "waiting": "The run waits for a key to a repository",
-      "granted": "The key works: the run went on",
+      "waiting": "The action waits for a key to a repository",
+      "granted": "The key works: the action went on",
       "not_granted": "The key did not come in time",
-      "ended": "The run ended while it waited for a key"
+      "ended": "The action ended while it waited for a key"
     },
     "copy": "Copy the key",
     "page": "Open the keys of {repo} in GitHub",
     "until": "waiting until",
-    "no_wait": "The run does not wait: add the key, the next run sees it.",
-    "again": "GitHub has not spread the new key yet: if the run asked for it again, wait a minute.",
-    "run": "open the run",
+    "no_wait": "The action does not wait: add the key, the next action sees it.",
+    "again": "GitHub has not spread the new key yet: if the action asked for it again, wait a minute.",
+    "run": "open the action",
     "left": "{n} min more",
     "need": "The server needs access to the repository",
     "hint_read": "Add this key to the repository's “Deploy keys”, without write access. The installation goes on by itself.",
@@ -539,13 +572,18 @@
       "stop-run": {
         "do": "Stop the run",
         "done": "Run stopped"
+      },
+      "declared": {
+        "do": "Read what a version declares",
+        "done": "A version read"
       }
     },
     "group": {
       "product": "Product",
       "server": "Server",
       "data": "Data",
-      "danger": "Dangerous"
+      "danger": "Dangerous",
+      "commands": "Product commands"
     },
     "role": {
       "test": "test",
@@ -589,13 +627,10 @@
       "min": "{n} min",
       "h": "{n} h",
       "long_s_one": "{n} second",
-      "long_s_few": "{n} seconds",
       "long_s_many": "{n} seconds",
       "long_min_one": "{n} minute",
-      "long_min_few": "{n} minutes",
       "long_min_many": "{n} minutes",
       "long_h_one": "{n} hour",
-      "long_h_few": "{n} hours",
       "long_h_many": "{n} hours",
       "s_ago": "{n} s ago",
       "today_at": "today at {time}",
@@ -706,7 +741,7 @@
         "short": "Dangerous"
       }
     },
-    "verb_other": "Project command «{name}»"
+    "verb_other": "Project command “{name}”"
   },
   "people": {
     "heading": "People and rights",
@@ -728,9 +763,6 @@
     "done": "Copied",
     "failed": "Did not copy — select it and copy by hand"
   },
-  "language": {
-    "name": "English"
-  },
   "act": {
     "busy": "Queueing…",
     "done": "Queued",
@@ -743,7 +775,7 @@
       "doctor": "Check",
       "gc": "Clean the disk",
       "ssl": "Renew the certificate",
-      "backup": "Take a backup",
+      "backup": "Back up now",
       "dump": "Copy a database",
       "restore": "Restore a database from a copy",
       "reinstall": "Reinstall",
@@ -765,14 +797,15 @@
       "gc": "Removes old builds. Does not touch the data.",
       "ssl_failed": "The automatic renewal failed {date}.",
       "ssl_due": "The certificate is valid until {date} — time to renew.",
-      "backup": "A copy of every database of the server. Kept on this same server.",
+      "backup": "Every database and volume of the server, now: kept on the server; the Panel sends it on to the backup server when one is set.",
       "dump": "A copy of a database: {entries}.",
       "restore": "Replaces a database with a copy. What was done after the copy is lost.",
       "reinstall": "Takes {product} off and puts it anew.",
       "destroy": "Takes {product} off the server.",
       "lost": "Data lost: {list}.",
       "kept": "Data kept: {list}.",
-      "test": "The tests of {product} on the release that runs"
+      "test": "The tests of {product} on the release that runs",
+      "verb": "a command of {stack}"
     },
     "off": {
       "no_data": "No data on what stands on the server.",
@@ -841,10 +874,10 @@
         "confirm": "Renew the certificate"
       },
       "backup": {
-        "title": "Backup",
-        "what": "The machine copies the database of every stack of the server. The copy lies on this same server and goes with it.",
+        "title": "Back up now",
+        "what": "The machine backs up every database and volume of the server. The backup is kept on this server; when the Panel has a backup server, the Panel sends it there and lists it below once it arrived.",
         "off": "If the passport turns copies off, the machine copies nothing and says so.",
-        "confirm": "Make a backup"
+        "confirm": "Back up now"
       },
       "dump": {
         "title": "Copy a database",
@@ -896,7 +929,7 @@
       },
       "repeat": {
         "title": "Repeat: {verb}",
-        "what": "The machine repeats this run with the same settings.",
+        "what": "The machine does this again with the same settings.",
         "confirm": "Repeat"
       },
       "logs": {
@@ -910,13 +943,21 @@
         "title": "Run the tests of {product}",
         "what": "The tests of {product} run on the release that stands, against a test database. Nothing is deployed.",
         "confirm": "Run the tests"
-      }
+      },
+      "verb": {
+        "title": "Run “{name}”",
+        "what": "The command “{name}” of {stack}, as the product declares it. Its answer is shown on the run’s page, whole.",
+        "prod": "This is a production server: are you sure?",
+        "confirm": "Run “{name}”"
+      },
+      "type_name": "Type the server’s name — {name} — to confirm"
     },
     "size": {
       "mb": "{n} MB",
       "kb": "{n} KB",
       "b": "{n} B"
-    }
+    },
+    "tag_destructive": "destructive"
   },
   "ctr": {
     "state": {
@@ -947,8 +988,8 @@
     },
     "taken": {
       "title": "The server took the command",
-      "text": "The run is starting — the page goes to it by itself.",
-      "deadline": "If the run does not begin by {at}, the command expires."
+      "text": "The server is starting it — the page goes to it by itself.",
+      "deadline": "If the server does not begin by {at}, the command expires."
     },
     "refused": {
       "title": "The server refused the command",
@@ -956,7 +997,7 @@
       "args-refused": "The machine did not accept the command's settings.",
       "confirmation-missing": "The command came without a confirmation — run it again from the server's card.",
       "expired": "The command grew old while it waited for the server.",
-      "refused-before-run": "The machine refused before a run — the reason is in the agent's log on the server."
+      "refused-before-run": "The machine refused before it began — the reason is in the agent’s log on the server."
     },
     "expired": {
       "title": "The server did not take the command",
@@ -1009,7 +1050,7 @@
     "diff_step": "differs from the passport",
     "facts": "Facts of the steps",
     "red": {
-      "title": "The run stopped",
+      "title": "It stopped",
       "step": "Stopped at the step “{step}”: {reason}",
       "plain": "Stopped at the step “{step}”."
     },
@@ -1094,7 +1135,9 @@
       "deploy_hint": "Deploy another version of {name}",
       "which": "Which version to put",
       "which_hint": "A branch, a tag or a commit — the passport's at first.",
-      "kind_commit": "commit {commit}"
+      "kind_commit": "commit {commit}",
+      "tags_live": "The versions are the repository’s, as GitHub has them now.",
+      "tags_mirror": "The versions are those the server last fetched; GitHub did not give the repository’s now."
     },
     "service": {
       "title": "Update {name}",
@@ -1124,7 +1167,9 @@
       }
     },
     "passport_then": "The version goes into the passport; then the window “Apply on the server” shows what changes.",
-    "into_passport": "Into the passport: {ref}"
+    "into_passport": "Into the passport: {ref}",
+    "updating": "updating…",
+    "search": "Search in its log"
   },
   "hist": {
     "update_brand": "Brand update",
@@ -1165,7 +1210,7 @@
     "passport_given": "The passport went to the server",
     "passport_wait": "Giving the passport to the server",
     "installing": "Installing the product —",
-    "install_run": "the run of the installation",
+    "install_run": "how the installation goes",
     "later": "“What is installed” and “Actions” come once the product stands.",
     "to_server": "To the server",
     "waits": "waiting to connect",
@@ -1224,7 +1269,7 @@
     "going": "Tearing everything down on the server, then removing it from the Panel",
     "failed": "The teardown failed — the server stays in the Panel.",
     "again": "Repeat",
-    "run": "the run"
+    "run": "how it goes"
   },
   "role": {
     "title": "Change the role",
@@ -1285,26 +1330,64 @@
     "no_passport": "The server has no passport in the Panel yet."
   },
   "restart": {
-    "note": "The Panel is not answering — it may be restarting. The page reconnects by itself."
+    "note": "The Panel is restarting — back in a minute."
   },
   "logs": {
     "search": {
       "title": "Search the logs",
-      "text": "Text",
+      "text": "Pattern",
       "since": "Since",
       "since_hint": "2h, 24h, 168h",
       "lines": "Lines at most",
       "lines_hint": "200",
-      "go": "Search"
+      "go": "Search",
+      "open": "Search…",
+      "text_hint": "as grep -E takes it, e.g. {example}",
+      "containers": "Containers",
+      "all": "None chosen: every container of the server.",
+      "some": "{count} chosen."
     },
     "found": {
       "title": "“{text}” in the logs",
       "none": "Nothing with “{text}” in the logs of this server since then.",
-      "more": "More than {n} lines were found: narrow the text or the time."
+      "more": "More than {n} lines were found: narrow the text or the time.",
+      "missing": "Not running on this server, so not read: {list}."
     },
     "tail": {
       "title": "Last lines of {name}",
       "none": "The container wrote nothing."
     }
+  },
+  "ai": {
+    "copy": "Copy for AI",
+    "busy": "Gathering…",
+    "done": "Copied",
+    "by_hand": "The browser did not copy it: the text is selected — copy it by hand."
+  },
+  "auto": {
+    "title": "Auto-update",
+    "lead": "The server updates to the head of its branch without the Panel: by the address below with its token, and once a day if the time is set. A test server alone.",
+    "token": "Token",
+    "new": "New",
+    "revoke": "Revoke",
+    "new_sure": "Make a new token? The old one stops working at once.",
+    "revoke_sure": "Revoke the token? The address and the daily update stop until a new one is set up.",
+    "branch": "Branch",
+    "daily": "Daily",
+    "daily_at": "every day at {at}, your time",
+    "daily_off": "off",
+    "daily_on": "Every day at (your time)",
+    "address": "Address",
+    "example": "A call",
+    "last": "The last update",
+    "state": {
+      "none": "none yet",
+      "running": "going",
+      "done": "done",
+      "failed": "failed"
+    },
+    "open": "open",
+    "change": "Change",
+    "setup": "Set up the auto-update"
   }
 }

@@ -10,7 +10,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
+  can,
   containerActs,
+  containerOf,
   entryActs,
   logsAct,
   shortRelease,
@@ -44,7 +46,9 @@ import { ago, dayAndTime } from '../when'
 // DM-246, the board "Установка": during the first installation the machine's
 // parts are not shown -- they are coming up, not broken
 const props = defineProps<{ known: Known; noParts?: boolean }>()
-const emit = defineEmits<{ open: [act: Act] }>()
+// DM-312: a search in a container's log, where the API gives `logs-find`
+const searchable = computed(() => can(props.known, 'logs-find'))
+const emit = defineEmits<{ open: [act: Act]; search: [container: string] }>()
 const { t, te, locale } = useI18n()
 
 const ICON: Record<string, string> = {
@@ -69,9 +73,17 @@ function when(moment: string): string {
 }
 
 const components = computed(() => props.known.server.components ?? null)
+// changed by DM-323 (one truth): the heartbeat's version first -- it comes
+// every minute; the components are the box's last full measure
 const machineVersion = computed(
-  () => components.value?.machine.version ?? props.known.server.machine_version,
+  () => props.known.server.machine_version ?? components.value?.machine.version ?? null,
 )
+// DM-323: a run that changes what runs ended after the box's last measure --
+// the machine's row (self-update) or the others' say "updating", not the
+// versions measured before it
+const stale = computed(() => props.known.server.stale ?? null)
+const machineStale = computed(() => stale.value?.verb === 'self-update')
+const restStale = computed(() => stale.value !== null && stale.value.verb !== 'self-update')
 const newest = computed(() => newerMachines(props.known)[0] ?? null)
 const parts = computed(() => (props.noParts ? null : partsOf(props.known)))
 const machine = computed(() => machineAct(props.known))
@@ -230,7 +242,8 @@ function serviceRelease(release: string | { unmeasured: string }): string {
       <div class="row head-row">
         <span class="st" :class="machineRing"></span>
         <span class="n">{{ t('comp.machine.name') }}</span>
-        <span class="mono mu">{{ machineVersion ?? t('fleet.no_data') }}</span>
+        <span v-if="machineStale" class="mu" data-test="updating">{{ t('comp.updating') }}</span>
+        <span v-else class="mono mu">{{ machineVersion ?? t('fleet.no_data') }}</span>
         <span class="m" data-test="machine-line"
           >{{ newest === null ? t('comp.machine.latest') : t('comp.machine.newer', { tag: newest })
           }}<template v-if="partsLine"> · {{ partsLine }}</template></span
@@ -267,7 +280,8 @@ function serviceRelease(release: string | { unmeasured: string }): string {
           >{{ t('comp.brand.name')
           }}<template v-if="product?.instance">{{ ' ' }}{{ product.instance }}</template></span
         >
-        <span class="mono mu">{{ shortRelease(releaseOf(brand[0]!.release)) ?? '' }}</span>
+        <span v-if="restStale" class="mu" data-test="updating">{{ t('comp.updating') }}</span>
+        <span v-else class="mono mu">{{ shortRelease(releaseOf(brand[0]!.release)) ?? '' }}</span>
         <span class="m"
           ><template v-if="brandBranch">{{
             t('comp.brand.branch', { branch: brandBranch })
@@ -310,7 +324,8 @@ function serviceRelease(release: string | { unmeasured: string }): string {
         <div class="row head-row">
           <span class="st" :class="ring(stacksOf(known, 'product'))"></span>
           <span class="n">{{ product.stack }}</span>
-          <span class="mono mu">{{ shortRelease(releaseOf(product.release)) ?? '' }}</span>
+          <span v-if="restStale" class="mu" data-test="updating">{{ t('comp.updating') }}</span>
+          <span v-else class="mono mu">{{ shortRelease(releaseOf(product.release)) ?? '' }}</span>
           <!-- DM-252: a product pinned by a commit says so -->
           <span v-if="product.kind === 'commit'" class="mu" data-test="product-commit">{{
             t('comp.product.kind_commit', { commit: product.ref.slice(0, 7) })
@@ -383,6 +398,18 @@ function serviceRelease(release: string | { unmeasured: string }): string {
                 >
                   {{ ICON[act.verb] }}
                 </button>
+                <!-- DM-312: a search in this container's log -->
+                <button
+                  v-if="searchable"
+                  type="button"
+                  class="btn ico"
+                  :title="t('comp.search')"
+                  :aria-label="t('comp.search')"
+                  :data-test="`search-${entry.entry}-${service.service}`"
+                  @click="emit('search', containerOf(entry.entry, service.service))"
+                >
+                  ⌕
+                </button>
               </span>
             </div>
           </template>
@@ -398,7 +425,8 @@ function serviceRelease(release: string | { unmeasured: string }): string {
         <div class="row head-row">
           <span class="st" :class="ring(stacksOf(known, service.stack))"></span>
           <span class="n">{{ service.stack }}</span>
-          <span class="mono mu">{{ serviceRelease(service.release) }}</span>
+          <span v-if="restStale" class="mu" data-test="updating">{{ t('comp.updating') }}</span>
+          <span v-else class="mono mu">{{ serviceRelease(service.release) }}</span>
           <span class="m"
             >{{ containersLine(stacksOf(known, service.stack))
             }}<template v-if="service.tried">
@@ -444,6 +472,18 @@ function serviceRelease(release: string | { unmeasured: string }): string {
                   @click="emit('open', act)"
                 >
                   {{ ICON[act.verb] }}
+                </button>
+                <!-- DM-312: a search in this container's log -->
+                <button
+                  v-if="searchable"
+                  type="button"
+                  class="btn ico"
+                  :title="t('comp.search')"
+                  :aria-label="t('comp.search')"
+                  :data-test="`search-${entry.entry}-${container.service}`"
+                  @click="emit('search', containerOf(entry.entry, container.service))"
+                >
+                  ⌕
                 </button>
               </span>
             </div>
@@ -504,6 +544,18 @@ function serviceRelease(release: string | { unmeasured: string }): string {
                     @click="emit('open', act)"
                   >
                     {{ ICON[act.verb] }}
+                  </button>
+                  <!-- DM-312: a search in this container's log -->
+                  <button
+                    v-if="searchable"
+                    type="button"
+                    class="btn ico"
+                    :title="t('comp.search')"
+                    :aria-label="t('comp.search')"
+                    :data-test="`search-${entry.entry}-${service.service}`"
+                    @click="emit('search', containerOf(entry.entry, service.service))"
+                  >
+                    ⌕
                   </button>
                 </span>
               </div>

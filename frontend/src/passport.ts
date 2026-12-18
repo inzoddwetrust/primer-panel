@@ -62,6 +62,16 @@ export interface Shown {
   panel_key: string
   // DM-244: secrets the machine found missing, as <stack>.<KEY>
   missing?: string[]
+  // DM-323: every check of the machine, a switch of `policies.checks`
+  checks?: Check[]
+}
+
+// DM-323 (FIX2 DM-309): a check of the machine -- what it holds (null: a name
+// of the passport the machine does not know) and whether it is on.
+export interface Check {
+  name: string
+  holds: string | null
+  on: boolean
 }
 
 // Changed by DM-246: the passport is the Panel's -- none yet, one whose move
@@ -134,4 +144,124 @@ export function short(commit: string | null): string {
 export function ruleOf(passport: Shown, path: string[]): string | null {
   const found = passport.rules.find((rule) => dotted(rule.path) === dotted(path))
   return found ? found.rule : null
+}
+
+// A secret's value with a space, a tab or a line break in it (DM-323): kept as
+// typed -- never a refusal -- and warned of, in its window and on the page.
+export function spaced(value: string | null | undefined): boolean {
+  return typeof value === 'string' && /[ \t\r\n]/.test(value)
+}
+
+// --- DM-323: what a version of the product declares (the machine's
+// `declared`, DM-324): its domains, options, parameters, secrets, commands.
+export interface ProductVerb {
+  stack: string
+  name: string
+  args: string[]
+  roles: string[] | null
+  destructive: boolean
+}
+
+export interface DeclaredFact {
+  ref: string
+  commit: string | null
+  domains: { name: string; stack: string; when: string | null }[]
+  options: { name: string; required: boolean }[]
+  asked: { stack: string; key: string; when: string | null }[]
+  params: { stack: string; key: string; when: string | null }[]
+  verbs: ProductVerb[]
+}
+
+export interface Declared {
+  ref: string
+  state: 'read' | 'reading' | 'unavailable'
+  fact: DeclaredFact | null
+  run_id: string | null
+}
+
+// A field the version declares and the passport has not: empty, with its
+// button.
+export interface Wanted {
+  kind: 'domain' | 'option' | 'param' | 'secret'
+  path: string[]
+  when: string | null
+  required: boolean
+}
+
+function optionsOf(passport: Shown): string[] {
+  const found = passport.fields.find((f) => dotted(f.path) === 'options')?.value
+  return Array.isArray(found) ? found.map((o) => String(o)) : []
+}
+
+function has(passport: Shown, path: string[]): boolean {
+  return passport.fields.some((f) => dotted(f.path) === dotted(path))
+}
+
+// What the version declares and the passport lacks, in the order of the fact.
+export function wanted(passport: Shown, fact: DeclaredFact): Wanted[] {
+  const options = optionsOf(passport)
+  const secrets = new Set(passport.secrets.map((s) => `${s.stack}.${s.key}`))
+  return [
+    ...fact.domains
+      .filter((d) => !has(passport, ['domains', d.name]))
+      .map((d) => ({
+        kind: 'domain' as const,
+        path: ['domains', d.name],
+        when: d.when,
+        required: d.when === null,
+      })),
+    ...fact.options
+      .filter((o) => !options.includes(o.name))
+      .map((o) => ({
+        kind: 'option' as const,
+        path: ['options', o.name],
+        when: null,
+        required: o.required,
+      })),
+    ...fact.params
+      .filter((p) => !has(passport, ['params', p.stack, p.key]))
+      .map((p) => ({
+        kind: 'param' as const,
+        path: ['params', p.stack, p.key],
+        when: p.when,
+        required: p.when === null,
+      })),
+    ...fact.asked
+      .filter((a) => !secrets.has(`${a.stack}.${a.key}`))
+      .map((a) => ({
+        kind: 'secret' as const,
+        path: ['asked', a.stack, a.key],
+        when: a.when,
+        required: a.when === null,
+      })),
+  ]
+}
+
+// What the passport has and the version does not read: dotted paths --
+// `domains.<name>`, `options.<name>`, `params.<stack>.<key>`,
+// `asked.<stack>.<key>`.
+export function unread(passport: Shown, fact: DeclaredFact): Set<string> {
+  const found = new Set<string>()
+  const domains = new Set(fact.domains.map((d) => d.name))
+  const options = new Set(fact.options.map((o) => o.name))
+  const params = new Set(fact.params.map((p) => `${p.stack}.${p.key}`))
+  const asked = new Set(fact.asked.map((a) => `${a.stack}.${a.key}`))
+  for (const field of passport.fields) {
+    const [root, a, b] = field.path
+    if (root === 'domains' && a !== undefined && field.path.length === 2 && !domains.has(a)) {
+      found.add(dotted(field.path))
+    }
+    if (root === 'params' && field.path.length === 3 && !params.has(`${a}.${b}`)) {
+      found.add(dotted(field.path))
+    }
+  }
+  for (const option of optionsOf(passport)) {
+    if (!options.has(option)) found.add(`options.${option}`)
+  }
+  for (const secret of passport.secrets) {
+    if (!asked.has(`${secret.stack}.${secret.key}`)) {
+      found.add(`asked.${secret.stack}.${secret.key}`)
+    }
+  }
+  return found
 }

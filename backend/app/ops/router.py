@@ -4,6 +4,7 @@ and its secrets are kept in the Panel's own base -- ``app.passports``).
     GET  /api/v1/servers/{id}/passport          any member of the project
     PUT  /api/v1/servers/{id}/passport/field    ``passport``
     PUT  /api/v1/servers/{id}/passport/secret   ``passport``
+    POST /api/v1/servers/{id}/passport/remove   ``passport``
     POST /api/v1/servers/{id}/passport/apply    ``passport``
 
 - **States of the reading**: ``ready`` (the view of ``app.ops.passport``, its
@@ -24,6 +25,15 @@ and its secrets are kept in the Panel's own base -- ``app.passports``).
   findings. No ``git`` nor ``sops`` runs on its way: the box's file and the
   copy in primer-ops follow in the background (``app.passports.work``); the
   audit row names the path and the version, never a value.
+- **A removal** (DM-323): a field the version of the product does not read
+  any more goes by a person's button -- a domain, a parameter, a secret
+  (``REMOVABLE``: ``domains.<name>``, ``params.<stack>.<key>``,
+  ``asked.<stack>.<key>``), one version up as an edit, checked whole; a path
+  the passport has not is ``not_found``.
+- **The checks of the machine** (DM-323, FIX2 DM-309): every check of the
+  pinned machine's ``CHECKS`` with what it holds and its switch in
+  ``policies.checks`` -- no key is "on"; a switch is a field of the field
+  route (``policies.checks.<name>``: ``on`` or ``off``).
 - **"Apply"** is the command ``update`` of the queue, through the one way in
   (``app.agent.people.enqueue``: not a button, prod's "are you sure?"), with
   the permission ``passport`` (PRIMER-PANEL-TZ-1); it refuses 409 a passport
@@ -41,9 +51,11 @@ and its secrets are kept in the Panel's own base -- ``app.passports``).
 import asyncio
 import logging
 import re
+from collections.abc import Mapping
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
+from pridem.stacks.passport import CHECKS
 from pridem.stacks.schema import EnvKey, Ident
 from pydantic import (
     BaseModel,
@@ -68,6 +80,7 @@ from app.core.state import Core, get_core
 from app.ops.passport import (
     age_public_key,
     checked,
+    switched,
     touches,
     view,
 )
@@ -162,6 +175,17 @@ class SecretIn(BaseModel):
         if self.tls is not None:
             return ("policies", "tls", self.tls)
         return ("asked", str(self.stack), str(self.key))
+
+
+class RemoveIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    base: int = Field(ge=1)
+    path: list[Annotated[str, Field(min_length=1)]] = Field(min_length=2, max_length=3)
+
+
+REMOVABLE = {"domains": 2, "params": 3, "asked": 3}
+"""The roots a removal reaches (DM-323) and the length of a path under each."""
 
 
 class ApplyIn(BaseModel):
@@ -354,7 +378,27 @@ async def read_passport(found: Reading, core: CoreOf) -> dict[str, object]:
         "panel_key": panel_key,
         # DM-244: what the machine found missing and the passport has not yet
         "missing": [path for path in missing if not _has_secret(now.plain.data, path)],
+        # DM-323: every check of the machine, a switch (``policies.checks``)
+        "checks": checks_of(now.plain.data),
     }
+
+
+def checks_of(data: Mapping[str, object]) -> list[dict[str, object]]:
+    """Every check of the pinned machine (``CHECKS``, exported as
+    ``passport-checks.v1.json``) with what it holds and whether it is on --
+    no key: on (FIX2 DM-309) --, then a name of the passport the machine does
+    not know, as it is (its run says it unknown)."""
+    given = switched(data)
+    known: list[dict[str, object]] = [
+        {"name": name, "holds": holds, "on": given.get(name, "on") != "off"}
+        for name, holds in CHECKS.items()
+    ]
+    other: list[dict[str, object]] = [
+        {"name": name, "holds": None, "on": value != "off"}
+        for name, value in sorted(given.items())
+        if name not in CHECKS
+    ]
+    return known + other
 
 
 def _shown(data: dict[str, object], values: dict[str, str]) -> dict[str, object]:
@@ -378,13 +422,18 @@ async def _edit(
     path: tuple[str, ...],
     value: JsonValue,
     new: bool = False,
+    drop: bool = False,
+    need: Action | None = Action.PASSPORT_EDIT,
 ) -> EditOut:
     """One change of the passport, in the base (changed by DM-246): its new
     version on ``base`` -- a change made meanwhile refuses it --, checked whole
     by the machine's loader before it is kept; the box's file and the copy
     follow in the background. ``new`` (DM-268): the path is not in the
-    passport yet, or 409 -- a change of it is "Изменить"'s."""
-    _needs_passport(found, Action.PASSPORT_EDIT)
+    passport yet, or 409 -- a change of it is "Edit"'s. ``need`` -- the
+    action whose permission the change needs (DM-325: None -- the branch an
+    auto-update's token names, its maker's update is the right)."""
+    if need is not None:
+        _needs_passport(found, need)
     session = found.scope.session
     key = await secrets_key(core)
     now = await stored(session, found.server.id, lock=True)
@@ -400,7 +449,14 @@ async def _edit(
             ErrorClass.CONFLICT,
             f"{'.'.join(path)} is in the passport already: change it, it is not new",
         )
-    _put_at(whole, path, value)
+    if drop:
+        if not _holds(whole, path):
+            raise PanelError(
+                ErrorClass.NOT_FOUND, f"{'.'.join(path)} is not in the passport"
+            )
+        _drop_at(whole, path)
+    else:
+        _put_at(whole, path, value)
     after = checked(text_of({**whole, "version": base + 1}).encode())
     if after.problems:
         raise PanelError(
@@ -417,7 +473,11 @@ async def _edit(
         action="passport.edit",
         object_kind="server",
         object_id=str(found.server.id),
-        details={"path": ".".join(path), "version": row.version},
+        details={
+            "path": ".".join(path),
+            "version": row.version,
+            **({"removed": True} if drop else {}),
+        },
     )
     core.wake.set()
     return EditOut(version=row.version)
@@ -432,6 +492,22 @@ def _put_at(data: dict[str, object], path: tuple[str, ...], value: object) -> No
             node[part] = child
         node = child
     node[path[-1]] = value
+
+
+def _drop_at(data: dict[str, object], path: tuple[str, ...]) -> None:
+    """The leaf at ``path`` removed, and every mapping under the root it
+    leaves empty (a root -- ``params``, ``domains`` -- stays, empty)."""
+    nodes: list[dict[str, object]] = [data]
+    for part in path[:-1]:
+        child = nodes[-1][part]
+        if not isinstance(child, dict):  # _holds passed: a mapping all the way
+            return
+        nodes.append(child)
+    del nodes[-1][path[-1]]
+    for depth in range(len(nodes) - 1, 1, -1):
+        if nodes[depth]:
+            break
+        del nodes[depth - 1][path[depth - 1]]
 
 
 @router.put("/field")
@@ -482,6 +558,18 @@ def _holds(data: dict[str, object], path: tuple[str, ...]) -> bool:
 @router.put("/secret")
 async def edit_secret(body: SecretIn, found: Writing, core: CoreOf) -> EditOut:
     return await _edit(found, core, body.base, body.path(), body.value)
+
+
+@router.post("/remove")
+async def remove_field(body: RemoveIn, found: Writing, core: CoreOf) -> EditOut:
+    """A field the version of the product does not read, removed (DM-323)."""
+    path = tuple(body.path)
+    if REMOVABLE.get(path[0]) != len(path):
+        raise PanelError(
+            ErrorClass.INVALID,
+            "a removal is domains.<name>, params.<stack>.<key> or asked.<stack>.<key>",
+        )
+    return await _edit(found, core, body.base, path, None, drop=True)
 
 
 @router.post("/apply", status_code=201)

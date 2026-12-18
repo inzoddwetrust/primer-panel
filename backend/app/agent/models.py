@@ -10,22 +10,27 @@
 - ``Run``, ``Event``, ``Verdict`` -- the run, the lines of its journal by
   ``(run_id, seq)`` and its verdict in the box's envelope. They outlive the
   box; a verdict whose signature does not hold is kept with ``verified:
-  false``.
+  false``;
+- ``AutoUpdate`` (DM-325) -- one row per test server: the token of its
+  address "update now", the branch it updates to, the time of its daily
+  update (none -- off), the day it last queued one and its last command.
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime, time
 from enum import StrEnum
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
     Integer,
     String,
     Text,
+    Time,
     func,
     text,
 )
@@ -156,5 +161,28 @@ class Verdict(Base):
     signed_on_send: Mapped[bool] = mapped_column(Boolean)
     report_llm: Mapped[str] = mapped_column(Text)
     received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class AutoUpdate(Base):
+    """The update of a test server without the Panel's screen (DM-325)."""
+
+    __tablename__ = "auto_updates"
+
+    server_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("servers.id", ondelete="CASCADE"), primary_key=True
+    )
+    # shown to the people of the Panel as it is (the owner's word 0.3)
+    token: Mapped[str] = mapped_column(String(64), unique=True)
+    branch: Mapped[str] = mapped_column(String(200))
+    # UTC; None -- no daily update
+    daily_at: Mapped[time | None] = mapped_column(Time)
+    last_day: Mapped[date | None] = mapped_column(Date)
+    last_command_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("commands.id", ondelete="SET NULL")
+    )
+    made_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    made_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

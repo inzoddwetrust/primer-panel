@@ -20,7 +20,7 @@ function fact(name: string, verify: Record<string, unknown>, status = 'ok'): Ste
 }
 
 function answer(steps: StepFact[]) {
-  return mount(RunAnswer, { props: { steps }, global: { plugins: [createPanelI18n('en')] } })
+  return mount(RunAnswer, { props: { steps }, global: { plugins: [createPanelI18n()] } })
 }
 
 const ENTRY = { entry: 'shop', persistent: false, services: [] } as unknown as Entry
@@ -38,7 +38,15 @@ describe('the logs on the page', () => {
       { time: '2026-12-15T11:00:03Z', stack: 'shop', service: 'app', line: 'z b08799b2' },
     ]
     const wrapper = answer([
-      fact('logs_find', { text: 'b08799b2', found: 3, lines, truncated: true }),
+      // changed by DM-325 (the pin v0.1.28, the machine's DM-322): the fact
+      // says its pattern, and the containers named it did not find
+      fact('logs_find', {
+        pattern: 'b08799b2',
+        found: 3,
+        lines,
+        truncated: true,
+        missing: ['shop:gone'],
+      }),
     ])
     const rows = wrapper.findAll('[data-test="logs-row"]')
     expect(rows).toHaveLength(3)
@@ -49,14 +57,19 @@ describe('the logs on the page', () => {
       'shop · app',
     ])
     expect(wrapper.findAll('[data-test="logs-line"]')[1]?.text()).toBe('<b>y</b>')
+    expect(wrapper.get('[data-test="logs-found"] h2').text()).toBe('“b08799b2” in the logs')
+    expect(wrapper.get('[data-test="logs-missing"]').text()).toContain('shop:gone')
     expect(wrapper.find('[data-test="logs-line"] b').exists()).toBe(false)
     expect(wrapper.get('[data-test="logs-more"]').text()).toBe(
       en?.logs.found.more.replace('{n}', '3'),
     )
     // nothing found: said so, no table
-    const none = answer([fact('logs_find', { text: 'q', found: 0, lines: [], truncated: false })])
+    const none = answer([
+      fact('logs_find', { pattern: 'q', found: 0, lines: [], truncated: false, missing: [] }),
+    ])
     expect(none.find('[data-test="logs-none"]').exists()).toBe(true)
     expect(none.find('[data-test="logs-more"]').exists()).toBe(false)
+    expect(none.find('[data-test="logs-missing"]').exists()).toBe(false)
   })
 
   it('test_probe_DM_312_every_container_has_its_logs', () => {
@@ -65,13 +78,13 @@ describe('the logs on the page', () => {
     const all = known({ buttons: [...EVERY, button('logs-tail')] })
     const wrapper = mount(InstalledBox, {
       props: { known: all },
-      global: { plugins: [createPanelI18n('en')] },
+      global: { plugins: [createPanelI18n()] },
     })
     expect(wrapper.find('[data-test="button-logs-shop-app"]').exists()).toBe(true)
     expect(
       mount(InstalledBox, {
         props: { known: known() },
-        global: { plugins: [createPanelI18n('en')] },
+        global: { plugins: [createPanelI18n()] },
       })
         .find('[data-test="button-logs-shop-app"]')
         .exists(),
@@ -100,8 +113,11 @@ describe('the logs on the page', () => {
     const queue = vi.fn(async () => {})
     const wrapper = mount(LogSearch, {
       props: { queue },
-      global: { plugins: [createPanelI18n('en')] },
+      global: { plugins: [createPanelI18n()] },
     })
+    // changed by DM-323: the search is typed in a window, opened by its button
+    expect(wrapper.find('[data-test="log-text"]').exists()).toBe(false)
+    await wrapper.get('[data-test="log-open"]').trigger('click')
     const go = () => wrapper.get('[data-test="log-go"]')
     expect(go().attributes('disabled')).toBeDefined()
     await wrapper.get('[data-test="log-text"]').setValue('b08799b2')
@@ -112,16 +128,19 @@ describe('the logs on the page', () => {
     await go().trigger('click')
     await flushPromises()
     expect(queue).toHaveBeenCalledWith('logs-find', [
-      { text: 'b08799b2', since: '24h', lines: '200' },
+      // changed by DM-325 (the pin v0.1.28, the machine's DM-322): a pattern
+      { pattern: 'b08799b2', since: '24h', lines: '200' },
     ])
+    expect(wrapper.find('[data-test="log-window"]').exists()).toBe(false)
     expect([localStorage.getItem(LOG_SINCE), localStorage.getItem(LOG_LINES)]).toEqual([
       '24h',
       '200',
     ])
     const again = mount(LogSearch, {
       props: { queue },
-      global: { plugins: [createPanelI18n('en')] },
+      global: { plugins: [createPanelI18n()] },
     })
+    await again.get('[data-test="log-open"]').trigger('click')
     expect((again.get('[data-test="log-since"]').element as HTMLInputElement).value).toBe('24h')
     expect((again.get('[data-test="log-text"]').element as HTMLInputElement).value).toBe('')
   })
@@ -135,7 +154,7 @@ describe('the tests and a command of the product', () => {
     expect(testAct(known())).toBeNull()
     const wrapper = mount(InstalledBox, {
       props: { known: withTests },
-      global: { plugins: [createPanelI18n('en')] },
+      global: { plugins: [createPanelI18n()] },
     })
     expect(wrapper.text()).not.toContain('test-role')
     expect(testAct(withTests)?.dialog.args(null)).toEqual({})

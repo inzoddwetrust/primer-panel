@@ -106,6 +106,15 @@ machine `pridem` installs it from `primer.yaml`.
   entry and container. Right after a button the command's screen waits for
   the server (`GET /api/v1/servers/{id}/commands/{command_id}`), then the run's.
   A run's outcome is said by the facts of its verdict's steps (`findings`).
+- The auto-update of a test server (DM-325, `app/agent/autoupdate.py`): a
+  token per server, in the open on its page, with its branch and a daily
+  time (UTC kept, the person's clock shown). `POST /hook/update` with
+  `Authorization: Bearer <token>` -- outside `/api/v1`, no cookie, no Origin
+  -- writes the branch into the passport when it differs and queues `update`
+  of the server on behalf of the token's maker; `GET /hook/update` answers
+  `{state, reason, commit, run_url}` of the last one. A server of another
+  role, or one with an update or a run going, is `409` with that answer and
+  its reason; the worker queues the same once a day.
 - The fleet (DM-154): `/`, the servers of the projects a person sees, red
   first, read again every 30 s; `GET /api/v1/servers` gives each with the
   facts its box sent (`null` -- no data) and the reasons it is red
@@ -153,15 +162,13 @@ machine `pridem` installs it from `primer.yaml`.
   alone and refuses a changing request to `/api/v1/` or `/auth/logout` from
   any other origin (`app/core/origin.py`).
 - The page in general: it reads `/config.json`, which its container
-  renders from `API_BASE_URL`, `LANGUAGES` and `DEFAULT_LANGUAGE` at start;
-  the image carries no instance value. Its colors, fonts and logo are CSS
-  custom properties (`src/theme.css`). Its texts are built in for its two
-  languages, `src/texts/en.json` and `src/texts/ru.json`: these files are the
-  product's languages, declared as `languages: [en, ru]` in `primer.yaml`. An
-  instance turns some of them on in its passport (`languages`,
-  `default_language`); the machine gives them as `LANGUAGES` (codes by commas,
-  the passport's order) and `DEFAULT_LANGUAGE`. The page speaks the first of
-  the browser's languages the instance turns on, else the instance's default.
+  renders from `API_BASE_URL` at start; the image carries no instance value.
+  Its colors, fonts and logo are CSS custom properties (`src/theme.css`). Its
+  texts are built in, in English alone (`src/texts/en.json`; DM-323, the
+  owner's word): `languages: [en]` in `primer.yaml`, and an instance's
+  passport names `languages: [en]`, `default_language: en`. Every input and
+  every confirmation is a window in the middle of the screen
+  (`src/components/ModalWindow.vue`).
 - `probes/` -- checks of the built images and of the live stack against the
   machine's conformance; they need docker.
 
@@ -171,4 +178,4 @@ whose name ends with `_test`, and `REDIS_URL` of Redis database 15.
 CI (`.github/workflows/ci.yml`) runs four jobs: backend, frontend, image
 (the probes) and check (`primer.yaml` through the machine's loader,
 `pridem check` of the repository, the pins of the images). The machine is
-release v0.1.27, `PRIDEM_COMMIT` in the workflow.
+release v0.1.28, `PRIDEM_COMMIT` in the workflow.

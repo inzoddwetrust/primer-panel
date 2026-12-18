@@ -186,7 +186,15 @@ async def enqueue(
     try:
         verb.args.model_validate(body.args)
     except ValidationError as error:
-        raise PanelError(ErrorClass.INVALID, f"the arguments of {body.verb}") from error
+        # changed by DM-312 (reopened): the machine's words of what is wrong
+        # -- a pattern grep -E does not take is said on the screen
+        said = "; ".join(
+            f"{'.'.join(str(p) for p in e['loc']) or 'args'}: {e['msg']}"
+            for e in error.errors()
+        )
+        raise PanelError(
+            ErrorClass.INVALID, f"the arguments of {body.verb}: {said}"
+        ) from error
     refusal = not_a_button(body.verb, body.args, releases) or off_role(
         body.verb, server.role
     )

@@ -15,13 +15,17 @@ from app.access.login import router as login_router
 from app.access.permissions import ALL, Permission
 from app.access.router import router
 from app.access.rules import AnyActor, Rule
+from app.agent.autoupdate import hook_router
+from app.agent.autoupdate import router as auto_router
 from app.agent.connect import box_router as running_box_router
 from app.agent.connect import router as connect_router
+from app.agent.declared import router as declared_router
 from app.agent.manage import router as manage_router
 from app.agent.people import router as servers_router
 from app.agent.router import router as agent_router
 from app.backups.agent import router as backups_agent_router
 from app.backups.people import router as backups_router
+from app.fleet.card import router as card_router
 from app.fleet.router import router as fleet_router
 from app.ops.replace import router as replace_router
 from app.ops.router import router as passport_router
@@ -100,8 +104,8 @@ def _no_object_cases(w: World) -> dict[tuple[str, str], tuple[str, str, object, 
     grant = {"user_id": staff_b, "grant": "support"}
     return {
         ("GET", "/me"): ("GET", "/me", None, 200),
-        # Added by DM-229: the person's own language, no object.
-        ("PATCH", "/me"): ("PATCH", "/me", {"language": "en"}, 200),
+        # Changed by DM-323, by the dispatcher's word: the person's language
+        # (``PATCH /me``, DM-229) is gone -- English alone.
         # Added by DM-152: the closed list of permissions, no object.
         ("GET", "/permissions"): ("GET", "/permissions", None, 200),
         ("GET", "/projects"): ("GET", "/projects", None, 200),
@@ -251,7 +255,15 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
     the router of the connection (a token of the project, its state) and the
     box's passport on a router of its own (public, as ``register``). Changed
     by DM-312, by the dispatcher's word: the agent's ``stopped`` of a
-    ``stop-run`` -- one route more on the agent's router."""
+    ``stop-run`` -- one route more on the agent's router. Changed by DM-323,
+    by the dispatcher's word: the person's language goes (English alone, the
+    route ``PATCH /me`` with it); a field removed from a passport -- one route
+    more on the passport's router; what a version of the product declares --
+    two routes of a router of its own; "Copy for AI" and the product's tags
+    now -- two of another. Changed by DM-325, by the dispatcher's word: the
+    auto-update of a test server -- four routes of the server's page (read,
+    save, "New", "Revoke") and the address of a token, two (its rule the
+    token's)."""
     # The machine's verbs are actions, each with its permission or READ.
     assert {action.value for action in MACHINE_VERBS} == set(VERBS)
     assert set(ACTION_PERMISSION) == set(Action)
@@ -283,13 +295,37 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
         *manage_router.routes,
         *backups_agent_router.routes,
         *backups_router.routes,
+        *declared_router.routes,
+        *card_router.routes,
+        *auto_router.routes,
+        *hook_router.routes,
     ]
     counted = _rules_of(every)
     # login 3, servers 7, agent 9, fleet 2, runs 3, passport 4, connect 6,
     # the running box's passport 1, replace 2, store 2, the store of every
-    # server 2, the role and the removal 2, the backups' agent 5 and people 5
+    # server 2, the role and the removal 2, the backups' agent 5 and people 5,
+    # declared 2, the card's more 2 (DM-323; the passport's 5 with a removal),
+    # the auto-update 4 and its address 2 (DM-325)
     assert len(counted) == (
-        len(_routes()) + 3 + 7 + 9 + 2 + 3 + 4 + 6 + 1 + 2 + 2 + 2 + 2 + 5 + 5
+        len(_routes())
+        + 3
+        + 7
+        + 9
+        + 2
+        + 3
+        + 5
+        + 6
+        + 1
+        + 2
+        + 2
+        + 2
+        + 2
+        + 5
+        + 5
+        + 2
+        + 2
+        + 4
+        + 2
     )
     assert set(counted.values()) == {1}, counted
     for route in every:

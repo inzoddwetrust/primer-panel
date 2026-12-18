@@ -23,9 +23,12 @@ from app.access.comms import CommsClient
 from app.access.login import router as login_router
 from app.access.router import router as access_router
 from app.access.startup import check_at_start
+from app.agent.autoupdate import hook_router
+from app.agent.autoupdate import router as auto_router
 from app.agent.box import install_agent_refusals
 from app.agent.connect import box_router as running_box_router
 from app.agent.connect import router as connect_router
+from app.agent.declared import router as declared_router
 from app.agent.manage import router as manage_router
 from app.agent.people import router as servers_router
 from app.agent.router import router as agent_router
@@ -44,6 +47,7 @@ from app.core.origin import EXPOSED, HEADERS, METHODS, OriginGuard
 from app.core.redis import REDIS, make_redis, ping
 from app.core.state import Core, install
 from app.editions import EDITIONS
+from app.fleet.card import router as card_router
 from app.fleet.router import router as fleet_router
 from app.ops.replace import router as replace_router
 from app.ops.repo import OpsPlaces, OpsRepo
@@ -161,6 +165,9 @@ def create_app(
     app.include_router(connect_router)  # DM-241
     app.include_router(running_box_router)  # DM-317
     app.include_router(manage_router)  # DM-252
+    app.include_router(declared_router)  # DM-323
+    app.include_router(auto_router)  # DM-325
+    app.include_router(hook_router)  # DM-325: outside /api/v1, a token
     app.include_router(backups_agent_router)  # DM-228
     app.include_router(backups_router)  # DM-228
     app.include_router(known_secrets_router)  # DM-310
@@ -170,6 +177,7 @@ def create_app(
     app.include_router(every_store_router)  # DM-246
     app.include_router(agent_router)
     app.include_router(fleet_router)
+    app.include_router(card_router)  # DM-323
     app.include_router(runs_router)
     app.include_router(passport_router)
     install_agent_refusals(app)

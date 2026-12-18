@@ -27,6 +27,7 @@
 
 import type { FleetServer } from './fleet'
 import { LINES, LOG_LINES, remember, remembered } from './remembered'
+import type { ProductVerb } from './passport'
 import type { Button } from './server'
 
 export interface Text {
@@ -34,7 +35,7 @@ export interface Text {
   params?: Record<string, string | number>
 }
 
-export type Group = 'product' | 'server' | 'data' | 'danger'
+export type Group = 'product' | 'commands' | 'server' | 'data' | 'danger'
 
 export interface Option {
   value: string
@@ -67,12 +68,21 @@ export interface Dialog {
   } | null
   // Lines that follow the choice (what a restore loses, by its copy).
   chosen: ((choice: string | null) => Text[]) | null
+  // DM-323: fields typed by name (a product command's `args`), each required
+  fields?: { name: string; label: Text }[]
+  // DM-323: the server's name typed before the confirmation (a destructive
+  // product command)
+  typeName?: string
   // A red line of what the person risks, without a tick (a stop on prod).
   warn: Text | null
   // Dangerous: what is lost is said, and the confirmation waits for a tick.
   dangerous: boolean
   confirm: (choice: string | null, typed?: string) => Text
-  args: (choice: string | null, typed?: string) => Record<string, unknown>
+  args: (
+    choice: string | null,
+    typed?: string,
+    values?: Record<string, string>,
+  ) => Record<string, unknown>
 }
 
 export interface Act {
@@ -134,6 +144,12 @@ export interface Known {
   // DM-310: what applying the passport changes (GET .../passport/changes);
   // null or absent -- not read
   changes?: Change[] | null
+  // DM-323: the commands the installed version of the product declares (the
+  // machine's `declared`); null or absent -- not read
+  verbs?: ProductVerb[] | null
+  // DM-323 (Б8): the tags of the product's repository now (GitHub);
+  // null or absent -- not read, `live: false` -- GitHub did not answer
+  tags?: { tags: string[]; live: boolean } | null
   // A moment as the page shows it ("17 February"), and a size of bytes.
   when: (moment: string) => string
   size: (bytes: number) => string
@@ -603,6 +619,46 @@ function dangerActs(known: Known, installed: boolean | null): Act[] {
   return acts
 }
 
+// DM-323: the product's own commands (`primer.yaml` `verbs`, read by the
+// machine's `declared`): a button each, under its name, on the roles it runs
+// on; its window asks its `args`, each by name; a destructive one asks the
+// server's name typed; on prod the window warns. Queued as the machine's
+// `verb {name, pairs: ["arg=value"], confirm}`. No product's name here.
+export function commandActs(known: Known): Act[] {
+  if (!can(known, 'verb')) return []
+  const server = known.server
+  const prod = server.role === 'prod'
+  return (known.verbs ?? [])
+    .filter((verb) => verb.roles === null || verb.roles.includes(server.role))
+    .map((verb) => ({
+      id: `verb-${verb.stack}-${verb.name}`,
+      verb: 'verb',
+      main: false,
+      label: raw(verb.name),
+      why: text('act.why.verb', { stack: verb.stack }),
+      off: null,
+      tag: verb.destructive ? text('act.tag_destructive') : null,
+      dialog: {
+        title: text('act.dialog.verb.title', { name: verb.name }),
+        lines: [text('act.dialog.verb.what', { name: verb.name, stack: verb.stack })],
+        choice: null,
+        many: false,
+        field: null,
+        fields: verb.args.map((arg) => ({ name: arg, label: raw(arg) })),
+        ...(verb.destructive ? { typeName: server.name } : {}),
+        chosen: null,
+        warn: prod ? text('act.dialog.verb.prod') : null,
+        dangerous: false,
+        confirm: () => text('act.dialog.verb.confirm', { name: verb.name }),
+        args: (_choice, _typed, values = {}) => ({
+          name: verb.name,
+          pairs: verb.args.map((arg) => `${arg}=${values[arg] ?? ''}`),
+          ...(verb.destructive ? { confirm: server.name } : {}),
+        }),
+      },
+    }))
+}
+
 // The four groups of the canvas, each with its buttons and notes; a group with
 // neither is left out. "More" is gone: every button is in sight.
 export function serverBoard(known: Known): Board {
@@ -612,6 +668,7 @@ export function serverBoard(known: Known): Board {
   const server = serverActs(known)
   const groups: Board['groups'] = [
     { group: 'product', ...product },
+    { group: 'commands', acts: installed === false ? [] : commandActs(known), notes: [] },
     { group: 'server', ...server },
     { group: 'data', acts: dataActs(known, installed), notes: [] },
     { group: 'danger', acts: dangerActs(known, installed), notes: [] },
@@ -684,6 +741,12 @@ export function containerActs(known: Known, entry: Entry, service: Service): Act
     .map((action) =>
       serviceAct(known, action, name, { stack: entry.entry, service: service.service }, true),
     )
+}
+
+// DM-312 (reopened, the machine's DM-322): a container as the search in the
+// logs names it, `<entry>:<service>` (the machine's form, v0.1.28).
+export function containerOf(entry: string, service: string): string {
+  return [entry, service].join(':')
 }
 
 // DM-312 (the machine's DM-309): the last lines of one container

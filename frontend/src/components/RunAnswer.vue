@@ -35,8 +35,11 @@ function fact(name: string): Record<string, unknown> | null {
 const found = computed(() => {
   const f = fact('logs_find')
   if (f === null) return null
+  // changed by DM-325 (the pin v0.1.28, the machine's DM-322): the pattern,
+  // and the containers named that the box does not run
   return {
-    text: String(f['text'] ?? ''),
+    text: String(f['pattern'] ?? ''),
+    missing: Array.isArray(f['missing']) ? (f['missing'] as unknown[]).map(String) : [],
     truncated: f['truncated'] === true,
     rows: rows(
       f['lines'],
@@ -81,6 +84,9 @@ const keys = computed(() => {
         </tr>
       </tbody>
     </table>
+    <p v-if="found.missing.length" class="note warn" data-test="logs-missing">
+      {{ t('logs.found.missing', { list: found.missing.join(', ') }) }}
+    </p>
     <p v-if="found.truncated" class="note warn" data-test="logs-more">
       {{ t('logs.found.more', { n: found.rows.length }) }}
     </p>

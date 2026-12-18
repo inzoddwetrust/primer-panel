@@ -299,6 +299,19 @@ async def worker(core: Core, wake: asyncio.Event) -> None:
                 f"{type(error).__name__}: {error}",
                 extra={"event": "backup.work_failed"},
             )
+        # DM-325: the daily updates of test servers whose time has come
+        try:
+            from app.agent.autoupdate import daily_round
+
+            await daily_round(core)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            logger.warning(
+                "a round of the daily updates failed: %s",
+                f"{type(error).__name__}: {error}",
+                extra={"event": "auto_update.round_failed"},
+            )
         wake.clear()
         with suppress(TimeoutError):
             await asyncio.wait_for(wake.wait(), EVERY_S)

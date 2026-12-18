@@ -681,8 +681,8 @@ packaging==26.3 \
     # via
     #   panel-backend (pyproject.toml)
     #   pridem
-pridem @ https://github.com/inzoddwetrust/primer/releases/download/v0.1.27/pridem-0.1.27-py3-none-any.whl \
-    --hash=sha256:118de235470edfe1f570a5d191951cdaa9bc13288739675028f1aff7bd8360c5
+pridem @ https://github.com/inzoddwetrust/primer/releases/download/v0.1.28/pridem-0.1.28-py3-none-any.whl \
+    --hash=sha256:9b4f120c35b95ccf54b58e8b3e544ef024a056a2bc438628819621b52aa1df39
     # via panel-backend (pyproject.toml)
 pycparser==3.12 \
     --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e \

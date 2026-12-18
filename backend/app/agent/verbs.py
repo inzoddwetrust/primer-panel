@@ -78,7 +78,7 @@ QUIET = frozenset({"logs-find", "logs-tail", "key-check"})
 ``prod`` -- a search of the logs is no deploy."""
 ROLE_ONLY: Mapping[str, str] = {TEST: "test"}
 """A verb that is a button on one role alone (DM-312: ``test``)."""
-MACHINE_PIN = "v0.1.27"
+MACHINE_PIN = "v0.1.28"
 """The release of the machine's wheel the Panel is pinned at
 (``requirements.lock``, ``pyproject.toml``: a test holds them equal) -- what
 the Panel uses of the machine's code. Changed by DM-293: no list of releases

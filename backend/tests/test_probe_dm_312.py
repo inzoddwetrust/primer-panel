@@ -133,10 +133,17 @@ def test_probe_DM_312_a_search_shows_time_container_and_line(world: World) -> No
     """``logs-find`` with the person's text, window and count goes to the box
     as it was typed; the lines it found -- in two containers -- are on the
     run's page, each with its time, its entry and service, its line. On prod
-    a search asks no "are you sure?": it changes nothing on the box."""
+    a search asks no "are you sure?": it changes nothing on the box. Changed by
+    DM-325 (the pin v0.1.28, the machine's DM-322): the text is a pattern, and
+    the containers to read go with it."""
     box = registered(world)
     server = server_of(world, box)
-    args = {"text": "b08799b2", "since": "24h", "lines": "200"}
+    args = {
+        "pattern": "b08799b2",
+        "since": "24h",
+        "lines": "200",
+        "containers": ["shop:app"],
+    }
     made = queue_command(world, server, "logs-find", args)
     assert isinstance(made, dict)
     given = take(box)

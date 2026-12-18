@@ -57,6 +57,9 @@ class Action(StrEnum):
     LOGS_FIND = "logs-find"
     LOGS_TAIL = "logs-tail"
     STOP_RUN = "stop-run"
+    # DM-323 (the machine's DM-324, v0.1.28): what a commit of the product
+    # declares -- read only
+    DECLARED = "declared"
     # Actions of the Panel.
     PASSPORT_EDIT = "passport.edit"
     PASSPORT_APPLY = "passport.apply"
@@ -126,6 +129,10 @@ ACTION_PERMISSION: Mapping[Action, Permission | ByRole | None] = {
     Action.LOGS_FIND: DEPLOY,
     Action.LOGS_TAIL: DEPLOY,
     Action.STOP_RUN: DEPLOY,
+    # DM-325 (the pin v0.1.28): as ``doctor`` -- a person's button of who
+    # deploys on the role; the Panel's own reading of a version's fields and
+    # commands (app/agent/declared.py) is any member's, not a button
+    Action.DECLARED: DEPLOY,
     Action.PASSPORT_EDIT: Permission.PASSPORT,
     Action.PASSPORT_APPLY: Permission.PASSPORT,
     Action.SERVER_ADD: Permission.SERVERS,

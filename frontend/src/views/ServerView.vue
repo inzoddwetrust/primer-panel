@@ -4,7 +4,9 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import {
+  containerOf,
   serverBoard,
+  shortRelease,
   type Act,
   type Change,
   type Copy,
@@ -18,6 +20,8 @@ import { apiPath } from '../api/paths'
 import ActionDialog from '../components/ActionDialog.vue'
 import ApplyWindow from '../components/ApplyWindow.vue'
 import CopyButton from '../components/CopyButton.vue'
+import AutoUpdateBox from '../components/AutoUpdateBox.vue'
+import CopyForAi from '../components/CopyForAi.vue'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConnectBox from '../components/ConnectBox.vue'
 import InstalledBox from '../components/InstalledBox.vue'
@@ -25,10 +29,12 @@ import InstallState from '../components/InstallState.vue'
 import BackupsBox from '../components/BackupsBox.vue'
 import LogSearch from '../components/LogSearch.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
+import LiveButton from '../components/LiveButton.vue'
 import RemoveServer from '../components/RemoveServer.vue'
 import { attentionOf, awaitingFresh, type FleetServer } from '../fleet'
-import { PASSPORT } from '../components'
-import { shown, type Passport } from '../passport'
+import { PASSPORT, productAct, releaseOf } from '../components'
+import { shown, type Declared, type Passport, type ProductVerb } from '../passport'
+import { unanswered } from '../restart'
 import type { KeyWait } from '../run'
 import type { Button, RunRow } from '../server'
 import { useMeStore } from '../stores/me'
@@ -96,6 +102,15 @@ interface Changes {
 }
 const changes = ref<Changes | null>(null)
 const applying = ref(false)
+// DM-323 (Р5): the brand's "↑" applies the brand alone -- `update brand`
+const brandOnly = ref(false)
+// DM-317, DM-323: the Panel's own server restarts the Panel -- the card says
+// so, not an error
+const restarting = ref(false)
+// DM-323: the commands the installed version of the product declares
+const verbs = ref<ProductVerb[] | null>(null)
+const READ_AGAIN_MS = 5000
+let reading: ReturnType<typeof setTimeout> | undefined
 const applyError = ref<unknown>(null)
 let timer: ReturnType<typeof setInterval> | undefined
 
@@ -114,9 +129,14 @@ async function load(): Promise<void> {
     ])
     head.value = found
     runs.value = history
+    restarting.value = false
   } catch (failure: unknown) {
     if (failure instanceof ApiError && failure.status === 404) {
       missingServer.value = true
+      return
+    }
+    if (head.value !== null && unanswered(failure)) {
+      restarting.value = true
       return
     }
     error.value = failure
@@ -180,6 +200,79 @@ async function loadBranch(): Promise<void> {
   }
 }
 
+// DM-323: the commands of the version installed -- its release as the box
+// measured it (the API knows it); read by the machine's `declared` on the
+// person's button, or by the passport's page; asked again while being read.
+const installed = ref<Declared | null>(null)
+
+function took(found: Declared | null): void {
+  clearTimeout(reading)
+  installed.value = found
+  verbs.value = found?.fact?.verbs ?? null
+  if (found?.state === 'reading') reading = setTimeout(() => void loadVerbs(), READ_AGAIN_MS)
+}
+
+async function loadVerbs(): Promise<void> {
+  try {
+    took(await api.get<Declared | null>(apiPath`${base()}/declared`))
+  } catch {
+    // the card stands without them
+  }
+}
+
+async function readVerbs(): Promise<boolean> {
+  const ref = installed.value?.ref
+  if (!ref) return false
+  try {
+    took(await api.post<Declared>(apiPath`${base()}/declared`, { ref }))
+    return true
+  } catch (failure: unknown) {
+    error.value = failure
+    return false
+  }
+}
+
+// DM-312 (reopened): the containers of the server, `<entry>/<service>`, for
+// the search in the logs; "⌕" of one opens the search in it
+const containers = computed(() =>
+  (head.value?.stacks ?? []).flatMap((stack) =>
+    (stack.entries ?? []).flatMap((entry) =>
+      (entry.services ?? []).map((service) => containerOf(entry.entry, service.service)),
+    ),
+  ),
+)
+// DM-325: the branch the product runs by, offered to the auto-update
+const productRef = computed(() => {
+  const product = head.value?.components?.product
+  return product && 'ref' in product ? product.ref : null
+})
+const searchAsked = ref<{ container: string; at: number } | null>(null)
+function searchIn(container: string): void {
+  searchAsked.value = { container, at: Date.now() }
+}
+
+// DM-323 (Б8): the tags of the product's repository now (GitHub), not the
+// box's mirror -- null: not read; `live: false` -- GitHub did not answer
+interface Tags {
+  tags: string[]
+  live: boolean
+  said: string | null
+}
+const tags = ref<Tags | null>(null)
+
+async function loadTags(): Promise<void> {
+  try {
+    tags.value = await api.get<Tags>(apiPath`${base()}/tags`)
+  } catch {
+    tags.value = null
+  }
+}
+
+// DM-323 (Р4): "Copy for AI" -- the server in one text, made by the API
+async function textForAi(): Promise<string> {
+  return api.text(apiPath`${base()}/ai`)
+}
+
 // DM-310: what applying the passport changes on the server.
 async function loadChanges(): Promise<void> {
   try {
@@ -220,11 +313,56 @@ async function intoPassport(all: Record<string, unknown>[]): Promise<void> {
 function openAct(act: Act): void {
   if (act.verb === PASSPORT && act.dialog.field === null && act.dialog.choice === null) {
     applyError.value = null
+    // changed by DM-323 (Р5): the brand's button applies the brand alone
+    brandOnly.value = act.id === 'update-brand'
     applying.value = true
     void loadChanges()
     return
   }
+  // DM-323 (Б8): the product's tags as the repository has them now -- read
+  // first, the window built of them
+  if (act.verb === PASSPORT && act.dialog.choice !== null) {
+    void loadTags().then(() => {
+      open.value = (known.value && productAct(known.value)) ?? act
+    })
+    return
+  }
   open.value = act
+}
+
+// DM-323 (Р5): the rows of the brand alone -- what the passport changes of it,
+// or its slots whose branch has newer code in the box's mirror
+const brandChanges = computed((): Change[] => {
+  const asked = (changes.value?.changes ?? []).filter((c) => c.component.startsWith('brand'))
+  if (asked.length > 0) return asked
+  const brand = head.value?.components?.brand ?? []
+  return brand
+    .filter((slot) => slot.remote && !('unmeasured' in slot.remote) && slot.remote.head)
+    .map((slot) => ({
+      component: `brand ${slot.slot}`,
+      now: shortRelease(releaseOf(slot.release)),
+      will:
+        shortRelease(
+          slot.remote && !('unmeasured' in slot.remote) ? (slot.remote.head?.commit ?? '') : '',
+        ) ?? '',
+    }))
+    .filter((c) => c.now !== c.will)
+})
+
+function closeApply(): void {
+  applying.value = false
+  brandOnly.value = false
+}
+
+async function applyBrand(): Promise<boolean> {
+  applyError.value = null
+  try {
+    await queue('update', [{ component: 'brand' }])
+    return true
+  } catch (failure: unknown) {
+    applyError.value = failure
+    return false
+  }
 }
 
 async function findings(runId: string): Promise<Findings | null> {
@@ -282,6 +420,7 @@ onMounted(async () => {
   void loadKey()
   void loadKept()
   await load()
+  if (mayVerb('verb')) void loadVerbs()
   if (head.value && head.value.role !== 'prod') void loadBranch()
   // DM-310: a passport saved and not applied -- the window at once; and when
   // the passport's page sent the person here to apply
@@ -295,7 +434,10 @@ onMounted(async () => {
     void loadKey()
   }, REFRESH_MS)
 })
-onBeforeUnmount(() => clearInterval(timer))
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  clearTimeout(reading)
+})
 
 // When the last renewal by the timer failed: its end, or null.
 const renewFailed = computed((): string | null => {
@@ -306,6 +448,8 @@ const renewFailed = computed((): string | null => {
 const known = computed((): Known | null => {
   if (!head.value) return null
   return {
+    verbs: verbs.value,
+    tags: tags.value,
     server: head.value,
     buttons: buttons.value,
     releases: releases.value,
@@ -553,13 +697,19 @@ function sslLine(found: FleetServer): string {
           >
             {{ t('comp.instance.put') }}
           </button>
-          <RouterLink
-            class="right"
-            :to="{ name: 'passport', params: { serverId } }"
-            data-test="to-passport"
-            >{{ t('passport.title') }}</RouterLink
-          >
+          <!-- DM-323 (Р4): the server in one text for an AI -->
+          <span class="right">
+            <CopyForAi :load="textForAi" />
+          </span>
+          <RouterLink :to="{ name: 'passport', params: { serverId } }" data-test="to-passport">{{
+            t('passport.title')
+          }}</RouterLink>
         </div>
+        <p v-if="restarting" class="note warn" data-test="restarting">{{ t('restart.note') }}</p>
+        <!-- DM-323 (FIX2 DM-309): the checks the passport turns off -->
+        <p v-if="head.checks_off?.length" class="hint-note warn" data-test="checks-off">
+          {{ t('server.checks_off', { list: head.checks_off.join(', ') }) }}
+        </p>
 
         <div v-if="news" class="news" data-test="machine-news">
           <span class="st ok"></span>
@@ -722,9 +872,20 @@ function sslLine(found: FleetServer): string {
            nothing of what is installed or of actions yet -->
       <ConnectBox v-if="head && head.connected === false" :server-id="serverId" />
       <div v-else-if="head" class="cols">
-        <InstalledBox v-if="known" :known="known" :no-parts="firstInstall" @open="openAct" />
+        <InstalledBox
+          v-if="known"
+          :known="known"
+          :no-parts="firstInstall"
+          @open="openAct"
+          @search="searchIn"
+        />
         <!-- DM-312: a search in the logs of the whole server -->
-        <LogSearch v-if="mayVerb('logs-find')" :queue="queue" />
+        <LogSearch
+          v-if="mayVerb('logs-find')"
+          :queue="queue"
+          :containers="containers"
+          :asked="searchAsked"
+        />
         <section class="box">
           <h2>{{ t('server.actions') }}</h2>
           <p v-if="board.groups.length === 0" class="empty" data-test="no-buttons">
@@ -761,6 +922,26 @@ function sslLine(found: FleetServer): string {
               </div>
             </div>
           </div>
+          <!-- DM-323: the product's commands not read yet -- the person asks -->
+          <p
+            v-if="mayVerb('verb') && installed && installed.state !== 'read'"
+            class="why"
+            data-test="commands-unread"
+          >
+            <template v-if="installed.state === 'reading'"
+              ><span class="spin small"></span>
+              {{ t('server.commands_reading', { ref: installed.ref }) }}</template
+            >
+            <template v-else-if="installed.state === 'unavailable'">{{
+              t('server.commands_unavailable', { ref: installed.ref })
+            }}</template>
+            <template v-else
+              >{{ t('server.commands_unread', { ref: installed.ref }) }}
+              <LiveButton :act="readVerbs" test-id="commands-read">{{
+                t('server.commands_read')
+              }}</LiveButton></template
+            >
+          </p>
           <!-- DM-252: the removal of the server, at the end of the actions -->
           <div v-if="mayRemove && !head.removal" class="remove-line">
             <button
@@ -782,6 +963,14 @@ function sslLine(found: FleetServer): string {
           />
         </section>
       </div>
+
+      <!-- DM-325: the auto-update of a test server -->
+      <AutoUpdateBox
+        v-if="head && head.role === 'test' && head.connected !== false"
+        :server-id="serverId"
+        :editable="mayVerb('update')"
+        :branch="productRef"
+      />
 
       <!-- DM-228: the server's backups, the restore, the manual way -->
       <BackupsBox
@@ -848,13 +1037,14 @@ function sslLine(found: FleetServer): string {
           </div>
         </div>
       </section>
+      <!-- changed by DM-323 (Р5): from the brand's button -- the brand alone -->
       <ApplyWindow
         v-if="applying && head"
-        :version="changes?.version ?? null"
-        :changes="changes?.changes ?? null"
+        :version="brandOnly ? null : (changes?.version ?? null)"
+        :changes="brandOnly ? brandChanges : (changes?.changes ?? null)"
         :error="applyError"
-        :apply="applyPassport"
-        @close="applying = false"
+        :apply="brandOnly ? applyBrand : applyPassport"
+        @close="closeApply"
       />
       <ActionDialog
         v-if="open"

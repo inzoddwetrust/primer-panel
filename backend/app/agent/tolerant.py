@@ -8,9 +8,9 @@ Each such key is taken out of a copy of the body, by the error's ``loc``, and
 the body is read again -- until the model takes it, or refuses it for anything
 else (that refusal stands, as before). A ``loc`` names the member of a tagged
 union between the keys (``reason``/``command-failed``/``x``, measured on the
-models of v0.1.24, again of v0.1.25, of v0.1.26 and of v0.1.27): a step of a
-``loc`` that is no key of the node it is at is that member's tag, and is
-passed over.
+models of v0.1.24, again of v0.1.25, of v0.1.26, of v0.1.27 and of
+v0.1.28): a step of a ``loc`` that is no key of the node it is at is that
+member's tag, and is passed over.
 
 What a box signed is checked on its own bytes, never on what is read here."""
 

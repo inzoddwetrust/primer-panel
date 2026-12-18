@@ -75,6 +75,9 @@ DEPLOY = [
     "key-check",
     "logs-find",
     "logs-tail",
+    # changed by DM-325, by the dispatcher's word (the pin v0.1.28, R14): what
+    # a version declares -- read, of who deploys on the role, as ``doctor``
+    "declared",
 ]
 ALL_BUTTONS = [
     "status",
@@ -99,6 +102,7 @@ ALL_BUTTONS = [
     "logs-find",  # DM-312
     "logs-tail",
     "verb",
+    "declared",  # DM-325
 ]
 
 
@@ -165,7 +169,10 @@ def test_probe_DM_155_no_button_without_permission(world: World) -> None:
     Changed by DM-312, by the dispatcher's word: the machine's DM-309 --
     ``key-check``, ``logs-find``, ``logs-tail`` of who deploys on the role,
     ``test`` on a test server alone, ``stop-run`` no button of the card (the
-    run's page has it)."""
+    run's page has it).
+
+    Changed by DM-325, by the dispatcher's word (the pin v0.1.28, R14): the
+    machine's ``declared`` -- of who deploys on the role, as ``doctor``."""
     test, prod = server(world, "alpha-test"), server(world, "alpha-prod", "prod")
     staff = labels(world, "staff_a", test)  # deploy_test
     assert sorted(staff) == sorted([*READING, *DEPLOY, "test"])
