@@ -76,9 +76,9 @@ export function between(start: string | null, end: string | null): number | null
   return a === null || b === null ? null : (b.getTime() - a.getTime()) / 1000
 }
 
-// "58 секунд" / "2 минуты" -- a length in words (the run's summary); with
-// `short`, the history's "58 с". The form of the word by the number: one /
-// few / many (the Russian rule; English has one and many).
+// "58 seconds" / "2 minutes" -- a length in words (the run's summary); with
+// `short`, the history's "58 s". The form of the word by the number --
+// changed by DM-323 (English alone): one, or many.
 export function lengthLong(seconds: number | null, t: Translate, short = false): string {
   if (short) return length(seconds, t)
   if (seconds === null || !Number.isFinite(seconds)) return ''
@@ -92,10 +92,6 @@ export function lengthLong(seconds: number | null, t: Translate, short = false):
   return t(`w.time.long_${unit}_${form(n)}`, { n })
 }
 
-export function form(n: number): 'one' | 'few' | 'many' {
-  const tens = n % 100
-  const ones = n % 10
-  if (ones === 1 && tens !== 11) return 'one'
-  if (ones >= 2 && ones <= 4 && (tens < 12 || tens > 14)) return 'few'
-  return 'many'
+export function form(n: number): 'one' | 'many' {
+  return n === 1 ? 'one' : 'many'
 }

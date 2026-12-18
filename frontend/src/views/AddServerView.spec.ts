@@ -49,13 +49,11 @@ async function view(answers: Record<string, Answer>) {
   const wrapper = mount(AddServerView, {
     props: { projectId: 'pa' },
     global: {
-      plugins: [pinia, router, createPanelI18n('en')],
+      plugins: [pinia, router, createPanelI18n()],
       provide: {
         [API_CLIENT as symbol]: api.client,
         [RUNTIME_CONFIG as symbol]: {
           apiOrigin: 'https://api.example.com',
-          languages: ['en'],
-          defaultLanguage: 'en',
         },
       },
     },
@@ -270,13 +268,11 @@ describe('a new server by its passport', () => {
     }
     const wrapper = mount(AddServerView, {
       global: {
-        plugins: [pinia, router, createPanelI18n('en')],
+        plugins: [pinia, router, createPanelI18n()],
         provide: {
           [API_CLIENT as symbol]: api.client,
           [RUNTIME_CONFIG as symbol]: {
             apiOrigin: 'https://api.example.com',
-            languages: ['en'],
-            defaultLanguage: 'en',
           },
         },
       },

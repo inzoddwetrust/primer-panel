@@ -37,14 +37,11 @@ async function page(client: ApiClient) {
   await store.load(client)
   const wrapper = mount(MeView, {
     global: {
-      plugins: [pinia, router, createPanelI18n('en')],
-      // changed by DM-229: the instance's languages, for the choice of one
+      plugins: [pinia, router, createPanelI18n()],
       provide: {
         [API_CLIENT as symbol]: client,
         [RUNTIME_CONFIG as symbol]: {
           apiOrigin: 'https://api.example.com',
-          languages: ['en', 'ru'],
-          defaultLanguage: 'en',
         },
       },
     },
@@ -111,30 +108,5 @@ describe('the page of the person', () => {
     expect(wrapper.get('[data-test="error-class"]').text()).toBe('unavailable')
     expect(store.me).not.toBeNull()
     expect(router.currentRoute.value.name).not.toBe('login')
-  })
-
-  it('keeps the language the person chooses and shows the page in it (DM-229)', async () => {
-    const asked: { method: string; body: unknown }[] = []
-    const client = createApiClient({
-      origin: 'https://api.example.com',
-      fetchFn: vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
-        const method = init?.method ?? 'GET'
-        asked.push({ method, body: init?.body ? JSON.parse(String(init.body)) : undefined })
-        const language = method === 'PATCH' ? 'ru' : null
-        return new Response(JSON.stringify({ ...ME, language }))
-      }) as unknown as typeof fetch,
-    })
-    const { wrapper } = await page(client)
-    const buttons = wrapper.get('[data-test="language"]').findAll('button')
-    // every language of the instance, named in itself
-    expect(buttons.map((b) => b.text())).toEqual(['English', 'Русский'])
-    await wrapper.get('[data-test="language-ru"]').trigger('click')
-    await flushPromises()
-    expect(asked.filter((a) => a.method === 'PATCH').map((a) => a.body)).toEqual([
-      { language: 'ru' },
-    ])
-    expect(document.documentElement.lang).toBe('ru')
-    expect(wrapper.get('[data-test="language"] h2').text()).toBe(BUILT_IN.ru?.me.language)
-    expect(wrapper.get('[data-test="language-ru"]').classes()).toContain('main')
   })
 })

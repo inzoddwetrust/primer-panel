@@ -35,7 +35,7 @@ async function shown(given: Wait, serverId?: string) {
   await router.push('/projects')
   const wrapper = mount(KeyWait, {
     props: serverId ? { wait: given, serverId } : { wait: given },
-    global: { plugins: [router, createPanelI18n('en')] },
+    global: { plugins: [router, createPanelI18n()] },
   })
   await flushPromises()
   return wrapper
@@ -70,7 +70,7 @@ describe('a wait for a key', () => {
     expect(wrapper.get('[data-test="key-hint"]').text()).toContain('with write access')
     expect(wrapper.get('[data-test="key-why"]').text()).toBe('types of the frontend')
     expect(wrapper.find('[data-test="key-until"]').exists()).toBe(false)
-    expect(wrapper.get('[data-test="key-no-wait"]').text()).toContain('next run')
+    expect(wrapper.get('[data-test="key-no-wait"]').text()).toContain('next action')
     expect(waitsUntil(wait({ wait_s: 0 }))).toBeNull()
   })
 

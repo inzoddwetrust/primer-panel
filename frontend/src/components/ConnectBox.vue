@@ -117,7 +117,8 @@ onBeforeUnmount(() => {
         <span class="spin small" aria-hidden="true"></span>{{ t('connect.passport_wait') }}
       </li>
       <li v-if="now?.install" data-test="step-install">
-        <span class="spin small" aria-hidden="true"></span>{{ t('connect.installing') }}{{ ' ' }}
+        <!-- changed by DM-323: the installation's progress is a link, no spinner -->
+        <span class="cdot run" aria-hidden="true"></span>{{ t('connect.installing') }}{{ ' ' }}
         <RouterLink
           v-if="install?.run_id"
           :to="{ name: 'run', params: { serverId, runId: install.run_id } }"
@@ -173,6 +174,9 @@ onBeforeUnmount(() => {
 }
 .cdot.ok {
   background: var(--ok);
+}
+.cdot.run {
+  background: var(--ac);
 }
 .spin.small {
   width: 12px;

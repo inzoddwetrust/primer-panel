@@ -86,6 +86,9 @@ describe('a project’s people and invites', () => {
     // the admin's own row: no buttons, only the superadmin changes an admin
     expect(wrapper.find('[data-test="member-99"] [data-test="edit"]').exists()).toBe(false)
     // invites: the admin's permissions, no "an admin"
+    // changed by DM-323 (the owner's word, Б2): the invitation's form is in a
+    // window -- opened by its button first; what it offers is the same
+    await wrapper.get('[data-test="invite-open"]').trigger('click')
     const offered = wrapper
       .findAll('[data-test="invite-form"] label[data-test^="invite-perm-"]')
       .map((label) => label.attributes('data-test'))
@@ -144,6 +147,7 @@ describe('a project’s people and invites', () => {
       me(true, []),
       answers({ 'POST /api/v1/projects/pa/invites': { token: 'tok-1', invite: {} } }),
     )
+    await wrapper.get('[data-test="invite-open"]').trigger('click')
     expect(wrapper.find('[data-test="invite-admin"]').exists()).toBe(true)
     await wrapper.get('[data-test="invite-form"]').trigger('submit')
     await flushPromises()
@@ -219,6 +223,7 @@ describe('a project’s people and invites', () => {
 
   it('keeps "appoint an admin" inactive until a person is chosen (DM-221)', async () => {
     const { wrapper, asked } = await page(ProjectView, { projectId: 'pa' }, me(true, []), answers())
+    await wrapper.get('[data-test="appoint-open"]').trigger('click')
     const button = wrapper.get('[data-test="appoint-submit"]')
     expect(button.attributes('disabled')).toBeDefined()
     await wrapper.get('[data-test="appoint"]').trigger('submit')
@@ -230,6 +235,7 @@ describe('a project’s people and invites', () => {
 
   it('says each right by its words, never by its code (DM-221)', async () => {
     const { wrapper } = await page(ProjectView, { projectId: 'pa' }, me(true, []), answers())
+    await wrapper.get('[data-test="invite-open"]').trigger('click')
     const box = wrapper.get('[data-test="invite-form"]').text()
     expect(box).toContain(BUILT_IN.en?.w.perm.deploy_prod.title)
     expect(box).not.toContain('deploy_prod')
@@ -249,6 +255,7 @@ describe('a project’s people and invites', () => {
         me(true, []),
         answers({ 'POST /api/v1/projects/pa/invites': { token: 'tok-1', invite: {} } }),
       )
+      await wrapper.get('[data-test="invite-open"]').trigger('click')
       const options = wrapper.findAll('[data-test="invite-ttl"] option')
       expect(options.map((o) => o.text())).toEqual([
         BUILT_IN.en?.invites.days_1,

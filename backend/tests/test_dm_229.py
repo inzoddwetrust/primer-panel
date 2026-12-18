@@ -1,6 +1,7 @@
 """What the server's page and the run's screen read (DM-229): one command of a
 server, the copies of its databases and its releases from its verdicts, the
-entries of its stacks, the facts of a run's verdict, the person's language.
+entries of its stacks, the facts of a run's verdict (the person's language --
+gone with DM-323).
 
 The SQL of these tests carries the tests' own values only."""
 # ruff: noqa: S608
@@ -11,14 +12,11 @@ import uuid
 from alembic import command
 
 from tests.conftest import (
-    FRONTEND_ORIGIN,
-    SUPERADMIN_ID,
     alembic_config,
     execute,
     query_scalar,
 )
 from tests.people import World
-from tests.signin import SignIn
 from tests.test_fleet import server as fleet_server
 from tests.test_fleet import snapshot
 from tests.test_server_card import queue, server
@@ -458,65 +456,39 @@ def test_a_verdict_that_is_no_doctor_has_no_doctor_diff(world: World) -> None:
 
 
 # --- the person's language ----------------------------------------------------
+# Changed by DM-323, by the dispatcher's word (the owner's 08.12, 16.12: no
+# Russian): the Panel speaks English alone -- no person's language, no route
+# to choose one, no column.
 
 
-def test_the_person_s_language_is_kept(world: World) -> None:
+def test_no_person_s_language_any_more(world: World) -> None:
     me = world.call("staff_a", "GET", "/api/v1/me", expect=200)
-    assert isinstance(me, dict) and me["language"] is None
-    made = world.call("staff_a", "PATCH", "/api/v1/me", {"language": "ru"}, expect=200)
-    assert isinstance(made, dict) and made["language"] == "ru"
-    me = world.call("staff_a", "GET", "/api/v1/me", expect=200)
-    assert isinstance(me, dict) and me["language"] == "ru"
-    # another person's is not touched
-    other = world.call("admin_a", "GET", "/api/v1/me", expect=200)
-    assert isinstance(other, dict) and other["language"] is None
-    # back to none: the browser's
-    world.call("staff_a", "PATCH", "/api/v1/me", {"language": None}, expect=200)
-    me = world.call("staff_a", "GET", "/api/v1/me", expect=200)
-    assert isinstance(me, dict) and me["language"] is None
-
-
-def test_a_language_that_is_no_code_is_refused(world: World) -> None:
-    for bad in ("", "RU", "russian", "r", "ru-RU", 5):
-        world.call("staff_a", "PATCH", "/api/v1/me", {"language": bad}, expect=422)
-    world.call("staff_a", "PATCH", "/api/v1/me", {"other": "x"}, expect=422)
-    assert (
-        query_scalar(world.url, "SELECT count(*) FROM users WHERE language IS NOT NULL")
-        == 0
-    )
-
-
-def test_a_sign_in_after_the_choice_keeps_it(signin: SignIn) -> None:
-    """The sign-in writes the person's name and username; the language, a
-    column of the same row, stays."""
-    assert signin.login("laptop", SUPERADMIN_ID) == {"signed_in": "yes"}
-    chosen = signin.request(
-        "laptop",
-        "PATCH",
-        "/api/v1/me",
-        json={"language": "en"},
-        headers={"Origin": FRONTEND_ORIGIN},
-    )
-    assert chosen.status_code == 200, chosen.text
-    assert signin.login("phone", SUPERADMIN_ID) == {"signed_in": "yes"}
-    assert signin.me("phone").json()["language"] == "en"
-    assert signin.me("laptop").json()["language"] == "en"
-
-
-def test_the_language_column_goes_down_and_up(migrated_db: str) -> None:
-    command.downgrade(alembic_config(), "0004")
+    assert isinstance(me, dict) and "language" not in me
+    world.call("staff_a", "PATCH", "/api/v1/me", {"language": "en"}, expect=405)
     assert (
         query_scalar(
-            migrated_db,
+            world.url,
             "SELECT count(*) FROM information_schema.columns "
             "WHERE table_name = 'users' AND column_name = 'language'",
         )
         == 0
     )
-    command.upgrade(alembic_config(), "head")
+
+
+def test_the_language_column_goes_down_and_up(migrated_db: str) -> None:
+    """Migration 0013 takes the column away; down brings it back empty, up
+    takes it again."""
+    column = (
+        "SELECT count(*) FROM information_schema.columns "
+        "WHERE table_name = 'users' AND column_name = 'language'"
+    )
+    command.downgrade(alembic_config(), "0012")
+    assert query_scalar(migrated_db, column) == 1
     execute(
         migrated_db,
         "INSERT INTO users (id, telegram_id, language) VALUES "
         "('00000000-0000-0000-0000-000000000001', 1, 'en')",
     )
-    assert query_scalar(migrated_db, "SELECT language FROM users") == "en"
+    command.upgrade(alembic_config(), "head")
+    assert query_scalar(migrated_db, column) == 0
+    assert query_scalar(migrated_db, "SELECT count(*) FROM users") == 1

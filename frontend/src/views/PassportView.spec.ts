@@ -133,9 +133,13 @@ describe('a passport replaced, and the secrets the machine lacked (DM-244)', () 
       [PASSPORT]: { ...ready(), missing: ['comms.ZOOM_SECRET', 'comms.ZOOM_KEY'] },
       [SECRET_PUT]: { version: 8 },
     })
-    expect(wrapper.get('[data-test="missing"]').text()).toContain(
+    // changed by DM-323: the page says it, the window takes the values
+    expect(wrapper.get('[data-test="missing-note"]').text()).toContain(
       BUILT_IN.en?.passport.missing_title,
     )
+    expect(wrapper.find('[data-test="missing"]').exists()).toBe(false)
+    await wrapper.get('[data-test="missing-open"]').trigger('click')
+    expect(wrapper.get('[data-test="missing"]').attributes('role')).toBe('dialog')
     await wrapper.get('[data-test="ask-comms.ZOOM_SECRET"] input').setValue('z'.repeat(20))
     await wrapper.get('[data-test="ask-comms.ZOOM_KEY"] input').setValue('k'.repeat(20))
     await wrapper.get('[data-test="missing-save"]').trigger('click')
@@ -461,7 +465,8 @@ describe('a secret on the page', () => {
     expect(JSON.stringify(state['secret'] ?? null)).not.toContain(SECRET)
   })
 
-  it('asks an empty secret on its row; the typed value outlives a reload (DM-246)', async () => {
+  // changed by DM-323: "Set" on its row opens its window (no field on the row)
+  it('asks an empty secret by "Set" in a window; the typed value outlives a reload (DM-246)', async () => {
     window.sessionStorage.clear()
     const withEmpty = {
       ...ready(),
@@ -474,18 +479,24 @@ describe('a secret on the page', () => {
     const first = await open({ [PASSPORT]: withEmpty })
     const row = () => first.wrapper.get('[data-test="secret-alpha.ZOOM_CLIENT_SECRET"]')
     expect(row().find('[data-test="replace"]').exists()).toBe(false)
-    await row().get('[data-test="inline-value"]').setValue('typed-zoom-0123456789')
-    first.wrapper.unmount()
-    // a reload: the field holds what was typed
-    const again = await open({ [PASSPORT]: withEmpty, [SECRET_PUT]: { version: NEXT } })
-    const field = again.wrapper.get(
-      '[data-test="secret-alpha.ZOOM_CLIENT_SECRET"] [data-test="inline-value"]',
+    expect(row().find('input').exists()).toBe(false)
+    await row().get('[data-test="set-secret"]').trigger('click')
+    expect(first.wrapper.get('[data-test="secret-window"] [data-test="window-title"]').text()).toBe(
+      'alpha.ZOOM_CLIENT_SECRET',
     )
-    expect((field.element as HTMLInputElement).value).toBe('typed-zoom-0123456789')
+    await first.wrapper.get('[data-test="secret-value"]').setValue('typed-zoom-0123456789')
+    first.wrapper.unmount()
+    // a reload: the window holds what was typed
+    const again = await open({ [PASSPORT]: withEmpty, [SECRET_PUT]: { version: NEXT } })
     expect(again.wrapper.get('[data-test="secret-comms.MAILGUN_API_KEY"]').text()).toContain(
       'switched off',
     )
-    await again.wrapper.get('[data-test="inline-save"]').trigger('click')
+    await again.wrapper
+      .get('[data-test="secret-alpha.ZOOM_CLIENT_SECRET"] [data-test="set-secret"]')
+      .trigger('click')
+    const field = again.wrapper.get('[data-test="secret-value"]')
+    expect((field.element as HTMLInputElement).value).toBe('typed-zoom-0123456789')
+    await again.wrapper.get('[data-test="secret-form"]').trigger('submit')
     await flushPromises()
     expect(again.asked.filter((a) => a.method === 'PUT').map((a) => a.body)).toEqual([
       { base: BASE, stack: 'alpha', key: 'ZOOM_CLIENT_SECRET', value: 'typed-zoom-0123456789' },

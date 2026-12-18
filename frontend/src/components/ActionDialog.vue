@@ -25,6 +25,12 @@ const dialog = computed(() => props.act.dialog)
 const choice = ref<string | null>(dialog.value.choice?.initial ?? null)
 const chosenMany = ref<string[]>(dialog.value.choice?.options.map((o) => o.value) ?? [])
 const typed = ref(dialog.value.field?.initial ?? '')
+// DM-323: the fields typed by name (a product command's `args`) and the
+// server's name typed for a destructive one
+const values = ref<Record<string, string>>(
+  Object.fromEntries((dialog.value.fields ?? []).map((f) => [f.name, ''])),
+)
+const named = ref('')
 const understood = ref(false)
 const error = ref<unknown>(null)
 const root = ref<HTMLElement | null>(null)
@@ -43,6 +49,8 @@ const typedWell = computed(() => {
 const ready = computed(
   () =>
     (!dialog.value.dangerous || understood.value) &&
+    (dialog.value.fields ?? []).every((f) => (values.value[f.name] ?? '') !== '') &&
+    (dialog.value.typeName === undefined || named.value === dialog.value.typeName) &&
     typedWell.value &&
     (dialog.value.choice === null ||
       (dialog.value.many
@@ -54,8 +62,8 @@ async function go(): Promise<boolean> {
   error.value = null
   try {
     const all = dialog.value.many
-      ? chosenMany.value.map((value) => dialog.value.args(value, typed.value))
-      : [dialog.value.args(choice.value, typed.value)]
+      ? chosenMany.value.map((value) => dialog.value.args(value, typed.value, values.value))
+      : [dialog.value.args(choice.value, typed.value, values.value)]
     await props.queue(props.act.verb, all)
     return true
   } catch (failure: unknown) {
@@ -136,6 +144,30 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
             data-test="dialog-field"
           />
           <p class="mu" data-test="dialog-field-hint">{{ say(dialog.field.hint) }}</p>
+        </template>
+        <template v-for="f in dialog.fields ?? []" :key="f.name">
+          <label class="lab" :for="`a-${act.id}-${f.name}`">{{ say(f.label) }}</label>
+          <input
+            :id="`a-${act.id}-${f.name}`"
+            v-model="values[f.name]"
+            class="field mono"
+            autocomplete="off"
+            spellcheck="false"
+            :data-test="`dialog-arg-${f.name}`"
+          />
+        </template>
+        <template v-if="dialog.typeName !== undefined">
+          <label class="lab" :for="`n-${act.id}`">{{
+            t('act.dialog.type_name', { name: dialog.typeName })
+          }}</label>
+          <input
+            :id="`n-${act.id}`"
+            v-model="named"
+            class="field"
+            autocomplete="off"
+            :aria-invalid="named !== '' && named !== dialog.typeName"
+            data-test="dialog-name"
+          />
         </template>
         <p
           v-for="(line, i) in dialog.chosen ? dialog.chosen(choice) : []"

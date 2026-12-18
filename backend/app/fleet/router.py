@@ -40,6 +40,7 @@ from app.fleet.reasons import (
     services,
     stacks,
 )
+from app.ops.passport import checked, switched
 from app.passports.models import Passport
 from app.projects.models import Project, Server
 from app.runs.who import SELF_UPDATE, MachineUpdate
@@ -143,6 +144,11 @@ class Removal(BaseModel):
     result: str | None
 
 
+class Stale(BaseModel):
+    until: str
+    verb: str
+
+
 class FleetServer(BaseModel):
     id: uuid.UUID
     name: str
@@ -177,6 +183,13 @@ class FleetServer(BaseModel):
     components: dict[str, object] | None = None
     machine_parts: list[dict[str, object]] | dict[str, object] | None = None
     reasons: list[RedReason]
+    # DM-323 (one truth after "up"): the newest green verified run that changes
+    # what runs ended after the box last measured itself -- until it sends
+    # fresh data its components are "updating", not the versions it measured
+    stale: Stale | None = None
+    # DM-323: the checks of the machine the passport turns off -- the card's
+    # alone (None in the fleet's list)
+    checks_off: list[str] | None = None
 
 
 def _snapshot(
@@ -278,6 +291,12 @@ async def server_card(
         [(found.server, found.scope.project, state)],
         await _newest(core),
     )
+    passport = await found.scope.session.scalar(
+        select(Passport.text).where(Passport.server_id == found.server.id)
+    )
+    if passport is not None:
+        given = switched(checked(passport.encode()).data)
+        head.checks_off = sorted(name for name, on in given.items() if on == "off")
     return head
 
 
@@ -446,6 +465,58 @@ async def _machine_updates(
     }
 
 
+STALE_VERBS = ("self-update", "update", "deploy", "install", "rollback", "reinstall")
+"""The verbs whose green run changes what runs on the box (DM-323)."""
+
+
+def _moment(text: str | None) -> datetime | None:
+    if text is None:
+        return None
+    try:
+        found = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return found if found.tzinfo is not None else found.replace(tzinfo=UTC)
+
+
+async def _changing(
+    session: AsyncSession, ids: list[uuid.UUID]
+) -> dict[uuid.UUID, Stale]:
+    """The newest green verified run of each server that changes what runs."""
+    finished = cast(Verdict.body["finished"].astext, TIMESTAMP(timezone=True))
+    rows = await session.execute(
+        select(
+            Verdict.server_id,
+            Verdict.body["finished"].astext,
+            Verdict.body["verb"].astext,
+        )
+        .where(
+            Verdict.server_id.in_(ids),
+            Verdict.verified.is_(True),
+            Verdict.body["result"].astext == "green",
+            Verdict.body["verb"].astext.in_(STALE_VERBS),
+        )
+        .ext(distinct_on(Verdict.server_id))
+        .order_by(Verdict.server_id, finished.desc(), Verdict.run_id.desc())
+    )
+    return {
+        server_id: Stale(until=ended, verb=verb)
+        for server_id, ended, verb in rows.all()
+        if isinstance(ended, str) and isinstance(verb, str)
+    }
+
+
+def stale_of(changed: Stale | None, measured_at: str | None) -> Stale | None:
+    """``changed`` when it ended after the box's measure (none -- not
+    measured yet: stale too); else ``None``."""
+    if changed is None:
+        return None
+    ended, measured = _moment(changed.until), _moment(measured_at)
+    if ended is None:
+        return None
+    return changed if measured is None or ended > measured else None
+
+
 async def describe(
     session: AsyncSession,
     rows: Sequence[tuple[Server, Project, ServerState | None]],
@@ -477,6 +548,7 @@ async def describe(
     updates = await _machine_updates(session, ids)
     copies = await _old_copies(session, ids)
     removals = await _removals(session, [s for s, _, _ in rows])
+    changing = await _changing(session, ids)
     now = datetime.now(UTC)
     fleet: list[FleetServer] = []
     for server, project, state in rows:
@@ -533,6 +605,10 @@ async def describe(
                 ssl=_ssl(server.id, snapshot),
                 measured_at=None if snapshot is None else snapshot.measured_at,
                 reasons=found,
+                stale=stale_of(
+                    changing.get(server.id),
+                    None if snapshot is None else snapshot.measured_at,
+                ),
             )
         )
     return fleet

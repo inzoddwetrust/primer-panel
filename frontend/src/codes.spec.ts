@@ -5,12 +5,9 @@ import { codeText, CODES, paramsOf } from './codes'
 // the parameters presented as the machine presents them.
 
 describe('the words of a code', () => {
-  it('fill the template with the values, in the language asked', () => {
+  it('fill the template with the values, in English', () => {
     expect(codeText('en', 'build:no-image', { service: 'app', commit: 'abc' })).toBe(
       'no image of app at abc after the build',
-    )
-    expect(codeText('ru', 'build:no-image', { service: 'app', commit: 'abc' })).toBe(
-      'после сборки нет образа app на abc',
     )
   })
 

@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import PanelBackups from '../components/PanelBackups.vue'
 import LiveButton from '../components/LiveButton.vue'
+import ModalWindow from '../components/ModalWindow.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { storeToRefs } from 'pinia'
 import { useApi } from '../api/client'
 import type { Project } from '../access'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
-import type { FleetServer } from '../fleet'
+import { attentionOf, type FleetServer } from '../fleet'
 import { useMeStore } from '../stores/me'
 
 // The projects (DM-152), as the mockup "Проекты" the owner approved (changed
@@ -108,9 +109,24 @@ onMounted(load)
               <span v-if="project.archived_at" class="pill"
                 ><i></i>{{ t('projects.archived') }}</span
               >
-              <span v-else-if="mine(project).some((s) => s.reasons.length > 0)" class="pill warn"
-                ><i></i>{{ t('w.state.attention') }}</span
-              >
+              <!-- changed by DM-323: what needs attention, server by server, said;
+                   an update of the machine alone is no reason -->
+              <template v-else-if="mine(project).some((s) => attentionOf(s).length > 0)">
+                <span class="pill warn"><i></i>{{ t('w.state.attention') }}</span>
+                <div
+                  v-for="server in mine(project).filter((s) => attentionOf(s).length > 0)"
+                  :key="server.id"
+                  class="mu small"
+                  :data-test="`attention-${server.name}`"
+                >
+                  {{ server.name }}:
+                  {{
+                    attentionOf(server)
+                      .map((reason) => t(`w.reason.${reason}`))
+                      .join(', ')
+                  }}
+                </div>
+              </template>
               <span v-else-if="mine(project).length" class="pill ok"
                 ><i></i>{{ t('w.state.ok') }}</span
               >
@@ -125,40 +141,47 @@ onMounted(load)
         {{ t('projects.new') }}
       </button>
     </div>
-    <section v-if="me?.is_superadmin && opened" class="box">
-      <h2>
-        {{ t('projects.new') }} <span class="r tag">{{ t('projects.owner_only') }}</span>
-      </h2>
+    <!-- changed by DM-323: a window in the middle of the screen -->
+    <ModalWindow
+      v-if="me?.is_superadmin && opened"
+      :title="t('projects.new')"
+      test-id="new-project-window"
+      @close="opened = false"
+    >
       <form data-test="new-project" @submit.prevent="create">
-        <div class="f">
-          <label for="pname">{{ t('projects.name') }}</label>
-          <input id="pname" v-model="form.name" type="text" data-test="name" />
-          <small>{{ t('projects.name_hint') }}</small>
+        <div class="mb">
+          <p class="mu">{{ t('projects.owner_only') }}</p>
+          <div class="f">
+            <label for="pname">{{ t('projects.name') }}</label>
+            <input id="pname" v-model="form.name" class="field" type="text" data-test="name" />
+            <small>{{ t('projects.name_hint') }}</small>
+          </div>
+          <div class="f">
+            <label for="pslug">{{ t('projects.slug') }}</label>
+            <input id="pslug" v-model="form.slug" class="field" type="text" data-test="slug" />
+            <small>{{ t('projects.slug_hint') }}</small>
+          </div>
+          <div class="f">
+            <label for="pkind">{{ t('projects.kind') }}</label>
+            <select id="pkind" v-model="form.kind" class="field" data-test="kind">
+              <option value="product">{{ t('projects.kind_product_long') }}</option>
+              <option value="service">{{ t('projects.kind_service_long') }}</option>
+            </select>
+          </div>
+          <div class="f">
+            <label for="prepo">{{ t('projects.repo') }}</label>
+            <input
+              id="prepo"
+              v-model="form.repo"
+              class="field"
+              type="text"
+              data-test="repo"
+              :placeholder="t('projects.repo_example')"
+            />
+            <small>{{ t('projects.repo_hint') }}</small>
+          </div>
         </div>
-        <div class="f">
-          <label for="pslug">{{ t('projects.slug') }}</label>
-          <input id="pslug" v-model="form.slug" type="text" data-test="slug" />
-          <small>{{ t('projects.slug_hint') }}</small>
-        </div>
-        <div class="f">
-          <label for="pkind">{{ t('projects.kind') }}</label>
-          <select id="pkind" v-model="form.kind" data-test="kind">
-            <option value="product">{{ t('projects.kind_product_long') }}</option>
-            <option value="service">{{ t('projects.kind_service_long') }}</option>
-          </select>
-        </div>
-        <div class="f">
-          <label for="prepo">{{ t('projects.repo') }}</label>
-          <input
-            id="prepo"
-            v-model="form.repo"
-            type="text"
-            data-test="repo"
-            :placeholder="t('projects.repo_example')"
-          />
-          <small>{{ t('projects.repo_hint') }}</small>
-        </div>
-        <div class="actions grp">
+        <div class="mf">
           <LiveButton look="main" :act="create" :disabled="!filled" test-id="create">
             {{ t('projects.create') }}
           </LiveButton>
@@ -167,8 +190,15 @@ onMounted(load)
           </button>
         </div>
       </form>
-    </section>
+    </ModalWindow>
     <!-- DM-228: the Panel's own backups, the owner's (beside the projects he makes) -->
     <PanelBackups v-if="me?.is_superadmin" />
   </main>
 </template>
+
+<style scoped>
+.small {
+  font-size: 12px;
+  margin-top: 4px;
+}
+</style>

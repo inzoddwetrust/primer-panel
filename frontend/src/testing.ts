@@ -62,14 +62,11 @@ export async function page(
   const wrapper = mount(component, {
     props,
     global: {
-      plugins: [pinia, router, createPanelI18n('en')],
-      // changed by DM-229: the instance's languages, for "my profile"
+      plugins: [pinia, router, createPanelI18n()],
       provide: {
         [API_CLIENT as symbol]: api.client,
         [RUNTIME_CONFIG as symbol]: {
           apiOrigin: 'https://api.example.com',
-          languages: ['en', 'ru'],
-          defaultLanguage: 'en',
         },
       },
     },

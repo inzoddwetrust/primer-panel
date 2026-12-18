@@ -7,7 +7,8 @@ import { BUILT_IN } from './texts'
 // Changed by DM-151: the page starts the router -- `/` loads the person from
 // the API with the session cookie and goes to the sign-in without one.
 // Changed by DM-154: `/` is the fleet; the person is `/me`.
-const CONFIG = '{"apiBaseUrl":"https://api.example.com","languages":"en,ru","defaultLanguage":"ru"}'
+// changed by DM-323: the API's origin alone
+const CONFIG = '{"apiBaseUrl":"https://api.example.com"}'
 const ME =
   '{"user":{"id":"u1","telegram_id":123456789,"first_name":"Anna","username":"anna"},' +
   '"is_superadmin":true,"projects":[],"panel_grants":[]}'
@@ -54,24 +55,10 @@ describe('the page', () => {
     expect(asked.map((a) => a.url)).toEqual(['/config.json', 'https://api.example.com/api/v1/me'])
     expect(asked[1]?.credentials).toBe('include')
     expect(app.querySelector('[data-test="superadmin"]')?.textContent).toBe(
-      BUILT_IN.ru?.me.superadmin,
-    )
-    expect(document.documentElement.lang).toBe('ru')
-  })
-
-  it('shows the page in the language the person chose, when the instance has it (DM-229)', async () => {
-    const chosen = (language: string) =>
-      new Response(JSON.stringify({ ...JSON.parse(ME), language }))
-    const { app } = await page('/me', chosen('en'))
-    await vi.waitFor(() => expect(app.querySelector('[data-test="me"]')).not.toBeNull())
-    expect(document.documentElement.lang).toBe('en')
-    expect(app.querySelector('[data-test="superadmin"]')?.textContent).toBe(
       BUILT_IN.en?.me.superadmin,
     )
-    // the pair: a language the instance does not turn on is not taken
-    const other = await page('/me', chosen('de'))
-    await vi.waitFor(() => expect(other.app.querySelector('[data-test="me"]')).not.toBeNull())
-    expect(document.documentElement.lang).toBe('ru')
+    // changed by DM-323: English alone, whatever the browser speaks
+    expect(document.documentElement.lang).toBe('en')
   })
 
   it('goes to the sign-in without a session', async () => {

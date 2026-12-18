@@ -5,6 +5,7 @@ import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ApiErrorNote from './ApiErrorNote.vue'
 import LiveButton from './LiveButton.vue'
+import ModalWindow from './ModalWindow.vue'
 import { codeText } from '../codes'
 
 // "Сменить роль" (DM-252, the owner's alone): test <-> prod, the passport with
@@ -44,17 +45,19 @@ async function change(): Promise<boolean> {
 </script>
 
 <template>
-  <section class="box role" role="dialog" data-test="role-box">
-    <b>{{ t('role.title') }}</b>
-    <p data-test="role-from-to">
-      {{ t('role.from_to', { from: t(`w.role.${role}`), to: t(`w.role.${to}`) }) }}
-    </p>
-    <p class="mu">{{ t(`role.means_${to}`) }}</p>
-    <ul v-if="rules.length" class="err" data-test="role-rules">
-      <li v-for="rule in rules" :key="rule">{{ rule }}</li>
-    </ul>
-    <ApiErrorNote v-else-if="error" :error="error" />
-    <div class="btns">
+  <!-- changed by DM-323: a window in the middle of the screen -->
+  <ModalWindow :title="t('role.title')" test-id="role-box" @close="emit('close')">
+    <div class="mb role">
+      <p data-test="role-from-to">
+        {{ t('role.from_to', { from: t(`w.role.${role}`), to: t(`w.role.${to}`) }) }}
+      </p>
+      <p class="mu">{{ t(`role.means_${to}`) }}</p>
+      <ul v-if="rules.length" class="err" data-test="role-rules">
+        <li v-for="rule in rules" :key="rule">{{ rule }}</li>
+      </ul>
+      <ApiErrorNote v-else-if="error" :error="error" />
+    </div>
+    <div class="mf">
       <LiveButton look="main" :act="change" :busy="t('live.saving')" test-id="role-go">{{
         t('role.go')
       }}</LiveButton>
@@ -62,15 +65,5 @@ async function change(): Promise<boolean> {
         {{ t('common.cancel') }}
       </button>
     </div>
-  </section>
+  </ModalWindow>
 </template>
-
-<style scoped>
-.role {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px;
-  margin-bottom: 16px;
-}
-</style>

@@ -12,7 +12,7 @@ COPY . .
 RUN npm run build
 
 FROM nginx:1.30.6-alpine@sha256:47928bf67eb62a1863cb08d9ecb52d3e704304ba614eaee17884204677702951 AS runtime
-ENV NGINX_ENVSUBST_FILTER="^(API_BASE_URL|LANGUAGES|DEFAULT_LANGUAGE)$"
+ENV NGINX_ENVSUBST_FILTER="^(API_BASE_URL)$"
 RUN rm /etc/nginx/conf.d/default.conf
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /src/dist /usr/share/nginx/html

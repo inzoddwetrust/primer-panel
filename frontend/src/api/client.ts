@@ -65,6 +65,8 @@ export interface ApiClient {
   put<T>(path: Path, body?: unknown): Promise<T>
   // DM-246 (G6): a request given LONG_TIMEOUT_MS
   long<T>(method: HttpMethod, path: Path, body?: unknown): Promise<T>
+  // DM-323: a GET whose answer is text/plain ("Copy for AI")
+  text(path: Path): Promise<string>
 }
 
 export interface ClientOptions {
@@ -97,8 +99,9 @@ export function createApiClient(options: ClientOptions): ApiClient {
     path: Path,
     body?: unknown,
     limitMs: number = timeoutMs,
+    plain = false,
   ): Promise<T> {
-    const headers: Record<string, string> = { Accept: 'application/json' }
+    const headers: Record<string, string> = { Accept: plain ? 'text/plain' : 'application/json' }
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json'
     }
@@ -125,6 +128,9 @@ export function createApiClient(options: ClientOptions): ApiClient {
     const requestId = response.headers.get('X-Request-ID')
     if (response.status === 401) {
       options.onUnauthorized?.()
+    }
+    if (plain && response.ok) {
+      return (await response.text()) as T
     }
     if (response.status === 204) {
       return undefined as T
@@ -153,6 +159,7 @@ export function createApiClient(options: ClientOptions): ApiClient {
     put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
     long: <T>(method: HttpMethod, path: string, body?: unknown) =>
       request<T>(method, path, body, LONG_TIMEOUT_MS),
+    text: (path: string) => request<string>('GET', path, undefined, timeoutMs, true),
   }
 }
 

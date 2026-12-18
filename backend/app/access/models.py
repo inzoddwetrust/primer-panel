@@ -31,9 +31,6 @@ from app.core.database import Base
 
 class User(Base):
     __tablename__ = "users"
-    __table_args__ = (
-        CheckConstraint("language ~ '^[a-z]{2,3}$'", name="ck_users_language"),
-    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     telegram_id: Mapped[int] = mapped_column(BigInteger, unique=True)
@@ -46,8 +43,6 @@ class User(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     deactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # DM-229: the language the person chose; None -- the browser's
-    language: Mapped[str | None] = mapped_column(String(8))
 
 
 class Membership(Base):

@@ -20,8 +20,6 @@ export interface Me {
   is_superadmin: boolean
   projects: ProjectAccess[]
   panel_grants: string[]
-  // DM-229: the language the person chose; null -- none, the browser's
-  language?: string | null
   // DM-246: the name of the GitHub repository of the passports' copies
   store?: string
 }

@@ -28,7 +28,7 @@ const API = 'https://api.example.com'
 const ME =
   '{"user":{"id":"u1","telegram_id":123456789,"first_name":"Anna","username":"anna"},' +
   '"is_superadmin":true,"projects":[],"panel_grants":[]}'
-const CONFIG = `{"apiBaseUrl":"${API}","languages":"en","defaultLanguage":"en"}`
+const CONFIG = `{"apiBaseUrl":"${API}"}`
 const RUN_PAGE = JSON.stringify({
   run_id: RUN,
   server_name: 'alpha-test',
@@ -271,10 +271,10 @@ describe('a screen given a parameter off its form asks nothing of it', () => {
     const wrapper = mount(view, {
       props,
       global: {
-        plugins: [pinia, router, createPanelI18n('en')],
+        plugins: [pinia, router, createPanelI18n()],
         provide: {
           [API_CLIENT as symbol]: api.client,
-          [RUNTIME_CONFIG as symbol]: { apiOrigin: API, languages: ['en'], defaultLanguage: 'en' },
+          [RUNTIME_CONFIG as symbol]: { apiOrigin: API },
           [STREAM as symbol]: (url: string) => {
             streams.push(url)
             return { addEventListener: () => undefined, close: () => undefined }

@@ -10,16 +10,14 @@ import { BUILT_IN } from './texts'
 
 const CONFIG = {
   apiOrigin: 'https://api.example.com',
-  languages: ['en', 'ru'],
-  defaultLanguage: 'ru',
 }
 
-async function login(address: string, language = 'en') {
+async function login(address: string) {
   const router = createPanelRouter(createMemoryHistory())
   await router.push(address)
   const wrapper = mount(LoginView, {
     global: {
-      plugins: [createPanelI18n(language), router],
+      plugins: [createPanelI18n(), router],
       provide: { [RUNTIME_CONFIG as symbol]: CONFIG },
     },
   })
@@ -30,19 +28,15 @@ describe('the refusal in the fragment of the address', () => {
   it('test_probe_DM_151_refusal_fragment_shows_reason_and_id', async () => {
     // Every code of a refused sign-in shows its own text; the person's
     // Telegram id is shown with it.
-    for (const language of ['en', 'ru']) {
-      for (const code of LOGIN_REFUSALS) {
-        const wrapper = await login(`/login#reason=${code}&telegram_id=7000000403`, language)
-        expect(wrapper.get('[data-test="refusal-text"]').text()).toBe(
-          BUILT_IN[language]?.refusal[code],
-        )
-        expect(wrapper.get('[data-test="telegram-id"]').text()).toBe(
-          `${BUILT_IN[language]?.refusal.your_id} 7000000403`,
-        )
-        expect(wrapper.get('[data-test="login-button"]').attributes('href')).toBe(
-          'https://api.example.com/auth/telegram/start',
-        )
-      }
+    for (const code of LOGIN_REFUSALS) {
+      const wrapper = await login(`/login#reason=${code}&telegram_id=7000000403`)
+      expect(wrapper.get('[data-test="refusal-text"]').text()).toBe(BUILT_IN.en.refusal[code])
+      expect(wrapper.get('[data-test="telegram-id"]').text()).toBe(
+        `${BUILT_IN.en.refusal.your_id} 7000000403`,
+      )
+      expect(wrapper.get('[data-test="login-button"]').attributes('href')).toBe(
+        'https://api.example.com/auth/telegram/start',
+      )
     }
     // The pair: no fragment -- the button alone.
     const plain = await login('/login')

@@ -17,12 +17,12 @@ describe('App', () => {
   it('shows the configuration error instead of the pages', () => {
     const wrapper = mount(App, {
       props: { error: '/config.json answered 404' },
-      global: { plugins: [createPanelI18n('ru')] },
+      global: { plugins: [createPanelI18n()] },
     })
     // changed by DM-229: the phrase is the texts', the reason in the details
-    expect(wrapper.get('[data-test="config-error"]').text()).toBe(`${BUILT_IN.ru?.config_error}`)
+    expect(wrapper.get('[data-test="config-error"]').text()).toBe(`${BUILT_IN.en?.config_error}`)
     expect(wrapper.get('[data-test="config-reason"]').text()).toBe('/config.json answered 404')
-    expect(wrapper.get('[data-test="title"]').text()).toBe(BUILT_IN.ru?.title)
+    expect(wrapper.get('[data-test="title"]').text()).toBe(BUILT_IN.en?.title)
   })
 
   it('shows the page of the route when the configuration is read', async () => {
@@ -32,7 +32,7 @@ describe('App', () => {
     const wrapper = mount(App, {
       props: { error: null },
       global: {
-        plugins: [createPanelI18n('en'), router, createPinia()],
+        plugins: [createPanelI18n(), router, createPinia()],
         stubs: { FleetView: true, MeView: true },
       },
     })

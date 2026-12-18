@@ -1,13 +1,11 @@
-"""The frontend's configuration comes from the container's environment."""
+"""The frontend's configuration comes from the container's environment.
+
+Changed by DM-323 (the owner's word 08.12, 16.12: English alone): the API's
+host is the one variable -- no languages of an instance any more."""
 
 import json
 
-import pytest
-
 from probes.docker import ROOT, docker, run_detached, wait_exit, wait_http
-
-INSTANCE = {"LANGUAGES": "en,ru", "DEFAULT_LANGUAGE": "en"}
-"""The languages of an instance as the machine renders them (DM-46)."""
 
 
 def test_probe_DM_26_frontend_config_is_runtime_not_build_arg(
@@ -20,48 +18,27 @@ def test_probe_DM_26_frontend_config_is_runtime_not_build_arg(
         if line.strip().upper().startswith("ARG")
     ] == []
 
-    # One image, two instances: each serves its own host and languages.
+    # One image, two instances: each serves its own host.
     seen = {}
-    for host, languages, default in (
-        ("api.alpha.test", "en", "en"),
-        ("api.beta.test", "ru,en", "ru"),
-    ):
-        env = {
-            "API_BASE_URL": host,
-            "LANGUAGES": languages,
-            "DEFAULT_LANGUAGE": default,
-        }
-        container = run_detached(frontend_runtime, env)
+    for host in ("api.alpha.test", "api.beta.test"):
+        container = run_detached(frontend_runtime, {"API_BASE_URL": host})
         status, body = wait_http(container, "/config.json")
         assert status == 200
         seen[host] = json.loads(body)
     assert seen == {
-        "api.alpha.test": {
-            "apiBaseUrl": "https://api.alpha.test",
-            "languages": "en",
-            "defaultLanguage": "en",
-        },
-        "api.beta.test": {
-            "apiBaseUrl": "https://api.beta.test",
-            "languages": "ru,en",
-            "defaultLanguage": "ru",
-        },
+        "api.alpha.test": {"apiBaseUrl": "https://api.alpha.test"},
+        "api.beta.test": {"apiBaseUrl": "https://api.beta.test"},
     }
 
 
-@pytest.mark.parametrize("missing", ["API_BASE_URL", "LANGUAGES", "DEFAULT_LANGUAGE"])
-def test_frontend_without_a_variable_does_not_start(
-    frontend_runtime: str, missing: str
-) -> None:
-    env = {"API_BASE_URL": "api.gamma.test", **INSTANCE}
-    env.pop(missing)
-    container = run_detached(frontend_runtime, env)
+def test_frontend_without_its_variable_does_not_start(frontend_runtime: str) -> None:
+    container = run_detached(frontend_runtime, {})
     assert wait_exit(container) != 0
     logs = docker("logs", container)
-    assert missing.lower() in (logs.stdout + logs.stderr).lower()
+    assert "api_base_url" in (logs.stdout + logs.stderr).lower()
 
-    # The pair: the same image with every variable comes up and serves the page.
-    up = run_detached(frontend_runtime, {"API_BASE_URL": "api.gamma.test", **INSTANCE})
+    # The pair: the same image with its variable comes up and serves the page.
+    up = run_detached(frontend_runtime, {"API_BASE_URL": "api.gamma.test"})
     status, body = wait_http(up, "/some/route")
     assert status == 200
     assert b'<div id="app">' in body

@@ -311,6 +311,9 @@ describe('a server’s card', () => {
     // product's version into product.ref when it differs, then one window
     // "Apply on the server", its POST .../passport/apply; written out the same
     // way, the claim is the same.
+    // Changed by DM-323, by the dispatcher's word (Р5, 16.12): the brand's
+    // button applies the brand alone -- `update brand`, its own command; the
+    // claim is the same.
     type Sent = { verb: string; args: Record<string, unknown> } | { put?: unknown; apply: true }
     const expected: Record<string, Record<string, Sent>> = {
       test: {
@@ -326,7 +329,7 @@ describe('a server’s card', () => {
         reinstall: { verb: 'reinstall', args: { confirm: 'alpha-test' } },
         destroy: { verb: 'destroy', args: { confirm: 'alpha-test' } },
         'update-machine': { verb: 'self-update', args: { tag: 'v0.1.13' } },
-        'update-brand': { apply: true },
+        'update-brand': { verb: 'update', args: { component: 'brand' } },
         'update-shop': { apply: true },
         rollback: { verb: 'rollback', args: {} },
         'update-store': { verb: 'update', args: { component: 'store' } },
@@ -345,7 +348,7 @@ describe('a server’s card', () => {
           put: { base: 4, path: ['product', 'ref'], value: 'v1.2.0' },
           apply: true,
         },
-        'update-brand': { apply: true },
+        'update-brand': { verb: 'update', args: { component: 'brand' } },
         rollback: { verb: 'rollback', args: {} },
       },
     }
@@ -737,7 +740,7 @@ describe('a server’s card', () => {
     expect(wrapper.get('[data-test="backup-b1"]').text()).toContain('48.0 MB')
     // "take a backup" is the block's, out of the actions' data
     expect(wrapper.get('[data-test="backups"] [data-test="button-backup"]').text()).toBe(
-      'Take a backup',
+      'Back up now',
     )
     expect(wrapper.find('[data-test="group-data"] [data-test="button-backup"]').exists()).toBe(
       false,
@@ -1074,7 +1077,7 @@ describe('a server’s card', () => {
     expect(runs).not.toContain('w.verb')
     expect(runs).toContain(BUILT_IN.en?.w.verb.ssl_renew.done)
     expect(runs).toContain(BUILT_IN.en?.w.verb.agent_install.done)
-    expect(runs).toContain('«migrate-legacy»')
+    expect(runs).toContain('“migrate-legacy”')
     const stands = wrapper.get('[data-test="stands"]').text()
     expect(stands).toContain('97634c4')
     expect(stands).not.toContain(HASH)

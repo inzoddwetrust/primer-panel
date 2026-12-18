@@ -388,3 +388,12 @@ def age_public_key(secret: str) -> str:
     check = _polymod([*_expand("age"), *data, 0, 0, 0, 0, 0, 0]) ^ 1
     tail = [(check >> 5 * (5 - i)) & 31 for i in range(6)]
     return "age1" + "".join(_CHARSET[d] for d in [*data, *tail])
+
+
+def switched(data: Mapping[str, object]) -> dict[str, str]:
+    """``policies.checks`` of a passport: ``{<check>: on|off}``."""
+    policies = data.get("policies")
+    found = policies.get("checks") if isinstance(policies, Mapping) else None
+    if not isinstance(found, Mapping):
+        return {}
+    return {str(name): str(value) for name, value in found.items()}

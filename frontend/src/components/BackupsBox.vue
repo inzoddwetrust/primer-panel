@@ -6,6 +6,7 @@ import { apiPath } from '../api/paths'
 import ApiErrorNote from './ApiErrorNote.vue'
 import CopyButton from './CopyButton.vue'
 import LiveButton from './LiveButton.vue'
+import ModalWindow from './ModalWindow.vue'
 import type { Act } from '../actions'
 
 // The server's backups (DM-228, the mock-up approved by the owner's words):
@@ -154,32 +155,39 @@ const commands = computed(() => [
       <span class="mu">{{ t('backups.parts', { db: row.databases, vol: row.volumes }) }}</span>
     </div>
 
-    <section v-if="restoring" class="restore" role="dialog" data-test="backup-restore">
-      <b>{{ t('backups.restore_title', { name }) }}</b>
-      <p class="mu small">{{ t('backups.own') }}</p>
-      <label v-for="row in found?.own ?? []" :key="row.id" class="choice">
-        <input v-model="chosen" type="radio" :value="row.id" :data-test="`choose-${row.id}`" />
-        <span
-          >{{ when(row.made_at) }} · {{ size(row.bytes) }} ·
-          {{ t('backups.parts', { db: row.databases, vol: row.volumes }) }}</span
-        >
-      </label>
-      <template v-if="found?.others.length">
-        <p class="mu small">{{ t('backups.others') }}</p>
-        <label v-for="row in found.others" :key="row.id" class="choice">
+    <!-- changed by DM-323: a window in the middle of the screen -->
+    <ModalWindow
+      v-if="restoring"
+      :title="t('backups.restore_title', { name })"
+      test-id="backup-restore"
+      @close="restoring = false"
+    >
+      <div class="mb restore">
+        <p class="mu small">{{ t('backups.own') }}</p>
+        <label v-for="row in found?.own ?? []" :key="row.id" class="choice">
           <input v-model="chosen" type="radio" :value="row.id" :data-test="`choose-${row.id}`" />
           <span
-            >{{ t('backups.from', { server: row.server ?? '' }) }} · {{ when(row.made_at) }} ·
-            {{ size(row.bytes) }}</span
+            >{{ when(row.made_at) }} · {{ size(row.bytes) }} ·
+            {{ t('backups.parts', { db: row.databases, vol: row.volumes }) }}</span
           >
         </label>
-      </template>
-      <p class="danger-line">{{ t('backups.replaces') }}</p>
-      <label class="choice">
-        <input v-model="sure" type="checkbox" data-test="restore-sure" />
-        <span>{{ t('backups.sure', { name }) }}</span>
-      </label>
-      <div class="btns">
+        <template v-if="found?.others.length">
+          <p class="mu small">{{ t('backups.others') }}</p>
+          <label v-for="row in found.others" :key="row.id" class="choice">
+            <input v-model="chosen" type="radio" :value="row.id" :data-test="`choose-${row.id}`" />
+            <span
+              >{{ t('backups.from', { server: row.server ?? '' }) }} · {{ when(row.made_at) }} ·
+              {{ size(row.bytes) }}</span
+            >
+          </label>
+        </template>
+        <p class="danger-line">{{ t('backups.replaces') }}</p>
+        <label class="choice">
+          <input v-model="sure" type="checkbox" data-test="restore-sure" />
+          <span>{{ t('backups.sure', { name }) }}</span>
+        </label>
+      </div>
+      <div class="mf">
         <LiveButton
           look="danger"
           :act="restore"
@@ -192,7 +200,7 @@ const commands = computed(() => [
           {{ t('common.cancel') }}
         </button>
       </div>
-    </section>
+    </ModalWindow>
 
     <button
       type="button"
@@ -232,7 +240,6 @@ const commands = computed(() => [
   gap: 12px;
   flex-wrap: wrap;
 }
-.restore,
 .manual {
   display: flex;
   flex-direction: column;

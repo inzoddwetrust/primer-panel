@@ -16,6 +16,11 @@ export interface FleetServer {
   heartbeat_at: string | null
   // DM-310: the address the box's heartbeat came from (the agent's X-Real-IP)
   ip?: string | null
+  // DM-323: a green run that changes what runs ended after the box last
+  // measured itself -- its components are "updating" until it does
+  stale?: { until: string; verb: string } | null
+  // DM-323: the checks of the machine the passport turns off (the card's)
+  checks_off?: string[] | null
   machine_version: string | null
   machine_release: string
   verdict: {

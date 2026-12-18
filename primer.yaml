@@ -18,7 +18,10 @@ editions:                             # the backend checks the passport's choice
 options: [telegram, login]
 options_required: [telegram, login]
 
-languages: [en, ru]                   # every language the product has: its built-in texts
+# Changed by DM-323 (the owner's word 08.12, 16.12: no Russian): English
+# alone. Still declared: a service of the composition may take the
+# instance's languages from the passport (protocol 5.2.2).
+languages: [en]
 
 stacks:
   primer-panel:                       # the stack's own entry: named as the stack
@@ -42,8 +45,6 @@ env:
   REDIS_PASSWORD:    { source: minted }
   EDITION:           { source: passport, key: edition, enum: editions }
   API_BASE_URL:      { source: passport, key: domains.api }
-  LANGUAGES:         { source: passport, key: languages }          # the instance's, by commas
-  DEFAULT_LANGUAGE:  { source: passport, key: default_language }
   SUPERADMIN_TELEGRAM_ID: { source: param }                      # the Panel's one superadmin
   DOMAIN_FRONTEND:   { source: passport, key: domains.frontend }  # where sign-in sends the browser back
   DOMAIN_API:        { source: passport, key: domains.api }       # the return address of sign-in

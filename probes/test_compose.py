@@ -21,8 +21,6 @@ STACK_ENV = {
     "REDIS_PASSWORD": "probe-redis-password",
     "EDITION": "core",
     "API_BASE_URL": "api.probe.test",
-    "LANGUAGES": "en,ru",
-    "DEFAULT_LANGUAGE": "en",
     "SUPERADMIN_TELEGRAM_ID": "7000000001",
     "DOMAIN_FRONTEND": "panel.probe.test",
     "DOMAIN_API": "api.panel.probe.test",

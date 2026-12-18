@@ -177,13 +177,15 @@
   background: var(--err);
   border-color: var(--err);
 }
-/* DM-229: the windows of actions (board "Окна действий") */
+/* DM-229: the windows of actions (board "Окна действий"); changed by DM-323
+   (the owner's word 09.12, 16.12: "in the face and big"): every input and
+   every confirmation is a window in the middle of the screen, large */
 .p .veil {
   position: fixed;
   inset: 0;
   z-index: 50;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
   padding: 40px 16px;
   overflow-y: auto;
@@ -191,7 +193,10 @@
 }
 .p .modal {
   width: 100%;
-  max-width: 520px;
+  max-width: 680px;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  font-size: 15px;
   background: var(--bg);
   border: 1px solid var(--bd);
   border-radius: 10px;
@@ -201,8 +206,8 @@
 }
 .p .modal h3 {
   margin: 0;
-  padding: 16px 20px;
-  font-size: 16px;
+  padding: 18px 22px;
+  font-size: 19px;
   color: var(--hi);
   border-bottom: 1px solid var(--bd);
 }
@@ -235,8 +240,8 @@
   background: var(--sf);
   border: 1px solid var(--bd);
   border-radius: 6px;
-  padding: 7px 10px;
-  max-width: 220px;
+  padding: 9px 12px;
+  max-width: 100%;
 }
 .p .modal .field[aria-invalid='true'] {
   border-color: var(--err);
@@ -1099,6 +1104,10 @@
 .p .cap {
   color: var(--mu);
   font-size: 12px;
+}
+/* DM-323: a warning beside a value (a secret with a space in it) */
+.p .cap.warn {
+  color: var(--warn);
 }
 
 @media (max-width: 600px) {

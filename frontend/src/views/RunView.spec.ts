@@ -64,13 +64,11 @@ async function view(answers: Record<string, Answer>) {
   const wrapper = mount(RunView, {
     props: { serverId: 's1', runId: 'r1' },
     global: {
-      plugins: [pinia, router, createPanelI18n('en')],
+      plugins: [pinia, router, createPanelI18n()],
       provide: {
         [API_CLIENT as symbol]: api.client,
         [RUNTIME_CONFIG as symbol]: {
           apiOrigin: 'https://api.example.com',
-          languages: ['en'],
-          defaultLanguage: 'en',
         },
         [STREAM as symbol]: (url: string) => {
           const stream = new FakeStream(url)
@@ -202,7 +200,9 @@ describe('a run', () => {
     page = runPage({ status: 'abandoned' })
     streams[0]?.send('status', { status: 'abandoned', last_seq: 4 })
     await flushPromises()
-    expect(wrapper.get('[data-test="status"]').text()).toBe('abandoned: stopped without a verdict')
+    expect(wrapper.get('[data-test="status"]').text()).toBe(
+      'stopped with no result: the server ended it without saying how it went',
+    )
     expect(streams[0]?.closed).toBe(true)
   })
 

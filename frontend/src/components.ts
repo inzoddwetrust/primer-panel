@@ -207,7 +207,11 @@ export function productAct(known: Known): Act | null {
   const shown = shortRelease(release) ?? ''
   const into = (ref: string) => ({ path: ['product', 'ref'], value: ref })
   if (known.server.role === 'prod') {
-    const tags = measured(product.remote) ? product.remote.tags.map((t) => t.tag) : []
+    // changed by DM-323 (Б8): the repository's tags now, when GitHub gave
+    // them; else the box's mirror, said so
+    const mirror = measured(product.remote) ? product.remote.tags.map((t) => t.tag) : []
+    const live = known.tags?.live === true ? known.tags.tags : null
+    const tags = live ?? mirror
     const fresh = tags.find((tag) => tag !== product.ref) ?? tags[0] ?? null
     return {
       id: `update-${name}`,
@@ -219,7 +223,11 @@ export function productAct(known: Known): Act | null {
       tag: null,
       dialog: dialog(
         text('comp.product.deploy_title', { name }),
-        [text('comp.product.now', { release: shown }), text('comp.passport_then')],
+        [
+          text('comp.product.now', { release: shown }),
+          text(live ? 'comp.product.tags_live' : 'comp.product.tags_mirror'),
+          text('comp.passport_then'),
+        ],
         (tag) => text('comp.into_passport', { ref: tag ?? '' }),
         (tag) => into(tag ?? ''),
         {

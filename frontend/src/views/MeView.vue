@@ -6,12 +6,9 @@ import { useI18n } from 'vue-i18n'
 import { useApi } from '../api/client'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import LiveButton from '../components/LiveButton.vue'
-import { useRuntimeConfig } from '../config-key'
 import { useMeStore } from '../stores/me'
-import { BUILT_IN } from '../texts'
 
-const { t, te, locale } = useI18n()
-const config = useRuntimeConfig()
+const { t, te } = useI18n()
 const api = useApi()
 const router = useRouter()
 const store = useMeStore()
@@ -32,30 +29,6 @@ async function logout(): Promise<boolean> {
   store.clear()
   await router.replace({ name: 'login' })
   return true
-}
-
-// The interface's language (DM-229, the owner's word: the person chooses, the
-// choice is kept and follows them): the instance's languages, each named in
-// itself; pressed -- kept by the API, and the page changes at once.
-const languages = config.languages.filter((code) => code in BUILT_IN)
-const languageError = ref<unknown>(null)
-function nameOf(code: string): string {
-  return BUILT_IN[code]?.language.name ?? code
-}
-async function choose(code: string): Promise<boolean> {
-  languageError.value = null
-  try {
-    const answer = await api.request<{ language: string | null }>('PATCH', '/api/v1/me', {
-      language: code,
-    })
-    if (me.value) me.value = { ...me.value, language: answer.language }
-    locale.value = code
-    document.documentElement.lang = code
-    return true
-  } catch (failure: unknown) {
-    languageError.value = failure
-    return false
-  }
 }
 
 // The person (changed by DM-221: the mockup "Мой профиль" the owner approved):
@@ -96,23 +69,6 @@ function rightsOf(permissions: string[]): string {
         </div>
       </section>
       <ApiErrorNote v-if="logoutError" :error="logoutError" />
-      <section class="box" data-test="language">
-        <h2>{{ t('me.language') }}</h2>
-        <div class="grp">
-          <div class="btns" role="group" :aria-label="t('me.language')">
-            <LiveButton
-              v-for="code in languages"
-              :key="code"
-              :act="() => choose(code)"
-              :look="code === locale ? 'main' : undefined"
-              :test-id="`language-${code}`"
-              >{{ nameOf(code) }}</LiveButton
-            >
-          </div>
-          <p class="mu hint">{{ t('me.language_hint') }}</p>
-          <ApiErrorNote v-if="languageError" :error="languageError" />
-        </div>
-      </section>
       <section class="box">
         <h2>
           {{ t('me.projects') }}

@@ -22,6 +22,7 @@ import {
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConfirmBox from '../components/ConfirmBox.vue'
 import LiveButton from '../components/LiveButton.vue'
+import ModalWindow from '../components/ModalWindow.vue'
 import { byCanvas } from '../words'
 import type { FleetServer } from '../fleet'
 import { useMeStore } from '../stores/me'
@@ -65,6 +66,14 @@ const chosen = ref<string[]>([])
 const appoint = reactive({ userId: '', permissions: [] as string[] })
 const invite = reactive({ isAdmin: false, permissions: [] as string[], ttlHours: 168 })
 const link = ref<string | null>(null)
+// DM-323: the windows of "appoint an admin" and of a new invitation
+const appointOpen = ref(false)
+const inviteOpen = ref(false)
+
+function closeInvite(): void {
+  inviteOpen.value = false
+  link.value = null
+}
 // The project's servers, by the fleet (DM-221: the canvas' box "Серверы");
 // null -- not read: the box says no data, the page goes on.
 const servers = ref<FleetServer[] | null>(null)
@@ -174,12 +183,14 @@ function archive(): void {
 }
 
 async function appointAdmin(): Promise<boolean> {
-  return actThenLoad(() =>
+  const ok = await actThenLoad(() =>
     api.post(apiPath`${base.value}/admins`, {
       user_id: appoint.userId,
       permissions: appoint.permissions,
     }),
   )
+  if (ok) appointOpen.value = false
+  return ok
 }
 
 async function createInvite(): Promise<boolean> {
@@ -330,46 +341,51 @@ function repoShort(repo: string): string {
                   {{ t('project.revoke') }}
                 </button>
               </template>
-              <form
+              <!-- changed by DM-323: a window in the middle of the screen -->
+              <ModalWindow
                 v-if="editing?.user.id === member.user.id"
-                class="form full"
-                data-test="editor"
-                @submit.prevent="save(member)"
+                :title="personName(member.user)"
+                test-id="editor-window"
+                @close="editing = null"
               >
-                <div class="rights">
-                  <label
-                    v-for="permission in byCanvas(member.is_admin ? all : visible)"
-                    :key="permission"
-                    class="ch"
-                    :class="{ danger: permission === 'destructive' }"
-                    :data-test="`perm-${permission}`"
-                  >
-                    <input
-                      type="checkbox"
-                      :value="permission"
-                      :checked="cell(member, permission).fixed || chosen.includes(permission)"
-                      :disabled="cell(member, permission).fixed"
-                      @change="
-                        chosen = chosen.includes(permission)
-                          ? chosen.filter((p) => p !== permission)
-                          : [...chosen, permission]
-                      "
-                    />
-                    <span
-                      ><b>{{ perm(permission, 'title') }}</b
-                      ><small>{{ perm(permission, 'hint') }}</small></span
-                    >
-                  </label>
-                </div>
-                <div class="line">
-                  <LiveButton look="main" :act="() => save(member)" test-id="save">
-                    {{ t('common.save') }}
-                  </LiveButton>
-                  <button type="button" class="btn" @click="editing = null">
-                    {{ t('common.cancel') }}
-                  </button>
-                </div>
-              </form>
+                <form data-test="editor" @submit.prevent="save(member)">
+                  <div class="mb">
+                    <div class="rights">
+                      <label
+                        v-for="permission in byCanvas(member.is_admin ? all : visible)"
+                        :key="permission"
+                        class="ch"
+                        :class="{ danger: permission === 'destructive' }"
+                        :data-test="`perm-${permission}`"
+                      >
+                        <input
+                          type="checkbox"
+                          :value="permission"
+                          :checked="cell(member, permission).fixed || chosen.includes(permission)"
+                          :disabled="cell(member, permission).fixed"
+                          @change="
+                            chosen = chosen.includes(permission)
+                              ? chosen.filter((p) => p !== permission)
+                              : [...chosen, permission]
+                          "
+                        />
+                        <span
+                          ><b>{{ perm(permission, 'title') }}</b
+                          ><small>{{ perm(permission, 'hint') }}</small></span
+                        >
+                      </label>
+                    </div>
+                  </div>
+                  <div class="mf">
+                    <LiveButton look="main" :act="() => save(member)" test-id="save">
+                      {{ t('common.save') }}
+                    </LiveButton>
+                    <button type="button" class="btn" @click="editing = null">
+                      {{ t('common.cancel') }}
+                    </button>
+                  </div>
+                </form>
+              </ModalWindow>
             </div>
           </div>
         </section>
@@ -377,94 +393,127 @@ function repoShort(repo: string): string {
 
       <section v-if="superadmin" class="box">
         <h2>{{ t('project.appoint') }}</h2>
-        <form class="form" data-test="appoint" @submit.prevent="appointAdmin">
-          <p>{{ t('project.appoint_lead') }}</p>
-          <div class="line">
-            <select v-model="appoint.userId" data-test="appoint-person">
-              <option value="" disabled>{{ t('project.appoint_choose') }}</option>
-              <option v-for="user in strangers" :key="user.id" :value="user.id">
-                {{ personName(user) }} · {{ user.telegram_id }}
-              </option>
-            </select>
-          </div>
-          <div class="rights">
-            <label
-              v-for="permission in byCanvas(all)"
-              :key="permission"
-              class="ch"
-              :class="{ danger: permission === 'destructive' }"
-            >
-              <input v-model="appoint.permissions" type="checkbox" :value="permission" />
-              <span
-                ><b>{{ perm(permission, 'title') }}</b
-                ><small>{{ perm(permission, 'hint') }}</small></span
+        <!-- changed by DM-323: the form in a window; the page has its button -->
+        <p class="mu">{{ t('project.appoint_lead') }}</p>
+        <button type="button" class="btn" data-test="appoint-open" @click="appointOpen = true">
+          {{ t('project.appoint_open') }}
+        </button>
+        <ModalWindow
+          v-if="appointOpen"
+          :title="t('project.appoint')"
+          test-id="appoint-window"
+          @close="appointOpen = false"
+        >
+          <form data-test="appoint" @submit.prevent="appointAdmin">
+            <div class="mb">
+              <div class="line">
+                <select class="field" v-model="appoint.userId" data-test="appoint-person">
+                  <option value="" disabled>{{ t('project.appoint_choose') }}</option>
+                  <option v-for="user in strangers" :key="user.id" :value="user.id">
+                    {{ personName(user) }} · {{ user.telegram_id }}
+                  </option>
+                </select>
+              </div>
+              <div class="rights">
+                <label
+                  v-for="permission in byCanvas(all)"
+                  :key="permission"
+                  class="ch"
+                  :class="{ danger: permission === 'destructive' }"
+                >
+                  <input v-model="appoint.permissions" type="checkbox" :value="permission" />
+                  <span
+                    ><b>{{ perm(permission, 'title') }}</b
+                    ><small>{{ perm(permission, 'hint') }}</small></span
+                  >
+                </label>
+              </div>
+            </div>
+            <div class="mf">
+              <LiveButton
+                look="main"
+                :act="appointAdmin"
+                :disabled="!appoint.userId"
+                test-id="appoint-submit"
               >
-            </label>
-          </div>
-          <div class="line">
-            <LiveButton
-              look="main"
-              :act="appointAdmin"
-              :disabled="!appoint.userId"
-              test-id="appoint-submit"
-            >
-              {{ t('project.appoint') }}
-            </LiveButton>
-          </div>
-        </form>
+                {{ t('project.appoint') }}
+              </LiveButton>
+            </div>
+          </form>
+        </ModalWindow>
       </section>
 
       <section v-if="givesPeople" class="box" data-test="invites">
         <h2>{{ t('invites.heading') }}</h2>
-        <form class="form" data-test="invite-form" @submit.prevent="createInvite">
-          <p>{{ t('invites.lead') }}</p>
-          <div class="rights">
-            <label
-              v-for="permission in byCanvas(visible)"
-              :key="permission"
-              class="ch"
-              :class="{ danger: permission === 'destructive' }"
-              :data-test="`invite-perm-${permission}`"
-            >
-              <input v-model="invite.permissions" type="checkbox" :value="permission" />
-              <span
-                ><b>{{ perm(permission, 'title') }}</b
-                ><small>{{ perm(permission, 'hint') }}</small></span
-              >
-            </label>
-            <label v-if="superadmin" class="ch" data-test="invite-admin">
-              <input v-model="invite.isAdmin" type="checkbox" />
-              <span
-                ><b>{{ t('invites.is_admin') }}</b
-                ><small>{{ t('invites.is_admin_hint') }}</small></span
-              >
-            </label>
-          </div>
-          <div class="line">
-            <label class="mu" for="ttl">{{ t('invites.ttl') }}</label>
-            <select id="ttl" v-model.number="invite.ttlHours" data-test="invite-ttl">
-              <option v-for="days in TTL_DAYS" :key="days" :value="days * 24">
-                {{ t(`invites.days_${days}`) }}
-              </option>
-            </select>
-            <LiveButton look="main" :act="createInvite" test-id="invite-create">
-              {{ t('invites.create') }}
-            </LiveButton>
-          </div>
-          <div v-if="link" class="link" data-test="invite-link">
-            <code id="invite-link" data-test="invite-link-text">{{ link }}</code>
-            <CopyButton
-              :text="link"
-              target="invite-link"
-              :label="t('invites.copy')"
-              test-id="invite-copy"
-            />
-            <button type="button" class="btn" data-test="invite-close" @click="link = null">
-              {{ t('common.close') }}
-            </button>
-            <small>{{ t('invites.link') }}</small>
-          </div>
-        </form>
+        <!-- changed by DM-323: the form in a window; the page has its button -->
+        <button type="button" class="btn" data-test="invite-open" @click="inviteOpen = true">
+          {{ t('invites.open') }}
+        </button>
+        <ModalWindow
+          v-if="inviteOpen"
+          :title="t('invites.heading')"
+          test-id="invite-window"
+          @close="closeInvite"
+        >
+          <form data-test="invite-form" @submit.prevent="createInvite">
+            <div class="mb">
+              <p class="mu">{{ t('invites.lead') }}</p>
+              <div class="rights">
+                <label
+                  v-for="permission in byCanvas(visible)"
+                  :key="permission"
+                  class="ch"
+                  :class="{ danger: permission === 'destructive' }"
+                  :data-test="`invite-perm-${permission}`"
+                >
+                  <input v-model="invite.permissions" type="checkbox" :value="permission" />
+                  <span
+                    ><b>{{ perm(permission, 'title') }}</b
+                    ><small>{{ perm(permission, 'hint') }}</small></span
+                  >
+                </label>
+                <label v-if="superadmin" class="ch" data-test="invite-admin">
+                  <input v-model="invite.isAdmin" type="checkbox" />
+                  <span
+                    ><b>{{ t('invites.is_admin') }}</b
+                    ><small>{{ t('invites.is_admin_hint') }}</small></span
+                  >
+                </label>
+              </div>
+              <div class="line">
+                <label class="mu" for="ttl">{{ t('invites.ttl') }}</label>
+                <select
+                  id="ttl"
+                  class="field"
+                  v-model.number="invite.ttlHours"
+                  data-test="invite-ttl"
+                >
+                  <option v-for="days in TTL_DAYS" :key="days" :value="days * 24">
+                    {{ t(`invites.days_${days}`) }}
+                  </option>
+                </select>
+              </div>
+              <div v-if="link" class="link" data-test="invite-link">
+                <code id="invite-link" data-test="invite-link-text">{{ link }}</code>
+                <CopyButton
+                  :text="link"
+                  target="invite-link"
+                  :label="t('invites.copy')"
+                  test-id="invite-copy"
+                />
+                <small>{{ t('invites.link') }}</small>
+              </div>
+            </div>
+            <div class="mf">
+              <LiveButton look="main" :act="createInvite" test-id="invite-create">
+                {{ t('invites.create') }}
+              </LiveButton>
+              <button type="button" class="btn" data-test="invite-close" @click="closeInvite">
+                {{ t('common.close') }}
+              </button>
+            </div>
+          </form>
+        </ModalWindow>
         <div v-if="invites.length" class="invites">
           <div v-for="item in invites" :key="item.id" class="row" :data-test="`invite-${item.id}`">
             <span class="m"

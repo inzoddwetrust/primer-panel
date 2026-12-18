@@ -13,6 +13,10 @@ are to be typed. The new file's word is first:
 - a path the new file has not -- gone;
 - a secret of another server is never offered nor put.
 
+Changed by DM-323: the check says what the new file changes -- a field "was
+-> will be" by value, a secret by its change alone (changed, added,
+removed; no value) -- the table the screen shows before "Save".
+
 Kept in the base on the version it was checked on, one up, checked whole
 first; the box's file and the copy in primer-ops follow in the background.
 """
@@ -38,8 +42,10 @@ from app.core.errors import ErrorClass, PanelError
 from app.core.state import Core, get_core
 from app.ops.passport import MAX_BYTES, checked
 from app.ops.router import NO_PASSPORT, Writing, _needs_passport
+from app.passports.storage import FieldChange, SecretChange, difference
 from app.passports.store import (
     PLACEHOLDER,
+    joined,
     put,
     secret_paths,
     stored,
@@ -66,6 +72,9 @@ class NewChecked(Checked):
     already (``known`` -- kept, not asked)."""
 
     known: list[str]
+    # DM-323: what the new file changes, field by field and secret by secret
+    fields: list[FieldChange] = Field(default_factory=list)
+    secret_changes: list[SecretChange] = Field(default_factory=list)
 
 
 class Replaced(BaseModel):
@@ -128,9 +137,20 @@ async def check_new_passport(
     problems, data, secrets = _problems(body.passport.encode())
     if not problems:
         problems += _same_server(found, data)
-    known, new = _split(secrets, await _known(found, core), data)
+    known_values = await _known(found, core)
+    known, new = _split(secrets, known_values, data)
     name, role = _server_of(data)
+    fields: list[FieldChange] = []
+    changes: list[SecretChange] = []
+    now = await stored(found.scope.session, found.server.id)
+    if not problems and now is not None:
+        theirs = dict(data)
+        _fill(theirs, {_long(p): known_values[_long(p)] for p in known})
+        fields, changes = difference(joined(now.row.text, known_values), theirs)
+        changes = [c.model_copy(update={"path": _short(c.path)}) for c in changes]
     return NewChecked(
+        fields=fields,
+        secret_changes=changes,
         problems=problems,
         name=name,
         role=role,

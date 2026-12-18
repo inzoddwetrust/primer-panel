@@ -18,7 +18,7 @@ function mounted(props: Record<string, unknown>) {
   return mount(CopyButton, {
     props: { text: 'ssh-ed25519 AAAA key', testId: 'c', ...props },
     attachTo: holder.querySelector('#mount') as HTMLElement,
-    global: { plugins: [createPanelI18n('en')] },
+    global: { plugins: [createPanelI18n()] },
   })
 }
 
