@@ -308,6 +308,49 @@ describe('DM-328', () => {
   })
 })
 
+describe('DM-328 fix', () => {
+  it('test_probe_DM_328_param_dict_row_alone', async () => {
+    // A parameter whose value is a JSON object: the same rows as a secret's --
+    // a row replaced or removed alone, every other key as it was; the whole
+    // text, no object -- warned large, saved all the same. The pair: a plain
+    // parameter opens as its text.
+    const ROUTES = '{"first":"one","second":"two"}'
+    const { wrapper, asked } = await opened({
+      [`GET ${P}/passport`]: passport({
+        fields: [...passport().fields, { path: ['params', 'pay', 'ROUTES'], value: ROUTES }],
+      }),
+    })
+    await wrapper.get('[data-test="field-params.pay.ROUTES"] [data-test="edit"]').trigger('click')
+    const window_ = () => wrapper.get('[data-test="field-window"]')
+    expect(
+      window_()
+        .findAll('[data-test^="dict-row-"]')
+        .map((r) => r.attributes('data-test')),
+    ).toEqual(['dict-row-first', 'dict-row-second'])
+    await window_().get('[data-test="dict-replace-first"]').trigger('click')
+    await window_().get('[data-test="dict-text"]').setValue('uno')
+    await window_().get('[data-test="dict-form"]').trigger('submit')
+    await flushPromises()
+    await window_().get('[data-test="dict-remove-second"]').trigger('click')
+    await flushPromises()
+    await window_().get('[data-test="dict-whole"]').trigger('click')
+    await window_().get('[data-test="field-text"]').setValue('first=one')
+    expect(window_().get('[data-test="dict-not-object"]').attributes('role')).toBe('alert')
+    await window_().get('[data-test="field-form"]').trigger('submit')
+    await flushPromises()
+    expect(puts(asked, `${P}/passport/field`)).toEqual([
+      { base: 7, path: ['params', 'pay', 'ROUTES'], value: '{"first":"uno","second":"two"}' },
+      { base: 7, path: ['params', 'pay', 'ROUTES'], value: '{"first":"one"}' },
+      { base: 7, path: ['params', 'pay', 'ROUTES'], value: 'first=one' },
+    ])
+    await wrapper
+      .get('[data-test="field-params.shop.TIMEZONE"] [data-test="edit"]')
+      .trigger('click')
+    expect(wrapper.find('[data-test="field-dict"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="field-form"]').exists()).toBe(true)
+  })
+})
+
 describe('DM-326', () => {
   it('test_probe_DM_326_window_only_for_real_changes', async () => {
     // Saved and not applied with nothing that differs: the bar, no window by

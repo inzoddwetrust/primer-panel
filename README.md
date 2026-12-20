@@ -10,8 +10,9 @@ machine `pridem` installs it from `primer.yaml`.
   owner's decision of 22.11). comms is its dependency (DM-160): `>=4.3,<5`,
   in the edition, the options `telegram` and `login` both required, the seams
   `COMMS_API_URL` and `COMMS_SERVICE_TOKEN` from comms (`app/seams.py`).
-- `primer.lock` -- the exact comms: `v4.6.0` at its commit (DM-328; its
-  seams under `oauth` stay off for the Panel).
+- `primer.lock` -- the exact comms: `v4.5.0` at its commit (DM-328 fix: not
+  v4.6.0, whose one base migration `0049` the Panel's base at `0042` cannot
+  reach).
 - `comms-profile/` -- the Panel's profile for comms (data of the machine):
   comms' chat baseline, three `msg.*` types each with a category; CI runs
   `comms validate --profile` with the comms of `primer.lock`.

@@ -19,10 +19,10 @@ from tests.conftest import client_for, settings_for
 
 REPO = Path(__file__).resolve().parents[2]
 
-# comms v4.6.0, as primer.lock fixes it, written out (changed by DM-328, by
-# the dispatcher's word 20.12: the Panel's comms 4.3.0 -> 4.6.0; was v4.3.0,
-# 690fb8d)
-COMMS = ("4.6.0", "v4.6.0", "e4a8fe0d56cb9b6a8032f83972a5db45667a506e")
+# comms v4.5.0, as primer.lock fixes it, written out (changed by DM-328, by
+# the dispatcher's word 20.12: the Panel's comms 4.3.0 -> 4.5.0 -- its fix:
+# not 4.6.0, whose migrations are one base 0049; was v4.3.0, 690fb8d)
+COMMS = ("4.5.0", "v4.5.0", "e84f37c9af42303ed78515bc8ab8d70e190f2a50")
 # the chat baseline comms emits itself (its INTEGRATION.md section 3; the
 # owner's word of 25.11), written out
 CHAT_TYPES = ["msg.participant_message", "msg.support_message", "msg.thread_closed"]
@@ -38,7 +38,8 @@ def test_probe_DM_160_comms_is_the_panel_s_dependency() -> None:
     """comms by its range and its profile, in the edition; both options and
     both required; the two seams of its sign-in from comms. The pair: the
     lock is in the range, at the tag's commit. Changed by DM-328, by the
-    dispatcher's word 20.12: the lock is comms v4.6.0."""
+    dispatcher's word 20.12: the lock is comms v4.5.0 (its fix: not v4.6.0,
+    whose one base migration the Panel's base at 0042 cannot reach)."""
     product = _product()
     comms = product.dependencies["comms"]
     assert comms.repo == "git@github.com:aivis-one/comms.git"

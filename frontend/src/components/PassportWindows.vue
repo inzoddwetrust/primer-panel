@@ -6,16 +6,18 @@
 // its rows -- a key added, replaced or removed alone, each saved at once, the
 // JSON built by the Panel from the value read, every other key as it was; the
 // whole text stays one click away, and a text that is no JSON object is
-// warned of, large -- never refused (the owner's word: no brakes).
+// warned of, large -- never refused (the owner's word: no brakes). Changed by
+// DM-328's fix: a parameter alike -- the same rows (`DictRows.vue`).
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ApiErrorNote from './ApiErrorNote.vue'
 import ConfirmBox from './ConfirmBox.vue'
+import DictRows from './DictRows.vue'
 import LiveButton from './LiveButton.vue'
 import ModalWindow from './ModalWindow.vue'
 import { usePassportEdit } from '../passportEdit'
 import { spaced, type Field } from '../passport'
-import { dictOf, rowText, rowValue, withEntry, withoutEntry } from '../secretDict'
+import { dictOf } from '../secretDict'
 
 const edit = usePassportEdit()
 const { t, te } = useI18n()
@@ -47,54 +49,19 @@ watch(
   () => secret.value?.key,
   () => {
     whole.value = false
-    row.value = null
   },
 )
 
-interface RowEdit {
-  key: string
-  text: string
-  added: boolean
-}
-const row = ref<RowEdit | null>(null)
-const rowTaken = computed(() => {
-  const found = row.value
-  return found !== null && found.added && dict.value !== null && found.key in dict.value
-})
-const rowReady = computed(
-  () => row.value !== null && row.value.key.trim() !== '' && !rowTaken.value,
-)
-
-function startRow(key: string | null): void {
-  edit.error.value = null
-  row.value =
-    key === null
-      ? { key: '', text: '', added: true }
-      : { key, text: rowText(dict.value?.[key]), added: false }
-}
-
-async function saveRow(): Promise<boolean> {
+function saveDict(value: string): Promise<boolean> {
   const found = secret.value
-  const form = row.value
-  if (!found || !form || !rowReady.value || current.value === null) return false
-  const key = form.key.trim()
-  const value = withEntry(current.value, key, rowValue(form.text, dict.value?.[key]))
-  const ok = await edit.putSecret(found.stack, found.key, value)
-  if (ok) row.value = null
-  return ok
-}
-
-async function removeRow(key: string): Promise<boolean> {
-  const found = secret.value
-  if (!found || current.value === null) return false
-  return edit.putSecret(found.stack, found.key, withoutEntry(current.value, key))
+  if (!found) return Promise.resolve(false)
+  return edit.putSecret(found.stack, found.key, value)
 }
 
 function openWhole(): void {
   const found = secret.value
   if (!found) return
   whole.value = true
-  row.value = null
   if (found.value === '' && dict.value !== null) {
     edit.typed(JSON.stringify(dict.value, null, 2))
   }
@@ -105,12 +72,52 @@ const notObject = computed(() => {
   const found = secret.value
   return dict.value !== null && found !== null && found.value !== '' && dictOf(found.value) === null
 })
-const rows = computed(() => Object.entries(dict.value ?? {}))
+
+// --- DM-328 fix: the dictionary of a parameter, the same rows -- of a field
+// whose value is a string of a JSON object (a parameter: the passport's other
+// strings are names, domains, refs -- the machine's loader takes no object)
+const fieldNow = computed(() => {
+  const found = editing.value
+  if (!found) return null
+  const value = edit.valueOfField(found.path)
+  return typeof value === 'string' ? value : null
+})
+const fieldDict = computed(() => dictOf(fieldNow.value))
+const fieldWhole = ref(false)
+watch(
+  () => editing.value?.path.join('.'),
+  () => {
+    fieldWhole.value = false
+  },
+)
+
+function saveFieldDict(value: string): Promise<boolean> {
+  const found = editing.value
+  if (!found) return Promise.resolve(false)
+  return edit.putField(found.path, value)
+}
+
+const fieldNotObject = computed(() => {
+  const found = editing.value
+  return fieldDict.value !== null && found !== null && dictOf(found.text) === null
+})
 </script>
 
 <template>
+  <DictRows
+    v-if="editing && fieldDict !== null && fieldNow !== null && !fieldWhole"
+    :value="fieldNow"
+    :save="saveFieldDict"
+    :busy="busy"
+    :error="edit.error.value"
+    :title="word({ path: editing.path, value: null })"
+    window-id="field-window"
+    test-id="field-dict"
+    @whole="fieldWhole = true"
+    @close="editing = null"
+  />
   <ModalWindow
-    v-if="editing"
+    v-else-if="editing"
     :title="word({ path: editing.path, value: null })"
     test-id="field-window"
     @close="editing = null"
@@ -135,6 +142,14 @@ const rows = computed(() => Object.entries(dict.value ?? {}))
           :type="editing.kind === 'number' ? 'number' : 'text'"
           data-test="field-text"
         />
+        <p
+          v-if="fieldNotObject"
+          class="hint-note err big-warn"
+          role="alert"
+          data-test="dict-not-object"
+        >
+          <b>{{ t('passport.dict.not_object') }}</b>
+        </p>
         <ApiErrorNote v-if="edit.error.value" :error="edit.error.value" />
         <LiveButton v-if="edit.error.value" :act="edit.load" test-id="reread">{{
           t('passport.reread')
@@ -233,93 +248,26 @@ const rows = computed(() => Object.entries(dict.value ?? {}))
   </ModalWindow>
 
   <!-- a value with a space, a tab or a line break inside is kept and warned of -->
-  <ModalWindow v-if="secret" :title="secretTitle" test-id="secret-window" @close="secret = null">
-    <!-- DM-328: a dictionary, a row a key -->
-    <div v-if="dict !== null && !whole" class="mb" data-test="secret-dict">
-      <p class="mu">{{ t('passport.dict.lead') }}</p>
-      <div v-for="[key, value] in rows" :key="key" class="f" :data-test="`dict-row-${key}`">
-        <code class="k">{{ key }}</code>
-        <span class="sec">
-          <span class="val mono" data-test="dict-value">{{ rowText(value) }}</span>
-          <button
-            type="button"
-            class="btn"
-            :data-test="`dict-replace-${key}`"
-            @click="startRow(key)"
-          >
-            {{ t('passport.dict.replace') }}
-          </button>
-          <LiveButton
-            look="danger"
-            :act="() => removeRow(key)"
-            :disabled="busy"
-            :test-id="`dict-remove-${key}`"
-            >{{ t('passport.dict.remove') }}</LiveButton
-          >
-        </span>
-      </div>
-      <p v-if="rows.length === 0" class="empty" data-test="dict-empty">
-        {{ t('passport.dict.empty') }}
-      </p>
-      <form v-if="row" class="dict-row" data-test="dict-form" @submit.prevent="saveRow">
-        <div class="lab">{{ t('passport.key') }}</div>
-        <input
-          v-if="row.added"
-          v-model="row.key"
-          class="field mono"
-          type="text"
-          :placeholder="t('passport.key')"
-          data-test="dict-key"
-        />
-        <p v-else>
-          <code>{{ row.key }}</code>
-        </p>
-        <div class="lab">{{ t('passport.secret_value') }}</div>
-        <input
-          v-model="row.text"
-          class="field mono"
-          type="text"
-          autocomplete="off"
-          spellcheck="false"
-          data-test="dict-text"
-        />
-        <p v-if="rowTaken" class="err" data-test="dict-taken">
-          {{ t('passport.dict.taken', { key: row.key }) }}
-        </p>
-        <div class="grp">
-          <LiveButton
-            look="main"
-            :act="saveRow"
-            :disabled="busy || !rowReady"
-            :busy="t('live.saving')"
-            test-id="dict-save"
-            >{{ t('common.save') }}</LiveButton
-          >
-          <button type="button" class="btn" data-test="dict-cancel" @click="row = null">
-            {{ t('common.cancel') }}
-          </button>
-        </div>
-      </form>
-      <ApiErrorNote v-if="edit.error.value" :error="edit.error.value" />
-      <div class="mf">
-        <button
-          v-if="!row"
-          type="button"
-          class="btn main"
-          data-test="dict-add"
-          @click="startRow(null)"
-        >
-          {{ t('passport.dict.add') }}
-        </button>
-        <button type="button" class="btn" data-test="dict-whole" @click="openWhole">
-          {{ t('passport.dict.whole') }}
-        </button>
-        <button type="button" class="btn" data-test="secret-cancel" @click="secret = null">
-          {{ t('common.close') }}
-        </button>
-      </div>
-    </div>
-    <form v-else data-test="secret-form" @submit.prevent="edit.saveSecret">
+  <!-- DM-328: a dictionary, a row a key -->
+  <DictRows
+    v-if="secret && dict !== null && current !== null && !whole"
+    :value="current"
+    :save="saveDict"
+    :busy="busy"
+    :error="edit.error.value"
+    :title="secretTitle"
+    window-id="secret-window"
+    test-id="secret-dict"
+    @whole="openWhole"
+    @close="secret = null"
+  />
+  <ModalWindow
+    v-else-if="secret"
+    :title="secretTitle"
+    test-id="secret-window"
+    @close="secret = null"
+  >
+    <form data-test="secret-form" @submit.prevent="edit.saveSecret">
       <div class="mb">
         <template v-if="!secret.known">
           <div class="lab">{{ t('passport.stack') }}</div>
@@ -401,8 +349,5 @@ const rows = computed(() => Object.entries(dict.value ?? {}))
 <style scoped>
 .big-warn {
   font-size: 15px;
-}
-.dict-row {
-  margin-top: 12px;
 }
 </style>

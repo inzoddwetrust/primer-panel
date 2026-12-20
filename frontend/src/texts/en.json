@@ -400,7 +400,8 @@
       "empty": "The object has no keys.",
       "whole": "Edit the whole text",
       "taken": "{key} is there already: replace it.",
-      "not_object": "This text is not a JSON object. The product may not read it — save it only if it is meant so."
+      "not_object": "This text is not a JSON object. The product may not read it — save it only if it is meant so.",
+      "value": "Value"
     },
     "keys_on_server": "The keys of the passport are edited on the server's page, each in the card of its component.",
     "to_keys": "To the keys →"

@@ -89,6 +89,8 @@ export interface PassportEdit {
   saveSecret: () => Promise<boolean | null>
   putSecret: (stack: string, key: string, value: string) => Promise<boolean>
   valueOfSecret: (stack: string, key: string) => string | null
+  putField: (path: string[], value: unknown) => Promise<boolean>
+  valueOfField: (path: string[]) => unknown
   startParam: (stack?: string) => void
   saveParam: () => Promise<boolean>
   toggleCheck: (check: Check) => Promise<boolean>
@@ -300,6 +302,26 @@ export function createPassportEdit(serverId: string, mayEdit: ComputedRef<boolea
     })
   }
 
+  // DM-328 fix: a parameter's value saved as given (a row of a dictionary):
+  // on the version read; the window stays open.
+  async function putField(path: string[], value: unknown): Promise<boolean> {
+    const found = passport.value
+    if (!shown(found)) return false
+    return actThenLoad(async () => {
+      saved.value = await api.put<Edited>(apiPath`${base()}/passport/field`, {
+        base: found.base,
+        path,
+        value,
+      })
+    })
+  }
+
+  function valueOfField(path: string[]): unknown {
+    const found = passport.value
+    if (!shown(found)) return undefined
+    return found.fields.find((field) => dotted(field.path) === dotted(path))?.value
+  }
+
   function valueOfSecret(stack: string, key: string): string | null {
     const found = passport.value
     if (!shown(found)) return null
@@ -476,6 +498,8 @@ export function createPassportEdit(serverId: string, mayEdit: ComputedRef<boolea
     saveSecret,
     putSecret,
     valueOfSecret,
+    putField,
+    valueOfField,
     startParam,
     saveParam,
     toggleCheck,
