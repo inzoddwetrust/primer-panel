@@ -299,6 +299,19 @@ async def worker(core: Core, wake: asyncio.Event) -> None:
                 f"{type(error).__name__}: {error}",
                 extra={"event": "backup.work_failed"},
             )
+        # DM-326: a service's version the lock reached, out of the passport
+        try:
+            from app.passports.pins import drop_round
+
+            await drop_round(core, await secrets_key(core))  # its copy: next round
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            logger.warning(
+                "a round of the services' versions failed: %s",
+                f"{type(error).__name__}: {error}",
+                extra={"event": "passport.pin_round_failed"},
+            )
         # DM-325: the daily updates of test servers whose time has come
         try:
             from app.agent.autoupdate import daily_round

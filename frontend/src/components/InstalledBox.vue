@@ -8,6 +8,7 @@
 // does not say its components: the stacks as the box measured them, every
 // container in sight too.
 import { computed } from 'vue'
+import ComponentCard from './ComponentCard.vue'
 import { useI18n } from 'vue-i18n'
 import {
   can,
@@ -45,7 +46,11 @@ import { ago, dayAndTime } from '../when'
 
 // DM-246, the board "Установка": during the first installation the machine's
 // parts are not shown -- they are coming up, not broken
-const props = defineProps<{ known: Known; noParts?: boolean }>()
+// changed by DM-328: a card a component (Server, each stack, the brand), the
+// keys of the passport, the commands and the search of each in its body --
+// given by the page (`#card`); `extra` -- the stacks of the passport no
+// component names (not installed on the box).
+const props = defineProps<{ known: Known; noParts?: boolean; extra?: string[] }>()
 // DM-312: a search in a container's log, where the API gives `logs-find`
 const searchable = computed(() => can(props.known, 'logs-find'))
 const emit = defineEmits<{ open: [act: Act]; search: [container: string] }>()
@@ -229,6 +234,14 @@ function title(act: Act, service?: string): string {
   return say(act.label)
 }
 
+// DM-328: the containers of a stack, as the search in the logs names them
+function containersOf(component: 'product' | string): string[] {
+  return entries(stacksOf(props.known, component)).flatMap((entry) =>
+    (entry.services ?? []).map((service) => containerOf(entry.entry, service.service)),
+  )
+}
+const serverId = computed(() => props.known.server.id)
+
 function serviceRelease(release: string | { unmeasured: string }): string {
   return shortRelease(releaseOf(release)) ?? t('fleet.no_data')
 }
@@ -238,31 +251,34 @@ function serviceRelease(release: string | { unmeasured: string }): string {
   <section class="box" data-test="installed">
     <h2>{{ t('server.stands') }}</h2>
 
-    <div class="comp" data-test="comp-machine">
-      <div class="row head-row">
-        <span class="st" :class="machineRing"></span>
-        <span class="n">{{ t('comp.machine.name') }}</span>
-        <span v-if="machineStale" class="mu" data-test="updating">{{ t('comp.updating') }}</span>
-        <span v-else class="mono mu">{{ machineVersion ?? t('fleet.no_data') }}</span>
-        <span class="m" data-test="machine-line"
-          >{{ newest === null ? t('comp.machine.latest') : t('comp.machine.newer', { tag: newest })
-          }}<template v-if="partsLine"> · {{ partsLine }}</template></span
-        >
-        <span v-if="machine" class="r icons">
-          <button
-            type="button"
-            class="btn ico"
-            :class="{ main: machine.off === null }"
-            :disabled="machine.off !== null"
-            :title="machine.off ? say(machine.off) : t('comp.machine.update_title')"
-            :aria-label="machine.off ? say(machine.off) : t('comp.machine.update_title')"
-            data-test="button-update-machine"
-            @click="emit('open', machine)"
+    <ComponentCard :server-id="serverId" card="server" test-id="comp-machine">
+      <template #line>
+        <div class="row head-row">
+          <span class="st" :class="machineRing"></span>
+          <span class="n">{{ t('comp.machine.name') }}</span>
+          <span v-if="machineStale" class="mu" data-test="updating">{{ t('comp.updating') }}</span>
+          <span v-else class="mono mu">{{ machineVersion ?? t('fleet.no_data') }}</span>
+          <span class="m" data-test="machine-line"
+            >{{
+              newest === null ? t('comp.machine.latest') : t('comp.machine.newer', { tag: newest })
+            }}<template v-if="partsLine"> · {{ partsLine }}</template></span
           >
-            {{ ICON['self-update'] }}
-          </button>
-        </span>
-      </div>
+          <span v-if="machine" class="r icons">
+            <button
+              type="button"
+              class="btn ico"
+              :class="{ main: machine.off === null }"
+              :disabled="machine.off !== null"
+              :title="machine.off ? say(machine.off) : t('comp.machine.update_title')"
+              :aria-label="machine.off ? say(machine.off) : t('comp.machine.update_title')"
+              data-test="button-update-machine"
+              @click="emit('open', machine)"
+            >
+              {{ ICON['self-update'] }}
+            </button>
+          </span>
+        </div>
+      </template>
       <div v-if="parts" class="ctrs">
         <div v-for="part in parts" :key="part.part" class="ctr" :data-test="`part-${part.part}`">
           <span class="cdot" :class="partWell(part) ? 'ok' : 'bad'"></span>
@@ -271,41 +287,44 @@ function serviceRelease(release: string | { unmeasured: string }): string {
         </div>
         <p class="hint">{{ t('comp.machine.note') }}</p>
       </div>
-    </div>
+      <slot name="card" card="server" :containers="[]" />
+    </ComponentCard>
 
-    <div v-if="brand.length" class="comp" data-test="comp-brand">
-      <div class="row head-row">
-        <span class="st ok"></span>
-        <span class="n"
-          >{{ t('comp.brand.name')
-          }}<template v-if="product?.instance">{{ ' ' }}{{ product.instance }}</template></span
-        >
-        <span v-if="restStale" class="mu" data-test="updating">{{ t('comp.updating') }}</span>
-        <span v-else class="mono mu">{{ shortRelease(releaseOf(brand[0]!.release)) ?? '' }}</span>
-        <span class="m"
-          ><template v-if="brandBranch">{{
-            t('comp.brand.branch', { branch: brandBranch })
-          }}</template
-          ><template v-if="brandBehind"> · {{ t('comp.brand.behind') }}</template
-          ><!-- changed by DM-310: "latest version" / "no data" when nothing to take -->
-          <span v-if="brandUpdate?.off" data-test="brand-off">
-            · {{ say(brandUpdate.off) }}</span
-          ></span
-        >
-        <span v-if="brandUpdate" class="r">
-          <button
-            type="button"
-            class="btn"
-            :class="{ main: brandUpdate.off === null }"
-            :disabled="brandUpdate.off !== null"
-            :title="brandUpdate.off ? say(brandUpdate.off) : t('apply.title')"
-            data-test="button-update-brand"
-            @click="emit('open', brandUpdate)"
+    <ComponentCard v-if="brand.length" :server-id="serverId" card="brand" test-id="comp-brand">
+      <template #line>
+        <div class="row head-row">
+          <span class="st ok"></span>
+          <span class="n"
+            >{{ t('comp.brand.name')
+            }}<template v-if="product?.instance">{{ ' ' }}{{ product.instance }}</template></span
           >
-            {{ ICON['update'] }} {{ t('comp.update') }}
-          </button>
-        </span>
-      </div>
+          <span v-if="restStale" class="mu" data-test="updating">{{ t('comp.updating') }}</span>
+          <span v-else class="mono mu">{{ shortRelease(releaseOf(brand[0]!.release)) ?? '' }}</span>
+          <span class="m"
+            ><template v-if="brandBranch">{{
+              t('comp.brand.branch', { branch: brandBranch })
+            }}</template
+            ><template v-if="brandBehind"> · {{ t('comp.brand.behind') }}</template
+            ><!-- changed by DM-310: "latest version" / "no data" when nothing to take -->
+            <span v-if="brandUpdate?.off" data-test="brand-off">
+              · {{ say(brandUpdate.off) }}</span
+            ></span
+          >
+          <span v-if="brandUpdate" class="r">
+            <button
+              type="button"
+              class="btn"
+              :class="{ main: brandUpdate.off === null }"
+              :disabled="brandUpdate.off !== null"
+              :title="brandUpdate.off ? say(brandUpdate.off) : t('apply.title')"
+              data-test="button-update-brand"
+              @click="emit('open', brandUpdate)"
+            >
+              {{ ICON['update'] }} {{ t('comp.update') }}
+            </button>
+          </span>
+        </div>
+      </template>
       <div class="ctrs">
         <div v-for="slot in brand" :key="slot.slot" class="ctr" :data-test="`slot-${slot.slot}`">
           <span class="cdot ok"></span>
@@ -317,41 +336,49 @@ function serviceRelease(release: string | { unmeasured: string }): string {
         </div>
         <p class="hint">{{ test ? t('comp.brand.note_test') : t('comp.brand.note_prod') }}</p>
       </div>
-    </div>
+      <slot name="card" card="brand" :containers="[]" />
+    </ComponentCard>
 
     <template v-if="components">
-      <div v-if="product" class="comp" :data-test="`comp-${product.stack}`">
-        <div class="row head-row">
-          <span class="st" :class="ring(stacksOf(known, 'product'))"></span>
-          <span class="n">{{ product.stack }}</span>
-          <span v-if="restStale" class="mu" data-test="updating">{{ t('comp.updating') }}</span>
-          <span v-else class="mono mu">{{ shortRelease(releaseOf(product.release)) ?? '' }}</span>
-          <!-- DM-252: a product pinned by a commit says so -->
-          <span v-if="product.kind === 'commit'" class="mu" data-test="product-commit">{{
-            t('comp.product.kind_commit', { commit: product.ref.slice(0, 7) })
-          }}</span>
-          <span class="m"
-            >{{ containersLine(stacksOf(known, 'product'))
-            }}<template v-if="productBehind && test">
-              · {{ t('comp.product.behind_short') }}</template
-            ></span
-          >
-          <span class="r icons">
-            <button
-              v-for="act in productButtons"
-              :key="act.id"
-              type="button"
-              class="btn ico"
-              :disabled="act.off !== null"
-              :title="title(act)"
-              :aria-label="title(act)"
-              :data-test="`button-${act.id}`"
-              @click="emit('open', act)"
+      <ComponentCard
+        v-if="product"
+        :server-id="serverId"
+        :card="product.stack"
+        :test-id="`comp-${product.stack}`"
+      >
+        <template #line>
+          <div class="row head-row">
+            <span class="st" :class="ring(stacksOf(known, 'product'))"></span>
+            <span class="n">{{ product.stack }}</span>
+            <span v-if="restStale" class="mu" data-test="updating">{{ t('comp.updating') }}</span>
+            <span v-else class="mono mu">{{ shortRelease(releaseOf(product.release)) ?? '' }}</span>
+            <!-- DM-252: a product pinned by a commit says so -->
+            <span v-if="product.kind === 'commit'" class="mu" data-test="product-commit">{{
+              t('comp.product.kind_commit', { commit: product.ref.slice(0, 7) })
+            }}</span>
+            <span class="m"
+              >{{ containersLine(stacksOf(known, 'product'))
+              }}<template v-if="productBehind && test">
+                · {{ t('comp.product.behind_short') }}</template
+              ></span
             >
-              {{ ICON[act.verb] }}
-            </button>
-          </span>
-        </div>
+            <span class="r icons">
+              <button
+                v-for="act in productButtons"
+                :key="act.id"
+                type="button"
+                class="btn ico"
+                :disabled="act.off !== null"
+                :title="title(act)"
+                :aria-label="title(act)"
+                :data-test="`button-${act.id}`"
+                @click="emit('open', act)"
+              >
+                {{ ICON[act.verb] }}
+              </button>
+            </span>
+          </div>
+        </template>
         <div class="ctrs">
           <template v-for="entry in entries(stacksOf(known, 'product'))" :key="entry.entry">
             <div
@@ -414,40 +441,49 @@ function serviceRelease(release: string | { unmeasured: string }): string {
             </div>
           </template>
         </div>
-      </div>
+        <slot name="card" :card="product.stack" :containers="containersOf('product')" />
+      </ComponentCard>
 
-      <div
+      <ComponentCard
         v-for="service in services"
         :key="service.stack"
-        class="comp"
-        :data-test="`comp-${service.stack}`"
+        :server-id="serverId"
+        :card="service.stack"
+        :test-id="`comp-${service.stack}`"
       >
-        <div class="row head-row">
-          <span class="st" :class="ring(stacksOf(known, service.stack))"></span>
-          <span class="n">{{ service.stack }}</span>
-          <span v-if="restStale" class="mu" data-test="updating">{{ t('comp.updating') }}</span>
-          <span v-else class="mono mu">{{ serviceRelease(service.release) }}</span>
-          <span class="m"
-            >{{ containersLine(stacksOf(known, service.stack))
-            }}<template v-if="service.tried">
-              · {{ t('comp.service.tried', { locked: serviceRelease(service.locked) }) }}</template
-            ></span
-          >
-          <span class="r icons">
-            <button
-              v-for="act in serviceButtons(service)"
-              :key="act.id"
-              type="button"
-              class="btn ico"
-              :title="title(act, service.stack)"
-              :aria-label="title(act, service.stack)"
-              :data-test="`button-${act.id}`"
-              @click="emit('open', act)"
+        <template #line>
+          <div class="row head-row">
+            <span class="st" :class="ring(stacksOf(known, service.stack))"></span>
+            <span class="n">{{ service.stack }}</span>
+            <span v-if="restStale" class="mu" data-test="updating">{{ t('comp.updating') }}</span>
+            <span v-else class="mono mu">{{ serviceRelease(service.release) }}</span>
+            <span class="m"
+              >{{ containersLine(stacksOf(known, service.stack))
+              }}<template v-if="service.tried">
+                ·
+                {{
+                  t(service.by_passport ? 'comp.service.by_passport' : 'comp.service.tried', {
+                    locked: serviceRelease(service.locked),
+                  })
+                }}</template
+              ></span
             >
-              {{ ICON[act.verb] }}
-            </button>
-          </span>
-        </div>
+            <span class="r icons">
+              <button
+                v-for="act in serviceButtons(service)"
+                :key="act.id"
+                type="button"
+                class="btn ico"
+                :title="title(act, service.stack)"
+                :aria-label="title(act, service.stack)"
+                :data-test="`button-${act.id}`"
+                @click="emit('open', act)"
+              >
+                {{ ICON[act.verb] }}
+              </button>
+            </span>
+          </div>
+        </template>
         <div class="ctrs">
           <template v-for="entry in entries(stacksOf(known, service.stack))" :key="entry.entry">
             <p v-if="entry.services === null" class="ctr mu">{{ t('ctr.no_data') }}</p>
@@ -489,7 +525,8 @@ function serviceRelease(release: string | { unmeasured: string }): string {
             </div>
           </template>
         </div>
-      </div>
+        <slot name="card" :card="service.stack" :containers="containersOf(service.stack)" />
+      </ComponentCard>
     </template>
 
     <template v-else>
@@ -561,9 +598,36 @@ function serviceRelease(release: string | { unmeasured: string }): string {
               </div>
             </template>
           </div>
+          <slot
+            name="card"
+            :card="part.stack"
+            :containers="
+              (part.entries ?? []).flatMap((entry) =>
+                (entry.services ?? []).map((service) => containerOf(entry.entry, service.service)),
+              )
+            "
+          />
         </div>
       </div>
     </template>
+
+    <!-- DM-328: a stack of the passport no component names -->
+    <ComponentCard
+      v-for="stack in extra ?? []"
+      :key="`extra-${stack}`"
+      :server-id="serverId"
+      :card="stack"
+      :test-id="`comp-${stack}`"
+    >
+      <template #line>
+        <div class="row head-row">
+          <span class="st half"></span>
+          <span class="n">{{ stack }}</span>
+          <span class="m">{{ t('cards.not_installed') }}</span>
+        </div>
+      </template>
+      <slot name="card" :card="stack" :containers="[]" />
+    </ComponentCard>
   </section>
 </template>
 

@@ -100,7 +100,14 @@ export interface Components {
     remote: Remote | Unmeasured
   }[]
   services:
-    | { stack: string; release: string | Unmeasured; locked: string | Unmeasured; tried: boolean }[]
+    | {
+        stack: string
+        release: string | Unmeasured
+        locked: string | Unmeasured
+        tried: boolean
+        // DM-326 (the machine v0.1.29): of `tried`, the passport's version
+        by_passport?: boolean
+      }[]
     | Unmeasured
 }
 export interface MachinePart {

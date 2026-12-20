@@ -4,21 +4,28 @@
 // a component a line ("Component · Now · Will be"), and two buttons: "Apply on
 // the server" (the passport's `update`, then the command's screen) and
 // "Later". No tick "I understand" on prod: the owner's word 09.12, no brakes.
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+// DM-326: a line that puts a component below what stands -- a warning, not a
+// refusal (the owner's word 20.12).
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Change } from '../actions'
 import ApiErrorNote from './ApiErrorNote.vue'
 import LiveButton from './LiveButton.vue'
 
-defineProps<{
+const props = defineProps<{
   version: number | null
   changes: Change[] | null
   error?: unknown
   apply: () => Promise<boolean>
+  // DM-326: a service's window -- the other changes the apply takes too
+  also?: number
 }>()
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const root = ref<HTMLElement | null>(null)
+const lower = computed(() =>
+  (props.changes ?? []).filter((c) => c.lower).map((c) => `${c.component} ${c.now} → ${c.will}`),
+)
 
 function onKey(event: KeyboardEvent): void {
   if (event.key === 'Escape') emit('close')
@@ -44,6 +51,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
       <h3 id="apply-title">{{ t('apply.title') }}</h3>
       <div class="mb">
         <p v-if="version !== null">{{ t('apply.lead', { n: version }) }}</p>
+        <p v-if="lower.length" class="note warn big-warn" role="alert" data-test="apply-lower">
+          <b>{{ t('apply.lower', { list: lower.join(', ') }) }}</b>
+        </p>
         <table v-if="changes && changes.length" class="changes" data-test="apply-changes">
           <thead>
             <tr>
@@ -57,14 +67,16 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
               v-for="change in changes"
               :key="change.component"
               :data-test="`change-${change.component}`"
+              :class="{ warn: change.lower }"
             >
               <td>{{ change.component }}</td>
               <td class="mono">{{ change.now ?? t('apply.unknown') }}</td>
-              <td class="mono">{{ change.will }}</td>
+              <td class="mono">{{ change.will ?? t('apply.by_lock') }}</td>
             </tr>
           </tbody>
         </table>
         <p v-else class="mu" data-test="apply-nothing">{{ t('apply.nothing') }}</p>
+        <p v-if="also" class="mu" data-test="apply-also">{{ t('apply.also', { n: also }) }}</p>
         <ApiErrorNote v-if="error" :error="error" />
       </div>
       <div class="mf">
@@ -91,6 +103,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
   padding: 6px 8px;
   border-bottom: 1px solid var(--bd);
   overflow-wrap: anywhere;
+}
+.changes tr.warn td {
+  color: var(--warn);
+}
+.big-warn {
+  font-size: 15px;
 }
 .changes th {
   color: var(--mu);

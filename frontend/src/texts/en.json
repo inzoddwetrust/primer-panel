@@ -391,7 +391,19 @@
     "will": "will be",
     "replace_same": "The new file changes nothing.",
     "replace_paste": "or paste the passport’s text",
-    "replace_take": "Check the text"
+    "replace_take": "Check the text",
+    "dict": {
+      "lead": "The value is a JSON object: a key a line. A line is added, replaced or removed alone; the other keys stay as they are.",
+      "add": "Add a key",
+      "replace": "Replace",
+      "remove": "Remove",
+      "empty": "The object has no keys.",
+      "whole": "Edit the whole text",
+      "taken": "{key} is there already: replace it.",
+      "not_object": "This text is not a JSON object. The product may not read it — save it only if it is meant so."
+    },
+    "keys_on_server": "The keys of the passport are edited on the server's page, each in the card of its component.",
+    "to_keys": "To the keys →"
   },
   "key": {
     "state": {
@@ -576,6 +588,10 @@
       "declared": {
         "do": "Read what a version declares",
         "done": "A version read"
+      },
+      "restore": {
+        "do": "Restore a backup",
+        "done": "A backup restored"
       }
     },
     "group": {
@@ -1142,14 +1158,13 @@
     "service": {
       "title": "Update {name}",
       "now": "{release} stands now.",
-      "what": "With no version the machine puts the newest the product's range allows.",
-      "holds": "The version holds until the product's next update.",
-      "confirm": "Update to the newest compatible",
-      "confirm_version": "Put {version}",
-      "field": "Version (optional)",
-      "field_hint": "For example 4.2.1 — only within the product's range; outside it the machine refuses.",
+      "holds": "The passport holds it: every deploy runs it until the product's lock reaches it.",
+      "field": "Version",
+      "field_hint": "For example 4.2.1 — no “v”. The machine refuses a version the service has no tag of.",
       "tried": "tried, the lock says {locked}",
-      "update_title": "Try another version of {name}"
+      "update_title": "Try another version of {name}",
+      "by_passport": "held by the passport, the lock says {locked}",
+      "reached": "The lock reached {version}: the passport's version of the service is removed."
     },
     "job": {
       "done": "a one-off job · done {at}",
@@ -1315,6 +1330,11 @@
       "pick": "Choose a backup of the project"
     }
   },
+  "cards": {
+    "option": "option",
+    "not_installed": "not installed on the server",
+    "search": "Search its logs"
+  },
   "apply": {
     "title": "Apply on the server",
     "lead": "The server takes its passport (version {n}). What changes:",
@@ -1327,7 +1347,12 @@
     "later": "Later",
     "pending": "The passport (version {n}) is saved and not applied on the server.",
     "saved": "Apply on the server →",
-    "no_passport": "The server has no passport in the Panel yet."
+    "no_passport": "The server has no passport in the Panel yet.",
+    "running": "The server is applying its passport.",
+    "applying": "Applying…",
+    "by_lock": "the lock of the new version",
+    "lower": "Applying puts these below the version that runs now: {list}.",
+    "also": "Applying takes the whole passport: {n} more change(s) go with it."
   },
   "restart": {
     "note": "The Panel is restarting — back in a minute."

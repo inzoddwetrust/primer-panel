@@ -27,3 +27,17 @@ export function remember(key: string, value: string): void {
 // The machine's own forms (DM-309): a count of lines, docker's `--since`.
 export const LINES = '^[1-9][0-9]{0,5}$'
 export const SINCE = '^[0-9A-Za-z:.+-]+$'
+
+// DM-328: a card of the server's page left open (the owner's word 20.12: it
+// stays open between visits) -- this browser's, per server and card.
+export function cardKey(serverId: string, card: string): string {
+  return `panel.card.${serverId}.${card}`
+}
+
+export function forget(key: string): void {
+  try {
+    globalThis.localStorage?.removeItem(key)
+  } catch {
+    // a browser that keeps nothing: nothing to forget
+  }
+}

@@ -28,6 +28,7 @@ from app.access.models import Membership
 from app.access.rules import AnyActor, ServerRead, ServerScope
 from app.agent.models import Command, Run, ServerState, Verdict
 from app.agent.releases import known
+from app.agent.tolerant import known_of
 from app.core.database import get_db_reader
 from app.core.state import Core, get_core
 from app.fleet.reasons import (
@@ -198,7 +199,8 @@ def _snapshot(
     if raw is None:
         return None
     try:
-        return BoxSnapshot.model_validate(raw)
+        # changed by DM-326: an older box's snapshot read as the pin reads it
+        return known_of(BoxSnapshot, raw)
     except ValidationError:
         logger.warning(
             "a full state of a box that does not read",

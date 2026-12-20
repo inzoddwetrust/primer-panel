@@ -86,6 +86,20 @@ async function open(answers: Record<string, unknown>, who: Me = me(['passport'])
   return page(PassportView, { serverId: 's1' }, who, { [SERVER]: head('test'), ...answers })
 }
 
+// Changed by DM-328 (Р1, the dispatcher's answer 20.12): a key of the
+// passport is edited on the server's page, in the card of its component --
+// the specs of the keys read that page.
+const CHANGES = 'GET /api/v1/servers/s1/passport/changes'
+async function keys(answers: Record<string, unknown>, who: Me = me(['passport'])) {
+  return page(ServerView, { serverId: 's1' }, who, {
+    [SERVER]: head('test'),
+    'GET /api/v1/servers/s1/runs': [],
+    'GET /api/v1/servers/s1/verbs': [],
+    [CHANGES]: { version: 7, applied: 6, state: 'pending', changes: [], running: null },
+    ...answers,
+  })
+}
+
 describe('a passport replaced, and the secrets the machine lacked (DM-244)', () => {
   const CHECK = 'POST /api/v1/servers/s1/passport/file/check'
   const REPLACE = 'PUT /api/v1/servers/s1/passport/file'
@@ -157,6 +171,7 @@ describe('a passport replaced, and the secrets the machine lacked (DM-244)', () 
 })
 
 describe('a new parameter (DM-268)', () => {
+  // changed by DM-328 (Р1): on the server's page, "Server" -- any stack
   const FIELD = 'PUT /api/v1/servers/s1/passport/field'
   const withParams = () => ({
     ...ready(),
@@ -164,7 +179,7 @@ describe('a new parameter (DM-268)', () => {
   })
 
   it('is closed until asked; a stack of the passport or another; sent as new', async () => {
-    const { wrapper, asked } = await open({ [PASSPORT]: withParams(), [FIELD]: { version: NEXT } })
+    const { wrapper, asked } = await keys({ [PASSPORT]: withParams(), [FIELD]: { version: NEXT } })
     expect(wrapper.find('[data-test="param-form"]').exists()).toBe(false)
     await wrapper.get('[data-test="new-param"]').trigger('click')
     const stacks = wrapper.findAll('[data-test="param-stack"] option').map((o) => o.text())
@@ -181,7 +196,7 @@ describe('a new parameter (DM-268)', () => {
   })
 
   it('takes another stack typed; a key the stack has is no new one', async () => {
-    const { wrapper, asked } = await open({ [PASSPORT]: withParams(), [FIELD]: { version: NEXT } })
+    const { wrapper, asked } = await keys({ [PASSPORT]: withParams(), [FIELD]: { version: NEXT } })
     await wrapper.get('[data-test="new-param"]').trigger('click')
     await wrapper.get('[data-test="param-stack"]').setValue('dep-a')
     await wrapper.get('[data-test="param-key"]').setValue('OPT_A')
@@ -200,7 +215,7 @@ describe('a new parameter (DM-268)', () => {
   })
 
   it('says a refusal under the form and keeps what was typed', async () => {
-    const { wrapper } = await open({
+    const { wrapper } = await keys({
       [PASSPORT]: withParams(),
       [FIELD]: () =>
         new Response(
@@ -225,18 +240,22 @@ describe('a new parameter (DM-268)', () => {
   })
 
   it('is no button of one who may not edit the passport', async () => {
-    const { wrapper } = await open({ [PASSPORT]: ready() }, me([]))
+    const { wrapper } = await keys({ [PASSPORT]: ready() }, me([]))
     expect(wrapper.find('[data-test="new-param"]').exists()).toBe(false)
   })
 })
 
 describe('the page of a passport', () => {
   it('shows the fields, the rules and the secrets by name and state', async () => {
-    const { wrapper } = await open({ [PASSPORT]: ready() })
+    const page_ = await open({ [PASSPORT]: ready() })
     // changed by DM-246: the version and the copy in GitHub, one line
-    expect(wrapper.get('[data-test="copy"]').text()).toBe(
+    expect(page_.wrapper.get('[data-test="copy"]').text()).toBe(
       'version 7 · copy in GitHub primer-ops — version 7',
     )
+    expect(page_.wrapper.get('[data-test="apply-state"]').text()).toContain('waiting')
+    expect(page_.wrapper.find('[data-test="problems"]').exists()).toBe(false)
+    // changed by DM-328 (Р1): the keys -- in the cards of the server's page
+    const { wrapper } = await keys({ [PASSPORT]: ready() })
     expect(wrapper.get('[data-test="field-domains.frontend"]').text()).toContain(
       'test.alpha.example',
     )
@@ -248,14 +267,14 @@ describe('the page of a passport', () => {
       'switched off',
     )
     expect(wrapper.get('[data-test="tls-cert"]').text()).toContain('set')
-    expect(wrapper.get('[data-test="apply-state"]').text()).toContain('waiting')
-    expect(wrapper.find('[data-test="problems"]').exists()).toBe(false)
   })
 
   it('shows what the machine refuses, and the page still edits', async () => {
     const { wrapper } = await open({ [PASSPORT]: ready('invalid') })
     expect(wrapper.get('[data-test="problems"]').text()).toContain('policies.gc.keep_releases')
-    expect(wrapper.findAll('[data-test="edit"]').length).toBe(4)
+    // changed by DM-328 (Р1): the keys are edited on the server's page
+    const card = await keys({ [PASSPORT]: ready('invalid') })
+    expect(card.wrapper.findAll('[data-test="edit"]').length).toBe(4)
   })
 
   it('says a copy behind, its words and its next try; a store button (DM-246)', async () => {
@@ -364,22 +383,29 @@ describe('the page of a passport', () => {
   })
 
   it('reads only, without `passport`; the superadmin edits', async () => {
-    const reader = await open({ [PASSPORT]: ready() }, me(['deploy_test']))
+    // changed by DM-328 (Р1): the keys on the server's page
+    const reader = await keys({ [PASSPORT]: ready() }, me(['deploy_test']))
     // changed by DM-310: "apply" left the page for the server's card
     for (const control of ['edit', 'replace', 'new-secret']) {
       expect(reader.wrapper.find(`[data-test="${control}"]`).exists()).toBe(false)
     }
-    const superadmin = await open({ [PASSPORT]: ready() }, me([], true))
+    const superadmin = await keys({ [PASSPORT]: ready() }, me([], true))
     expect(superadmin.wrapper.find('[data-test="edit"]').exists()).toBe(true)
   })
 
   it('sends a field back in its own JSON type, from the base it read', async () => {
-    const { wrapper, asked } = await open({
+    const { wrapper, asked } = await keys({
       [PASSPORT]: ready(),
       [FIELD]: { version: NEXT },
     })
     // changed by DM-221: the fields stand in the canvas' sections -- the field
-    // is found by its path, not by its place
+    // is found by its path, not by its place; changed by DM-328 (Р1): on the
+    // server's page, where a save reads again what applying changes
+    const readings = () =>
+      ['/api/v1/servers/s1/passport', '/api/v1/servers/s1/passport/changes'].map(
+        (path) => asked.filter((call) => call.path === path).length,
+      )
+    const before = readings()
     await wrapper
       .get('[data-test="field-policies.gc.keep_releases"] [data-test="edit"]')
       .trigger('click')
@@ -388,44 +414,56 @@ describe('the page of a passport', () => {
     await flushPromises()
     const put = asked.find((call) => call.method === 'PUT')
     expect(put?.body).toEqual({ base: BASE, path: ['policies', 'gc', 'keep_releases'], value: 1 })
-    expect(wrapper.get('[data-test="saved"]').text()).toContain('8')
-    expect(asked.filter((call) => call.path === '/api/v1/servers/s1/passport').length).toBe(2)
+    expect(readings()).toEqual([before[0]! + 1, before[1]! + 1])
   })
 
   it('sends nothing for a value that is not of its type', async () => {
-    const { wrapper, asked } = await open({ [PASSPORT]: ready() })
-    await wrapper.findAll('[data-test="edit"]')[3]!.trigger('click')
+    // changed by DM-328 (Р1): on the server's page, the field by its path
+    const { wrapper, asked } = await keys({ [PASSPORT]: ready() })
+    await wrapper.get('[data-test="field-languages"] [data-test="edit"]').trigger('click')
     await wrapper.get('[data-test="field-json"]').setValue('[ru')
     await wrapper.get('[data-test="field-form"]').trigger('submit')
     await flushPromises()
     expect(asked.some((call) => call.method === 'PUT')).toBe(false)
-    expect(wrapper.get('[data-test="api-error"]').text()).toContain('not valid')
+    expect(wrapper.get('[data-test="field-window"] [data-test="api-error"]').text()).toContain(
+      'not valid',
+    )
   })
 
   it('keeps a refusal of a stale base on the screen, and reads again on asking', async () => {
-    const { wrapper, asked } = await open({
+    // changed by DM-328 (Р1): on the server's page, "read again" in the window
+    const { wrapper, asked } = await keys({
       [PASSPORT]: ready(),
       [FIELD]: refusal(409, 'conflict', 'the passport has changed since 1111: read it again'),
     })
-    await wrapper.findAll('[data-test="edit"]')[0]!.trigger('click')
+    await wrapper.get('[data-test="field-domains.frontend"] [data-test="edit"]').trigger('click')
     await wrapper.get('[data-test="field-text"]').setValue('new.alpha.example')
     await wrapper.get('[data-test="field-form"]').trigger('submit')
     await flushPromises()
-    expect(wrapper.get('[data-test="api-error"]').text()).toContain('has changed')
-    const readings = () => asked.filter((call) => call.path === '/api/v1/servers/s1/passport')
-    expect(readings().length).toBe(1)
+    expect(wrapper.get('[data-test="field-window"] [data-test="api-error"]').text()).toContain(
+      'has changed',
+    )
+    const readings = () =>
+      asked.filter((call) => call.path === '/api/v1/servers/s1/passport').length
+    const refused = readings()
+    await flushPromises()
+    expect(readings()).toBe(refused) // no reading after a refusal
     await wrapper.get('[data-test="reread"]').trigger('click')
     await flushPromises()
-    expect(readings().length).toBe(2)
+    expect(readings()).toBe(refused + 1)
   })
 })
 
 describe('a secret on the page', () => {
+  // changed by DM-328 (Р1): in the card of its stack on the server's page; a
+  // secret's button by its row, the TLS -- "Server" -- first now
   it('is typed in plain text and never filled in', async () => {
     // changed by DM-244, the customer's comfort: no masking while typed; the
     // value kept is never shown -- the field opens empty
-    const { wrapper } = await open({ [PASSPORT]: ready() })
-    await wrapper.findAll('[data-test="replace"]')[0]!.trigger('click')
+    const { wrapper } = await keys({ [PASSPORT]: ready() })
+    await wrapper
+      .get('[data-test="secret-comms.TELEGRAM_BOT_TOKEN"] [data-test="replace"]')
+      .trigger('click')
     const input = wrapper.get('[data-test="secret-value"]')
     expect(input.attributes('type')).toBe('text')
     expect(input.attributes('autocomplete')).toBe('off')
@@ -436,8 +474,10 @@ describe('a secret on the page', () => {
     ['it is saved', { version: NEXT }],
     ['it is refused', refusal(422, 'invalid', 'the passport is refused: asked.comms.K [x]')],
   ])('leaves the page with its request when %s', async (_case, answer) => {
-    const { wrapper, asked } = await open({ [PASSPORT]: ready(), [SECRET_PUT]: answer })
-    await wrapper.findAll('[data-test="replace"]')[0]!.trigger('click')
+    const { wrapper, asked } = await keys({ [PASSPORT]: ready(), [SECRET_PUT]: answer })
+    await wrapper
+      .get('[data-test="secret-comms.TELEGRAM_BOT_TOKEN"] [data-test="replace"]')
+      .trigger('click')
     await wrapper.get('[data-test="secret-value"]').setValue(SECRET)
     await wrapper.get('[data-test="secret-form"]').trigger('submit')
     await flushPromises()
@@ -460,9 +500,12 @@ describe('a secret on the page', () => {
     expect(wrapper.html()).not.toContain(SECRET)
     const left = wrapper.find('[data-test="secret-value"]')
     if (left.exists()) expect((left.element as HTMLInputElement).value).toBe('')
-    const state = (wrapper.vm as unknown as { $: { setupState: Record<string, unknown> } }).$
-      .setupState
-    expect(JSON.stringify(state['secret'] ?? null)).not.toContain(SECRET)
+    const state = (
+      wrapper.vm as unknown as {
+        $: { setupState: { passportEdit: { secret: { value: unknown } } } }
+      }
+    ).$.setupState
+    expect(JSON.stringify(state.passportEdit.secret.value ?? null)).not.toContain(SECRET)
   })
 
   // changed by DM-323: "Set" on its row opens its window (no field on the row)
@@ -476,7 +519,7 @@ describe('a secret on the page', () => {
         { stack: 'comms', key: 'MAILGUN_API_KEY', state: 'switched_off' },
       ],
     }
-    const first = await open({ [PASSPORT]: withEmpty })
+    const first = await keys({ [PASSPORT]: withEmpty })
     const row = () => first.wrapper.get('[data-test="secret-alpha.ZOOM_CLIENT_SECRET"]')
     expect(row().find('[data-test="replace"]').exists()).toBe(false)
     expect(row().find('input').exists()).toBe(false)
@@ -487,7 +530,7 @@ describe('a secret on the page', () => {
     await first.wrapper.get('[data-test="secret-value"]').setValue('typed-zoom-0123456789')
     first.wrapper.unmount()
     // a reload: the window holds what was typed
-    const again = await open({ [PASSPORT]: withEmpty, [SECRET_PUT]: { version: NEXT } })
+    const again = await keys({ [PASSPORT]: withEmpty, [SECRET_PUT]: { version: NEXT } })
     expect(again.wrapper.get('[data-test="secret-comms.MAILGUN_API_KEY"]').text()).toContain(
       'switched off',
     )
@@ -505,13 +548,13 @@ describe('a secret on the page', () => {
   })
 
   it('of tls goes by its key, a new one by its stack and key', async () => {
-    const { wrapper, asked } = await open({
+    const { wrapper, asked } = await keys({
       [PASSPORT]: ready(),
       [SECRET_PUT]: { version: NEXT },
     })
     // changed by DM-246: a switched-off secret has no "replace" -- the tls
     // cert's is the second
-    await wrapper.findAll('[data-test="replace"]')[1]!.trigger('click')
+    await wrapper.get('[data-test="tls-cert"] [data-test="replace"]').trigger('click')
     expect(wrapper.get('[data-test="secret-value"]').element.tagName).toBe('TEXTAREA')
     await wrapper.get('[data-test="secret-value"]').setValue('-----BEGIN CERTIFICATE-----')
     await wrapper.get('[data-test="secret-form"]').trigger('submit')
@@ -543,13 +586,19 @@ describe('"apply" leaves the page (DM-310)', () => {
     expect(wrapper.find('[data-test="apply"]').exists()).toBe(false)
     // pending: the way to the card's window is in sight
     expect(wrapper.get('[data-test="to-apply"]').attributes('href')).toBe('/servers/s1?apply=1')
-    await wrapper.findAll('[data-test="edit"]')[0]!.trigger('click')
-    await wrapper.get('[data-test="field-text"]').setValue('test2.alpha.example')
-    await wrapper.get('[data-test="field-form"]').trigger('submit')
+    // changed by DM-328 (Р1): a key is saved on the server's page -- its bar
+    // "Apply on the server" is there, read again after the save
+    const card = await keys({ [PASSPORT]: ready(), [FIELD]: { version: NEXT } })
+    await card.wrapper
+      .get('[data-test="field-domains.frontend"] [data-test="edit"]')
+      .trigger('click')
+    await card.wrapper.get('[data-test="field-text"]').setValue('test2.alpha.example')
+    await card.wrapper.get('[data-test="field-form"]').trigger('submit')
     await flushPromises()
-    const saved = wrapper.get('[data-test="saved"]')
-    expect(saved.text()).toContain(BUILT_IN.en?.apply.saved)
-    expect(saved.get('[data-test="saved-apply"]').attributes('href')).toBe('/servers/s1?apply=1')
+    expect(card.wrapper.get('[data-test="apply-bar"]').text()).toContain(BUILT_IN.en?.apply.go)
+    expect(card.asked.filter((a) => a.path === '/api/v1/servers/s1/passport/changes').length).toBe(
+      2,
+    )
   })
 
   it('says nothing to apply when the server took the passport', async () => {
@@ -576,8 +625,9 @@ describe('secrets and parameters in sight (DM-310)', () => {
     tls: [{ key: 'cert', state: 'set', value: '-----BEGIN CERTIFICATE-----' }],
   }
 
+  // changed by DM-328 (Р1): on the server's page, in the cards
   it('shows each secret’s value with "Copy", none said encrypted', async () => {
-    const { wrapper } = await open({ [PASSPORT]: OPEN })
+    const { wrapper } = await keys({ [PASSPORT]: OPEN })
     const token = wrapper.get('[data-test="secret-comms.TELEGRAM_BOT_TOKEN"]')
     expect(token.get('[data-test="secret-value-shown"]').text()).toBe('tg-value-0001')
     expect(token.find('[data-test="copy-secret"]').exists()).toBe(true)
@@ -591,17 +641,18 @@ describe('secrets and parameters in sight (DM-310)', () => {
     expect(wrapper.text()).not.toMatch(/not shown/i)
   })
 
+  // changed by DM-328 (Р1): a parameter in the card of its stack, not "Server"
   it('puts the parameters in their own section, in sight', async () => {
-    const { wrapper } = await open({ [PASSPORT]: OPEN })
-    const params = wrapper.get('[data-test="params"]')
-    expect(params.text()).toContain(BUILT_IN.en?.passport.section.params)
+    const { wrapper } = await keys({ [PASSPORT]: OPEN })
+    const params = wrapper.get('[data-test="keys-alpha"]')
     const row = params.get(
       '[data-test="field-params.alpha.A_VERY_LONG_PARAMETER_NAME_OF_THE_PRODUCT_0123"]',
     )
     expect(row.text()).toContain('p-1')
     expect(row.find('details').exists()).toBe(false)
-    // not under "Other settings"
-    expect(wrapper.get('details').text()).not.toContain('A_VERY_LONG_PARAMETER_NAME')
+    expect(wrapper.get('[data-test="keys-server"]').text()).not.toContain(
+      'A_VERY_LONG_PARAMETER_NAME',
+    )
   })
 })
 
@@ -629,7 +680,8 @@ describe('the card of a server and the passport', () => {
         ...ready().fields,
       ],
     }
-    const { wrapper } = await open({ [PASSPORT]: withRole })
+    // changed by DM-328 (Р1): the card "Server" of the server's page
+    const { wrapper } = await keys({ [PASSPORT]: withRole })
     const role = wrapper.get('[data-test="field-server.role"]')
     expect(role.text()).toContain(BUILT_IN.en?.w.role.test)
     expect(role.find('[data-test="edit"]').exists()).toBe(false)

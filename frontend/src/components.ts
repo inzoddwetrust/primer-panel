@@ -25,6 +25,7 @@ import {
   type Change,
   compareVersions,
   raw,
+  commitOf,
   shortRelease,
   text,
   type Act,
@@ -64,13 +65,16 @@ export function releaseOf(release: string | { unmeasured: string }): string | nu
 
 // The branch of a repository has a newer commit than the one that stands:
 // the box's mirror knows its head, and the release is not that head (a
-// release of a branch is its commit, maybe shortened).
+// release of a branch is its commit, maybe shortened, after `<repo>@` for a
+// package).
 export function behindHead(
   release: string | null,
   remote: Remote | { unmeasured: string },
 ): boolean {
   if (release === null || !measured(remote) || remote.head === undefined) return false
-  return !remote.head.commit.startsWith(release) && !release.startsWith(remote.head.commit)
+  // changed by DM-326: a package's release is `<repo>@<commit12>`
+  const commit = commitOf(release)
+  return !remote.head.commit.startsWith(commit) && !commit.startsWith(remote.head.commit)
 }
 
 // The machine's releases newer than the box's, the newest first: the tags of
@@ -274,15 +278,17 @@ export function productAct(known: Known): Act | null {
   }
 }
 
-// A service: on test alone, the newest version of the product's range, or the
-// one typed; prod -- no button.
+// A service: on test alone (changed by DM-326, the machine v0.1.29, rule 20):
+// its version goes into the passport, `services.<stack>.version` -- the
+// deploy runs it in place of the lock's until the lock reaches it -- then
+// "Apply on the server" with its line; prod -- no button.
 export function serviceUpdateAct(known: Known, service: ServiceComponent): Act | null {
   if (known.server.role !== 'test' || !can(known, 'update')) return null
   const name = service.stack
   const release = releaseOf(service.release) ?? ''
   return {
     id: `update-${name}`,
-    verb: 'update',
+    verb: PASSPORT,
     main: false,
     label: text('comp.update'),
     why: null,
@@ -292,19 +298,17 @@ export function serviceUpdateAct(known: Known, service: ServiceComponent): Act |
       text('comp.service.title', { name }),
       [
         text('comp.service.now', { release }),
-        text('comp.service.what'),
         text('comp.service.holds'),
+        text('comp.passport_then'),
       ],
-      (_choice, typed) =>
-        typed
-          ? text('comp.service.confirm_version', { version: typed })
-          : text('comp.service.confirm'),
-      (_choice, typed) => ({ component: typed ? `${name}=${typed}` : name }),
+      (_choice, typed) => text('comp.into_passport', { ref: typed ?? '' }),
+      (_choice, typed) => ({ path: ['services', name, 'version'], value: typed ?? '' }),
       {
         field: {
           label: text('comp.service.field'),
           hint: text('comp.service.field_hint'),
           pattern: VERSION,
+          required: true,
         },
       },
     ),

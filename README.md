@@ -10,7 +10,8 @@ machine `pridem` installs it from `primer.yaml`.
   owner's decision of 22.11). comms is its dependency (DM-160): `>=4.3,<5`,
   in the edition, the options `telegram` and `login` both required, the seams
   `COMMS_API_URL` and `COMMS_SERVICE_TOKEN` from comms (`app/seams.py`).
-- `primer.lock` -- the exact comms: `v4.3.0` at its commit.
+- `primer.lock` -- the exact comms: `v4.6.0` at its commit (DM-328; its
+  seams under `oauth` stay off for the Panel).
 - `comms-profile/` -- the Panel's profile for comms (data of the machine):
   comms' chat baseline, three `msg.*` types each with a category; CI runs
   `comms validate --profile` with the comms of `primer.lock`.
@@ -178,4 +179,4 @@ whose name ends with `_test`, and `REDIS_URL` of Redis database 15.
 CI (`.github/workflows/ci.yml`) runs four jobs: backend, frontend, image
 (the probes) and check (`primer.yaml` through the machine's loader,
 `pridem check` of the repository, the pins of the images). The machine is
-release v0.1.28, `PRIDEM_COMMIT` in the workflow.
+release v0.1.29, `PRIDEM_COMMIT` in the workflow.

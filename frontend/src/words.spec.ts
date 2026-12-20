@@ -53,6 +53,8 @@ const MACHINE_VERBS = [
   'stop-run',
   // changed by DM-325: the machine v0.1.28 (DM-324)
   'declared',
+  // DM-328: the machine's `restore` (a backup put back) -- missed till now
+  'restore',
 ]
 
 function value(language: 'en', path: string): unknown {

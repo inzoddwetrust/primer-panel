@@ -142,6 +142,31 @@ async function passportPage(answers: Record<string, unknown> = {}, who: Me = me(
   })
 }
 
+// Changed by DM-328 (Р1, the dispatcher's answer 20.12): the keys of the
+// passport are edited on the server's page, each in the card of its
+// component -- the probes of the keys read that page, its "Server" opened
+// (what the version declares is read then).
+async function keysPage(answers: Record<string, unknown> = {}) {
+  const found = await card(head(), {
+    [`GET ${P}/passport`]: passport(),
+    [`POST ${P}/declared`]: { ref: 'main', state: 'read', fact: FACT, run_id: 'r1' },
+    [`PUT ${P}/passport/field`]: { version: 8 },
+    [`PUT ${P}/passport/secret`]: { version: 8 },
+    [`POST ${P}/passport/remove`]: { version: 8 },
+    [`GET ${P}/passport/changes`]: {
+      version: 7,
+      applied: 7,
+      state: 'applied',
+      changes: [],
+      running: null,
+    },
+    ...answers,
+  })
+  await found.wrapper.get('[data-test="fold-server"]').trigger('click')
+  await flushPromises()
+  return found
+}
+
 async function card(server: unknown = head(), answers: Record<string, unknown> = {}) {
   return page(ServerView, { serverId: 's1' }, me(), {
     [`GET ${P}`]: server,
@@ -204,7 +229,8 @@ describe('DM-323', () => {
 
   it('test_probe_DM_323_the_fields_of_the_version_in_the_passport', async () => {
     // What the version declares and the passport lacks: empty, "Set"; what it
-    // does not read: marked, "Remove" (asked in a window).
+    // does not read: marked, "Remove" (asked in a window). Changed by DM-328
+    // (Р1): in the cards of the server's page.
     expect(wanted(passport(), FACT).map((w) => w.path.join('.'))).toEqual([
       'domains.auth',
       'options.login',
@@ -214,11 +240,14 @@ describe('DM-323', () => {
       'params.comms.MAIL_DOMAIN',
       'asked.comms.MAILGUN_API_KEY',
     ])
-    const { wrapper, asked } = await passportPage()
+    const { wrapper, asked } = await keysPage()
     expect(posts(asked, `${P}/declared`)).toEqual([{ ref: 'main' }])
-    const box = wrapper.get('[data-test="declared"]')
+    const box = wrapper
     expect(box.find('[data-test="wanted-domains.auth"]').exists()).toBe(true)
-    expect(box.find('[data-test="unread-asked.comms.MAILGUN_API_KEY"]').exists()).toBe(true)
+    // changed by DM-328 (Р1): the secret's own row in its card is marked
+    expect(
+      box.find('[data-test="secret-comms.MAILGUN_API_KEY"] [data-test="unread-mark"]').exists(),
+    ).toBe(true)
     await wrapper.get('[data-test="set-params.alpha.TIMEZONE"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-test="param-fixed"]').text()).toBe('params.alpha.TIMEZONE')
@@ -236,7 +265,7 @@ describe('DM-323', () => {
       { base: 7, path: ['asked', 'comms', 'MAILGUN_API_KEY'] },
     ])
     // the pair: being read -- said so, nothing to set
-    const later = await passportPage({
+    const later = await keysPage({
       [`POST ${P}/declared`]: { ref: 'main', state: 'reading', fact: null, run_id: null },
     })
     expect(later.wrapper.get('[data-test="declared-reading"]').text()).toContain(
@@ -305,7 +334,8 @@ describe('DM-323', () => {
 
   it('test_probe_DM_323_a_spaced_secret_is_kept_and_warned', async () => {
     // A value with a space, a tab or a line break: warned in its window and on
-    // the page, sent as typed -- never refused.
+    // the page, sent as typed -- never refused. Changed by DM-328 (Р1): the
+    // secret in the card of its stack.
     expect([spaced('a b'), spaced('a\tb'), spaced('a\nb'), spaced('ab'), spaced(null)]).toEqual([
       true,
       true,
@@ -323,7 +353,7 @@ describe('DM-323', () => {
         },
       ],
     })
-    const { wrapper, asked } = await passportPage({ [`GET ${P}/passport`]: glued })
+    const { wrapper, asked } = await keysPage({ [`GET ${P}/passport`]: glued })
     expect(
       wrapper
         .get('[data-test="secret-comms.TELEGRAM_BOT_TOKEN"] [data-test="spaced"]')
@@ -414,7 +444,8 @@ describe('DM-323', () => {
   })
 
   it('test_probe_DM_323_checks_switch_policies', async () => {
-    const { wrapper, asked } = await passportPage()
+    // changed by DM-328 (Р1): the checks are switches of the card "Server"
+    const { wrapper, asked } = await keysPage()
     const checks = wrapper.get('[data-test="checks"]')
     expect(checks.get('[data-test="check-os"]').text()).toContain('off')
     await wrapper.get('[data-test="switch-dns"]').trigger('click')
@@ -484,7 +515,7 @@ describe('DM-323', () => {
     // Keys as they are; "needs attention" says what; "Back up now"; the Panel
     // restarting is a line, not a broken page; the product's "↑" offers the
     // repository's tags now.
-    const shownKeys = await passportPage()
+    const shownKeys = await keysPage() // changed by DM-328 (Р1): the server's page
     expect(shownKeys.wrapper.get('[data-test="field-product.ref"] code').text()).toBe('product.ref')
     const projects = await page(ProjectsView, {}, me(), {
       'GET /api/v1/projects': [

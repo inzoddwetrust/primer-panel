@@ -27,6 +27,13 @@ which needs no seam whose option is off (DM-122) -- v0.1.10 did not know
 options (``telegram``, ``login``) there is neither the pair nor a half seam,
 ``provides`` or not; with ``llm`` on there is the pair, its value by comms'
 rule; with ``llm`` on and no ``provides`` -- the half seam.
+
+Changed by DM-328, by the dispatcher's word 20.12: comms is v4.6.0
+(``comms@e4a8fe0``, the Panel's ``primer.lock``): its new options
+(``login_email``, ``email_open``, ``oauth``) and the two seams it asks of a
+product under ``when: oauth`` -- off for the Panel, so nothing more is asked
+of it; ``comms-auth`` reads the profile too. The three things said hold as
+they were.
 """
 
 import re
@@ -37,12 +44,12 @@ from pridem.stacks.schema import Product, Service, load_primer_yaml
 
 PANEL = Path(__file__).resolve().parents[2] / "primer.yaml"
 
-# comms v4.3.0, the part of its primer.yaml its seam with a product stands on,
-# written out (comms@690fb8d; was v4.2.0, 5a193eb).
+# comms v4.6.0, the part of its primer.yaml its seams with a product stand on,
+# written out (comms@e4a8fe0; was v4.3.0, 690fb8d; v4.2.0, 5a193eb).
 COMMS = """schema: 1
 name: comms
 kind: service
-options: [telegram, email, llm, login]
+options: [telegram, email, llm, login, login_email, email_open, oauth]
 stacks:
   comms:
     compose: deploy/docker-compose.yml
@@ -51,13 +58,17 @@ env:
   COMMS_API_URL: { source: address }
   COMMS_SERVICE_TOKEN: { source: minted }
   PRODUCT_STORAGE_ADDRESS: { source: seam, from: product, when: llm }
+  OAUTH_ISSUER: { source: seam, from: product, when: oauth }
+  OAUTH_RESOURCE_URL: { source: seam, from: product, when: oauth }
 accepts:
   profile:
     validate: "comms validate --profile <dir>"
     env: TEMPLATES_DIR
-    services: [comms-app, comms-worker, comms-consumer]
+    services: [comms-app, comms-worker, comms-consumer, comms-auth]
 requires:
   - PRODUCT_STORAGE_ADDRESS
+  - OAUTH_ISSUER
+  - OAUTH_RESOURCE_URL
 provides:
   - COMMS_API_URL
   - COMMS_SERVICE_TOKEN

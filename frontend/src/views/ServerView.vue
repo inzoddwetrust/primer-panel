@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import {
   containerOf,
+  commandActs,
   serverBoard,
+  commitOf,
   shortRelease,
   type Act,
   type Change,
@@ -19,6 +21,8 @@ import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ActionDialog from '../components/ActionDialog.vue'
 import ApplyWindow from '../components/ApplyWindow.vue'
+import CardKeys from '../components/CardKeys.vue'
+import PassportWindows from '../components/PassportWindows.vue'
 import CopyButton from '../components/CopyButton.vue'
 import AutoUpdateBox from '../components/AutoUpdateBox.vue'
 import CopyForAi from '../components/CopyForAi.vue'
@@ -33,7 +37,9 @@ import LiveButton from '../components/LiveButton.vue'
 import RemoveServer from '../components/RemoveServer.vue'
 import { attentionOf, awaitingFresh, type FleetServer } from '../fleet'
 import { PASSPORT, productAct, releaseOf } from '../components'
-import { shown, type Declared, type Passport, type ProductVerb } from '../passport'
+import { mayEdit, shown, type Declared, type Passport, type ProductVerb } from '../passport'
+import { stackCards } from '../cards'
+import { CARD_OPENED, PASSPORT_EDIT, createPassportEdit } from '../passportEdit'
 import { unanswered } from '../restart'
 import type { KeyWait } from '../run'
 import type { Button, RunRow } from '../server'
@@ -99,11 +105,25 @@ interface Changes {
   applied: number | null
   state: 'applied' | 'pending' | 'unknown' | 'absent'
   changes: Change[]
+  // DM-326: the update of the server queued or going
+  running?: { command_id: string | null; run_id: string | null } | null
+  // DM-326: the lock reached the passport's version of these services
+  reached?: Record<string, string>
 }
 const changes = ref<Changes | null>(null)
 const applying = ref(false)
 // DM-323 (Р5): the brand's "↑" applies the brand alone -- `update brand`
 const brandOnly = ref(false)
+// DM-326: the window of a service's "↑" -- its line, the rest counted
+const serviceOnly = ref<string | null>(null)
+const serviceRows = computed(() =>
+  (changes.value?.changes ?? []).filter((c) => c.component === `service ${serviceOnly.value}`),
+)
+const otherRows = computed(() => (changes.value?.changes ?? []).length - serviceRows.value.length)
+// DM-326: the services whose passport's version the lock reached
+function reachedOf(card: string): string | null {
+  return changes.value?.reached?.[card] ?? null
+}
 // DM-317, DM-323: the Panel's own server restarts the Panel -- the card says
 // so, not an error
 const restarting = ref(false)
@@ -246,10 +266,69 @@ const productRef = computed(() => {
   const product = head.value?.components?.product
   return product && 'ref' in product ? product.ref : null
 })
-const searchAsked = ref<{ container: string; at: number } | null>(null)
-function searchIn(container: string): void {
-  searchAsked.value = { container, at: Date.now() }
+// changed by DM-328: the containers of a card, or one container ("⌕")
+const searchAsked = ref<{ containers: string[]; at: number } | null>(null)
+function searchIn(containers: string | string[]): void {
+  searchAsked.value = {
+    containers: typeof containers === 'string' ? [containers] : containers,
+    at: Date.now(),
+  }
 }
+
+// --- DM-328: the keys of the passport, each in the card of its component ----
+const passportEdit = createPassportEdit(
+  props.serverId,
+  computed(() => head.value !== null && mayEdit(me.value, head.value.project.id)),
+)
+provide(PASSPORT_EDIT, passportEdit)
+provide(CARD_OPENED, passportEdit.wantDeclared)
+// a key saved: what applying changes, read again
+watch(passportEdit.saved, (made) => {
+  if (made) void loadChanges()
+})
+const productStack = computed(() => {
+  const product = head.value?.components?.product
+  return product && 'stack' in product ? product.stack : null
+})
+// the stacks of the passport no component names: a card each, not installed
+const installedStacks = computed(() => {
+  const services = head.value?.components?.services
+  return [
+    ...(productStack.value === null ? [] : [productStack.value]),
+    ...(Array.isArray(services) ? services : []).map((s) => s.stack),
+    ...(head.value?.stacks ?? []).map((s) => s.stack),
+  ]
+})
+const extraStacks = computed(() => {
+  const found = passportEdit.passport.value
+  if (!shown(found)) return []
+  const installed = installedStacks.value
+  return stackCards(
+    productStack.value,
+    [],
+    found.fields,
+    found.secrets,
+    passportEdit.fact.value,
+  ).filter((stack) => !installed.includes(stack))
+})
+// the product's commands of a stack (DM-323), in its card; one of a stack
+// with no card -- in the actions, as before
+const cardStacks = computed(() => [...installedStacks.value, ...extraStacks.value])
+function inCard(act: Act): boolean {
+  return cardStacks.value.some((stack) => act.id.startsWith(`verb-${stack}-`))
+}
+function cardCommands(card: string): Act[] {
+  const found = known.value
+  if (!found || found.server.stacks?.length === 0) return []
+  return commandActs(found).filter((act) => act.id.startsWith(`verb-${card}-`))
+}
+const keysWindow = computed(
+  () =>
+    passportEdit.editing.value !== null ||
+    passportEdit.secret.value !== null ||
+    passportEdit.param.value !== null ||
+    passportEdit.removing.value !== null,
+)
 
 // DM-323 (Б8): the tags of the product's repository now (GitHub), not the
 // box's mirror -- null: not read; `live: false` -- GitHub did not answer
@@ -301,7 +380,11 @@ async function intoPassport(all: Record<string, unknown>[]): Promise<void> {
       })
       passport = await api.get<Passport>(apiPath`${base()}/passport`)
     }
+    void passportEdit.load()
   }
+  // DM-326: a service's version -- the window with its line
+  const service = edits.map((args) => args['path'] as string[]).find((p) => p[0] === 'services')
+  serviceOnly.value = service?.[1] ?? null
   await loadChanges()
   open.value = null
   applyError.value = null
@@ -340,7 +423,8 @@ const brandChanges = computed((): Change[] => {
     .filter((slot) => slot.remote && !('unmeasured' in slot.remote) && slot.remote.head)
     .map((slot) => ({
       component: `brand ${slot.slot}`,
-      now: shortRelease(releaseOf(slot.release)),
+      // changed by DM-326: by the commit that stands, not `<repo>@<commit>`
+      now: shortRelease(commitOf(releaseOf(slot.release) ?? '')),
       will:
         shortRelease(
           slot.remote && !('unmeasured' in slot.remote) ? (slot.remote.head?.commit ?? '') : '',
@@ -352,6 +436,7 @@ const brandChanges = computed((): Change[] => {
 function closeApply(): void {
   applying.value = false
   brandOnly.value = false
+  serviceOnly.value = null
 }
 
 async function applyBrand(): Promise<boolean> {
@@ -420,12 +505,17 @@ onMounted(async () => {
   void loadKey()
   void loadKept()
   await load()
+  if (head.value && head.value.connected !== false) void passportEdit.load()
   if (mayVerb('verb')) void loadVerbs()
   if (head.value && head.value.role !== 'prod') void loadBranch()
   // DM-310: a passport saved and not applied -- the window at once; and when
   // the passport's page sent the person here to apply
   await loadChanges()
-  if (changes.value?.state === 'pending' || route.query['apply'] !== undefined) {
+  // changed by DM-326: by itself only for what really changes, and never
+  // while the passport is being applied
+  const found = changes.value
+  const real = found?.state === 'pending' && found.changes.length > 0
+  if (!found?.running && (real || route.query['apply'] !== undefined)) {
     applying.value = true
   }
   void loadFound()
@@ -437,6 +527,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   clearInterval(timer)
   clearTimeout(reading)
+  passportEdit.stop()
 })
 
 // When the last renewal by the timer failed: its end, or null.
@@ -491,10 +582,14 @@ const whole = computed(() => (known.value ? serverBoard(known.value) : { groups:
 const takeAct = computed(
   () => whole.value.groups.flatMap((g) => g.acts).find((act) => act.id === 'backup') ?? null,
 )
+// changed by DM-328: a product's command is in the card of its stack
 const board = computed(() => ({
   ...whole.value,
   groups: whole.value.groups
-    .map((g) => ({ ...g, acts: g.acts.filter((act) => act.id !== 'backup') }))
+    .map((g) => ({
+      ...g,
+      acts: g.acts.filter((act) => act.id !== 'backup' && !(g.group === 'commands' && inCard(act))),
+    }))
     .filter((g) => g.acts.length > 0 || g.notes.length > 0),
 }))
 
@@ -783,6 +878,24 @@ function sslLine(found: FleetServer): string {
             </div>
           </div>
         </section>
+        <!-- DM-326: the passport being applied -- no window, the run's link -->
+        <section v-else-if="changes?.running" class="hint-note apply-bar" data-test="apply-running">
+          <b>{{ t('apply.running') }}</b>
+          <RouterLink
+            v-if="changes.running.run_id"
+            :to="{ name: 'run', params: { serverId, runId: changes.running.run_id } }"
+            class="btn big"
+            data-test="apply-running-link"
+            >{{ t('apply.applying') }}</RouterLink
+          >
+          <RouterLink
+            v-else-if="changes.running.command_id"
+            :to="{ name: 'command', params: { serverId, commandId: changes.running.command_id } }"
+            class="btn big"
+            data-test="apply-running-link"
+            >{{ t('apply.applying') }}</RouterLink
+          >
+        </section>
         <!-- DM-310: the passport saved and not applied -- one big button -->
         <section
           v-else-if="changes?.state === 'pending' && !applying"
@@ -876,8 +989,53 @@ function sslLine(found: FleetServer): string {
           v-if="known"
           :known="known"
           :no-parts="firstInstall"
+          :extra="extraStacks"
           @open="openAct"
           @search="searchIn"
+        >
+          <!-- DM-328: a card's body -- its keys, its commands, its logs -->
+          <template #card="{ card, containers: inCard }">
+            <p v-if="reachedOf(card)" class="note" :data-test="`pin-dropped-${card}`">
+              {{ t('comp.service.reached', { version: reachedOf(card) }) }}
+            </p>
+            <CardKeys :card="card" :product="productStack" />
+            <div
+              v-if="cardCommands(card).length"
+              class="grp card-commands"
+              data-test="group-commands"
+            >
+              <p>{{ t('w.group.commands') }}</p>
+              <div class="acts">
+                <div v-for="act in cardCommands(card)" :key="act.id" class="act">
+                  <button
+                    type="button"
+                    class="btn"
+                    :data-test="`button-${act.id}`"
+                    @click="open = act"
+                  >
+                    {{ say(act.label) }}
+                  </button>
+                  <span class="why" :data-test="`why-${act.id}`"
+                    >{{ act.why ? say(act.why) : ''
+                    }}<span v-if="act.tag" class="tag">{{ say(act.tag) }}</span></span
+                  >
+                </div>
+              </div>
+            </div>
+            <button
+              v-if="mayVerb('logs-find') && inCard.length"
+              type="button"
+              class="btn"
+              :data-test="`search-card-${card}`"
+              @click="searchIn(inCard)"
+            >
+              ⌕ {{ t('cards.search') }}
+            </button>
+          </template>
+        </InstalledBox>
+        <ApiErrorNote
+          v-if="passportEdit.error.value && !keysWindow"
+          :error="passportEdit.error.value"
         />
         <!-- DM-312: a search in the logs of the whole server -->
         <LogSearch
@@ -1041,11 +1199,13 @@ function sslLine(found: FleetServer): string {
       <ApplyWindow
         v-if="applying && head"
         :version="brandOnly ? null : (changes?.version ?? null)"
-        :changes="brandOnly ? brandChanges : (changes?.changes ?? null)"
+        :changes="brandOnly ? brandChanges : serviceOnly ? serviceRows : (changes?.changes ?? null)"
+        :also="serviceOnly ? otherRows : 0"
         :error="applyError"
         :apply="brandOnly ? applyBrand : applyPassport"
         @close="closeApply"
       />
+      <PassportWindows />
       <ActionDialog
         v-if="open"
         :key="open.id"

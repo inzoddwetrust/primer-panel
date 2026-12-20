@@ -178,17 +178,19 @@ describe('the updates of the components', () => {
     expect(productAct(at('test', { product: { unmeasured: 'no-current' } }))).toBeNull()
   })
 
-  it('a service: on test alone, the newest compatible or the version typed', () => {
+  // changed by DM-326 (the machine v0.1.29, rule 20): the version typed goes
+  // into the passport, `services.<stack>.version` -- typed always
+  it('a service: on test alone, the version typed into the passport', () => {
     const services = components().services
     if (!Array.isArray(services) || !services[0]) throw new Error('no service')
     const store = services[0]
     const update = serviceUpdateAct(at('test'), store)
-    expect(update?.dialog.args(null, '')).toEqual({ component: 'store' })
-    expect(update?.dialog.args(null, '4.2.1')).toEqual({ component: 'store=4.2.1' })
-    expect(update?.dialog.confirm(null, '4.2.1')).toEqual({
-      key: 'comp.service.confirm_version',
-      params: { version: '4.2.1' },
+    expect(update?.verb).toBe(PASSPORT)
+    expect(update?.dialog.args(null, '4.2.1')).toEqual({
+      path: ['services', 'store', 'version'],
+      value: '4.2.1',
     })
+    expect(update?.dialog.field?.required).toBe(true)
     expect(update?.dialog.field?.pattern).toBe(VERSION)
     expect(new RegExp(VERSION).test('4.2.1')).toBe(true)
     for (const bad of ['v4.2.1', '4.2', '04.2.1', '4.2.1-rc']) {

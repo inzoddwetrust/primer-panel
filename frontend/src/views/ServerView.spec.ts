@@ -273,9 +273,11 @@ async function card(server: unknown = standing('test'), extra: Record<string, un
 // Press a button, tick what is dangerous, confirm; what was posted.
 // Changed by DM-310: a component's update through the passport -- its window,
 // if it has one, then "Apply on the server".
-async function press(wrapper: VueWrapper, id: string): Promise<void> {
+async function press(wrapper: VueWrapper, id: string, typed?: string): Promise<void> {
   await wrapper.get(`[data-test="button-${id}"]`).trigger('click')
   await flushPromises()
+  // DM-326: a version typed in its window (a service's)
+  if (typed !== undefined) await wrapper.get('[data-test="dialog-field"]').setValue(typed)
   const tick = wrapper.find('[data-test="understand"] input')
   if (tick.exists()) await tick.setValue(true)
   const confirm = wrapper.find('[data-test="dialog-confirm"]')
@@ -314,6 +316,10 @@ describe('a server’s card', () => {
     // Changed by DM-323, by the dispatcher's word (Р5, 16.12): the brand's
     // button applies the brand alone -- `update brand`, its own command; the
     // claim is the same.
+    // Changed by DM-326, by the dispatcher's word (the work of 20.12, p.3): a
+    // service's update on test puts the version typed into the passport
+    // (`services.<stack>.version`, the machine v0.1.29), then the window
+    // "Apply on the server"; written out the same way, the claim is the same.
     type Sent = { verb: string; args: Record<string, unknown> } | { put?: unknown; apply: true }
     const expected: Record<string, Record<string, Sent>> = {
       test: {
@@ -332,7 +338,10 @@ describe('a server’s card', () => {
         'update-brand': { verb: 'update', args: { component: 'brand' } },
         'update-shop': { apply: true },
         rollback: { verb: 'rollback', args: {} },
-        'update-store': { verb: 'update', args: { component: 'store' } },
+        'update-store': {
+          put: { base: 4, path: ['services', 'store', 'version'], value: '4.2.1' },
+          apply: true,
+        },
         'restart-shop': { verb: 'restart', args: { stack: 'shop' } },
         'stop-shop': { verb: 'stop', args: { stack: 'shop' } },
         'restart-shop-app': { verb: 'restart', args: { stack: 'shop', service: 'app' } },
@@ -360,7 +369,7 @@ describe('a server’s card', () => {
       for (const [id, body] of Object.entries(buttons)) {
         expect(shown).toContain(id)
         const { wrapper: fresh, asked } = await card(components(role))
-        await press(fresh, id)
+        await press(fresh, id, id === 'update-store' ? '4.2.1' : undefined)
         const posts = asked.filter((a) => a.method === 'POST').map((a) => [a.path, a.body])
         const puts = asked.filter((a) => a.method === 'PUT').map((a) => a.body)
         if ('apply' in body) {
@@ -902,8 +911,26 @@ describe('a server’s card', () => {
     ).toBe(true)
   })
 
+  // changed by DM-326 (the machine v0.1.29, rule 20): the version typed goes
+  // into the passport, then "Apply on the server" with the service's line
   it('updates a service to the version typed, or the newest compatible (DM-238)', async () => {
-    const typed = await card(components('test'))
+    const typed = await card(components('test'), {
+      'GET /api/v1/servers/s1/passport': {
+        state: 'ready',
+        base: 7,
+        version: 7,
+        fields: [],
+        secrets: [],
+        tls: [],
+        rules: [],
+        problems: [],
+        apply: { version: 7, state: 'applied' },
+        copy: { version: 7, behind: false, error: null, next_at: null },
+        store: 'primer-ops',
+        panel_key: 'k',
+      },
+      'PUT /api/v1/servers/s1/passport/field': { version: 8 },
+    })
     await typed.wrapper.get('[data-test="button-update-store"]').trigger('click')
     const field = typed.wrapper.get('[data-test="dialog-field"]')
     await field.setValue('4.2')
@@ -913,9 +940,11 @@ describe('a server’s card', () => {
     await field.setValue('4.2.1')
     await typed.wrapper.get('[data-test="dialog-confirm"]').trigger('click')
     await flushPromises()
-    expect(typed.asked.filter((a) => a.method === 'POST').map((a) => a.body)).toEqual([
-      { verb: 'update', args: { component: 'store=4.2.1' }, confirmed: true },
+    expect(typed.asked.filter((a) => a.method === 'PUT').map((a) => a.body)).toEqual([
+      { base: 7, path: ['services', 'store', 'version'], value: '4.2.1' },
     ])
+    expect(typed.asked.filter((a) => a.method === 'POST')).toEqual([])
+    expect(typed.wrapper.find('[data-test="apply-window"]').exists()).toBe(true)
   })
 
   it('titles a run by its action and says its outcome; an empty one yellow (DM-238)', async () => {

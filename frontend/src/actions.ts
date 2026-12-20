@@ -161,7 +161,10 @@ export interface Known {
 export interface Change {
   component: string
   now: string | null
-  will: string
+  // changed by DM-326: null -- a service back to the lock of a new ref
+  will: string | null
+  // DM-326: the apply puts it below the version that stands
+  lower?: boolean
 }
 
 export interface Board {
@@ -196,6 +199,13 @@ export function can(known: Known, verb: string): boolean {
 }
 
 // A release as the page shows it: a commit by its 7 first signs, a tag as it is.
+// DM-326: the commit of a release on a branch -- a package's release is
+// `<repo>@<commit12>`, the product's the commit itself.
+export function commitOf(release: string): string {
+  const at = release.lastIndexOf('@')
+  return at < 0 ? release : release.slice(at + 1)
+}
+
 export function shortRelease(release: string | null): string | null {
   if (release === null) return null
   // a commit, whole or shortened (a brand's release is its commit's 12 signs,

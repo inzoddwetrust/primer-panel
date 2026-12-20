@@ -41,6 +41,8 @@ export const VERBS = [
   'stop-run',
   // DM-325 (the pin v0.1.28, the machine's DM-324): what a version declares
   'declared',
+  // DM-328: a backup put back (the machine's `restore`)
+  'restore',
 ] as const
 
 // The verbs a run is named by besides VERBS (contract 2 header and verdict

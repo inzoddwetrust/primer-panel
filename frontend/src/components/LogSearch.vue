@@ -16,11 +16,12 @@ import { LINES, LOG_LINES, LOG_SINCE, SINCE, remember, remembered } from '../rem
 // pattern, as `grep -E` takes it -- a wrong one is the machine's refusal on
 // the screen; the containers, `<entry>:<service>` (the machine's form,
 // v0.1.28), one, several or all (none chosen); "≡" of a container opens the
-// search in it (`asked`).
+// search in it (`asked`); changed by DM-328: a card's search -- in its
+// containers.
 const props = defineProps<{
   queue: (verb: string, all: Record<string, unknown>[]) => Promise<void>
   containers?: string[]
-  asked?: { container: string; at: number } | null
+  asked?: { containers: string[]; at: number } | null
 }>()
 const { t } = useI18n()
 
@@ -38,7 +39,7 @@ watch(
   () => props.asked,
   (asked) => {
     if (!asked) return
-    chosen.value = [asked.container]
+    chosen.value = [...asked.containers]
     error.value = null
     open.value = true
   },
