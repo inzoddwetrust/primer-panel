@@ -49,6 +49,10 @@ export interface FleetServer {
                 { job: string; service: string; last?: { result: string; at: string } }[] | null
             }[]
           | null
+        // DM-338 (protocol 1.19): what the stack's /health warns of -- null:
+        // not known (it did not answer); `warnings_read` -- the box says them
+        warnings?: string[] | null
+        warnings_read?: boolean
       }[]
     | null
   health: { healthy: number; unhealthy: number; starting: number; none: number } | null
@@ -107,6 +111,9 @@ export interface Components {
         tried: boolean
         // DM-326 (the machine v0.1.29): of `tried`, the passport's version
         by_passport?: boolean
+        // DM-326 (the machine v0.1.30): the newest version in the product's
+        // range, X.Y.Z -- null: not known
+        newest?: string | null
       }[]
     | Unmeasured
 }
@@ -166,4 +173,16 @@ export function attentionOf(server: FleetServer): string[] {
 // The machine has a newer release to take, as the page says it.
 export function updateDue(server: FleetServer): boolean {
   return server.reasons.includes(UPDATE_REASON) && !awaitingFresh(server)
+}
+
+// DM-338: the warnings of a stack, as its card says them -- none said (a box
+// that does not say them, or no stack), not known, or the lines.
+export type Warned = { known: false } | { known: true; lines: string[] }
+
+export function warnedOf(server: FleetServer, stack: string): Warned | null {
+  const part = (server.stacks ?? []).find((s) => s.stack === stack)
+  if (!part?.warnings_read) return null
+  return part.warnings === null || part.warnings === undefined
+    ? { known: false }
+    : { known: true, lines: part.warnings }
 }

@@ -35,7 +35,9 @@ import LogSearch from '../components/LogSearch.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
 import LiveButton from '../components/LiveButton.vue'
 import RemoveServer from '../components/RemoveServer.vue'
-import { attentionOf, awaitingFresh, type FleetServer } from '../fleet'
+import { attentionOf, awaitingFresh, warnedOf, type FleetServer } from '../fleet'
+import { rememberLines, rememberedLines, warningsKey } from '../remembered'
+import ModalWindow from '../components/ModalWindow.vue'
 import { PASSPORT, productAct, releaseOf } from '../components'
 import { mayEdit, shown, type Declared, type Passport, type ProductVerb } from '../passport'
 import { stackCards } from '../cards'
@@ -274,6 +276,50 @@ function searchIn(containers: string | string[]): void {
     at: Date.now(),
   }
 }
+
+// --- DM-338: a warning of a stack this browser has not seen -- a window ------
+// The last set of lines of each stack is this browser's (`remembered.ts`):
+// a line not in it pops up once; the window closed ("Seen"), the set is the
+// lines now. Lines gone are gone from the set; a stack not known keeps its
+// set. A browser that keeps nothing: the window once on this page.
+const newWarnings = ref<{ stack: string; lines: string[] }[]>([])
+const seenHere = new Map<string, string[]>()
+
+function seenOf(stack: string): string[] {
+  const key = warningsKey(props.serverId, stack)
+  return rememberedLines(key) ?? seenHere.get(key) ?? []
+}
+
+function keepSeen(stack: string, lines: string[]): void {
+  const key = warningsKey(props.serverId, stack)
+  seenHere.set(key, lines)
+  rememberLines(key, lines)
+}
+
+function lookWarnings(): void {
+  const found = head.value
+  if (!found || newWarnings.value.length > 0) return // a window open: it waits
+  const fresh: { stack: string; lines: string[] }[] = []
+  for (const part of found.stacks ?? []) {
+    const warned = warnedOf(found, part.stack)
+    if (!warned?.known) continue
+    const seen = seenOf(part.stack)
+    const lines = warned.lines.filter((line) => !seen.includes(line))
+    if (lines.length > 0) fresh.push({ stack: part.stack, lines })
+    else keepSeen(part.stack, warned.lines)
+  }
+  newWarnings.value = fresh
+}
+
+function seenWarnings(): void {
+  const found = head.value
+  for (const part of found?.stacks ?? []) {
+    const warned = found ? warnedOf(found, part.stack) : null
+    if (warned?.known) keepSeen(part.stack, warned.lines)
+  }
+  newWarnings.value = []
+}
+watch(head, lookWarnings)
 
 // --- DM-328: the keys of the passport, each in the card of its component ----
 const passportEdit = createPassportEdit(
@@ -1205,6 +1251,30 @@ function sslLine(found: FleetServer): string {
         :apply="brandOnly ? applyBrand : applyPassport"
         @close="closeApply"
       />
+      <!-- DM-338: the new warnings of the server's stacks -->
+      <ModalWindow
+        v-if="newWarnings.length"
+        :title="t('warned.window')"
+        test-id="warnings-window"
+        @close="seenWarnings"
+      >
+        <div class="mb">
+          <div
+            v-for="found in newWarnings"
+            :key="found.stack"
+            class="hint-note warn"
+            :data-test="`new-warnings-${found.stack}`"
+          >
+            <b>{{ found.stack }}</b>
+            <p v-for="line in found.lines" :key="line" data-test="new-warning">{{ line }}</p>
+          </div>
+        </div>
+        <div class="mf">
+          <button type="button" class="btn main" data-test="warnings-seen" @click="seenWarnings">
+            {{ t('warned.seen') }}
+          </button>
+        </div>
+      </ModalWindow>
       <PassportWindows />
       <ActionDialog
         v-if="open"

@@ -278,10 +278,21 @@ export function productAct(known: Known): Act | null {
   }
 }
 
+// DM-326 (the machine v0.1.30): the newest version of a service in the
+// product's range, as the box says it -- offered in its field; one that is
+// what runs, or not of the form X.Y.Z, is none (the dispatcher's Р5).
+export function newestOf(service: ServiceComponent): string | null {
+  const newest = service.newest ?? null
+  if (newest === null || !new RegExp(VERSION).test(newest)) return null
+  const release = releaseOf(service.release)
+  return release !== null && release.replace(/^v/, '') === newest ? null : newest
+}
+
 // A service: on test alone (changed by DM-326, the machine v0.1.29, rule 20):
 // its version goes into the passport, `services.<stack>.version` -- the
 // deploy runs it in place of the lock's until the lock reaches it -- then
-// "Apply on the server" with its line; prod -- no button.
+// "Apply on the server" with its line; prod -- no button. Changed by DM-326
+// (v0.1.30): the field offers the newest version in the product's range.
 export function serviceUpdateAct(known: Known, service: ServiceComponent): Act | null {
   if (known.server.role !== 'test' || !can(known, 'update')) return null
   const name = service.stack
@@ -309,6 +320,7 @@ export function serviceUpdateAct(known: Known, service: ServiceComponent): Act |
           hint: text('comp.service.field_hint'),
           pattern: VERSION,
           required: true,
+          ...(newestOf(service) === null ? {} : { initial: newestOf(service) ?? '' }),
         },
       },
     ),

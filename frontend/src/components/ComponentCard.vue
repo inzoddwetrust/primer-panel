@@ -4,11 +4,21 @@
 // -- the component, its version, its state, its update -- and its body folded
 // or open by a click. Open, it stays open between visits (this browser keeps
 // it, per server and card); a browser that keeps nothing folds it again.
+// DM-338 (protocol 1.19): the stack's warnings under its line, large, in the
+// service's own words, as long as it says them; not known -- said so.
 import { inject, onMounted, ref } from 'vue'
+import StackWarnings from './StackWarnings.vue'
 import { CARD_OPENED } from '../passportEdit'
+import type { Warned } from '../fleet'
 import { cardKey, forget, remember, remembered } from '../remembered'
 
-const props = defineProps<{ serverId: string; card: string; testId: string }>()
+const props = defineProps<{
+  serverId: string
+  card: string
+  testId: string
+  // DM-338: what the stack's /health warns of -- in sight, folded or not
+  warned?: Warned | null
+}>()
 const key = cardKey(props.serverId, props.card)
 const open = ref(remembered(key) === 'open')
 const opened = inject(CARD_OPENED, () => undefined)
@@ -39,6 +49,7 @@ function toggle(): void {
       </button>
       <slot name="line" />
     </div>
+    <StackWarnings :warned="warned ?? null" :stack="card" />
     <div v-show="open" class="card-body" :data-test="`body-${card}`">
       <slot />
     </div>

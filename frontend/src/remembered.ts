@@ -41,3 +41,24 @@ export function forget(key: string): void {
     // a browser that keeps nothing: nothing to forget
   }
 }
+
+// DM-338: the warnings of a stack this browser has seen on its page -- the
+// last set of lines, per server and stack; a line not in it is new.
+export function warningsKey(serverId: string, stack: string): string {
+  return `panel.warnings.${serverId}.${stack}`
+}
+
+export function rememberedLines(key: string): string[] | null {
+  const kept = remembered(key)
+  if (kept === '') return null
+  try {
+    const found: unknown = JSON.parse(kept)
+    return Array.isArray(found) ? found.map(String) : null
+  } catch {
+    return null
+  }
+}
+
+export function rememberLines(key: string, lines: string[]): void {
+  remember(key, JSON.stringify(lines))
+}

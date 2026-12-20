@@ -75,6 +75,12 @@ BACKGROUND = True
 off and run its rounds themselves (``work_once``)."""
 
 
+def panel_warnings() -> list[str]:
+    """What the Panel does not as its owner meant and still works (protocol
+    1.19): none yet -- the place for the first one."""
+    return []
+
+
 def create_app(
     settings: Settings | None = None,
     comms_transport: httpx.AsyncBaseTransport | None = None,
@@ -198,5 +204,8 @@ def create_app(
         head_checks={"schema": at_head(head)},
         checks={REDIS: partial(ping, redis)},
         details=lambda: {"script_head": head},
+        # DM-338 (protocol 1.19): the Panel's own warnings -- none yet (the
+        # dispatcher's R4): the key is left out of /health
+        warnings=panel_warnings,
     )
     return report.install(app)

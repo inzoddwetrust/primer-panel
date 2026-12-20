@@ -1415,5 +1415,11 @@
     "open": "open",
     "change": "Change",
     "setup": "Set up the auto-update"
+  },
+  "warned": {
+    "title": "The service warns:",
+    "unknown": "The service did not answer: its warnings are not known.",
+    "window": "New warnings of the server's services",
+    "seen": "Seen"
   }
 }

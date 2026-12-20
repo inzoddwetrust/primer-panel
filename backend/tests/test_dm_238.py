@@ -74,12 +74,15 @@ def test_the_card_has_the_components_and_parts_as_the_machine_says(
     card = world.call("super", "GET", f"{API}/{sid}", expect=200)
     assert isinstance(card, dict)
     # changed by DM-326 (the pin v0.1.29): a box of a machine before it says
-    # no `by_passport` -- the card reads its absence, no service held
+    # no `by_passport` -- the card reads its absence, no service held;
+    # changed by DM-338 (the pin v0.1.30): nor `newest` -- not known
     services = COMPONENTS["services"]
     assert isinstance(services, list)
     assert card["components"] == {
         **COMPONENTS,
-        "services": [{**service, "by_passport": False} for service in services],
+        "services": [
+            {**service, "by_passport": False, "newest": None} for service in services
+        ],
     }
     assert card["machine_parts"] == PARTS
     [entry] = card["stacks"][0]["entries"]

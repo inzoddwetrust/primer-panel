@@ -9,6 +9,7 @@
 // container in sight too.
 import { computed } from 'vue'
 import ComponentCard from './ComponentCard.vue'
+import StackWarnings from './StackWarnings.vue'
 import { useI18n } from 'vue-i18n'
 import {
   can,
@@ -41,7 +42,7 @@ import {
   PASSPORT,
   type Brand,
 } from '../components'
-import { measured, type MachinePart } from '../fleet'
+import { measured, warnedOf, type MachinePart } from '../fleet'
 import { ago, dayAndTime } from '../when'
 
 // DM-246, the board "Установка": during the first installation the machine's
@@ -345,6 +346,7 @@ function serviceRelease(release: string | { unmeasured: string }): string {
         :server-id="serverId"
         :card="product.stack"
         :test-id="`comp-${product.stack}`"
+        :warned="warnedOf(known.server, product.stack)"
       >
         <template #line>
           <div class="row head-row">
@@ -450,6 +452,7 @@ function serviceRelease(release: string | { unmeasured: string }): string {
         :server-id="serverId"
         :card="service.stack"
         :test-id="`comp-${service.stack}`"
+        :warned="warnedOf(known.server, service.stack)"
       >
         <template #line>
           <div class="row head-row">
@@ -558,6 +561,7 @@ function serviceRelease(release: string | { unmeasured: string }): string {
               </button>
             </span>
           </div>
+          <StackWarnings :warned="warnedOf(known.server, part.stack)" :stack="part.stack" />
           <div class="ctrs">
             <template v-for="entry in part.entries ?? []" :key="entry.entry">
               <div
@@ -618,6 +622,7 @@ function serviceRelease(release: string | { unmeasured: string }): string {
       :server-id="serverId"
       :card="stack"
       :test-id="`comp-${stack}`"
+      :warned="warnedOf(known.server, stack)"
     >
       <template #line>
         <div class="row head-row">

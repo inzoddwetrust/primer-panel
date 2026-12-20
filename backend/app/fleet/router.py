@@ -18,7 +18,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from pridem.report.box_snapshot import BoxSnapshot, Memory, Space, StackPart, Unmeasured
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import TIMESTAMP, cast, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -95,6 +95,11 @@ class StackRef(BaseModel):
     services: list[ServiceRef] | None = None
     # DM-229: its entries, each with its own containers; None -- unmeasured
     entries: list[EntryRef] | None = None
+    # DM-338 (protocol 1.19): what the stack's /health warns of, as the box
+    # says it of its entries -- None: not known; ``warnings_read`` -- the box
+    # says them at all (a machine before v0.1.30 does not)
+    warnings: list[str] | None = Field(default=None, exclude_if=lambda v: v is None)
+    warnings_read: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
 class DiskRef(BaseModel):
@@ -508,6 +513,31 @@ async def _changing(
     }
 
 
+def warnings_of(raw: dict[str, object] | None, stack: str) -> dict[str, object]:
+    """DM-338: a stack's ``warnings`` as its card says them, from the box's
+    snapshot as kept -- the machine (v0.1.30) gives each entry with an app
+    its ``warnings``: ``null`` -- not measured. The stack's: the lines of its
+    entries, each once, in their order; one entry not measured -- not known
+    (None). No entry says them (a machine before v0.1.30) -- nothing read."""
+    found = (raw or {}).get("stacks")
+    for part in found if isinstance(found, list) else []:
+        if not isinstance(part, dict) or part.get("stack") != stack:
+            continue
+        entries = part.get("entries")
+        said = [
+            entry["warnings"]
+            for entry in (entries if isinstance(entries, list) else [])
+            if isinstance(entry, dict) and "warnings" in entry
+        ]
+        if not said:
+            return {}
+        if any(not isinstance(lines, list) for lines in said):
+            return {"warnings": None, "warnings_read": True}
+        lines = [line for one in said for line in one if isinstance(line, str)]
+        return {"warnings": list(dict.fromkeys(lines)), "warnings_read": True}
+    return {}
+
+
 def stale_of(changed: Stale | None, measured_at: str | None) -> Stale | None:
     """``changed`` when it ended after the box's measure (none -- not
     measured yet: stale too); else ``None``."""
@@ -594,6 +624,9 @@ async def describe(
                         release=part.release if isinstance(part.release, str) else None,
                         services=_services(part),
                         entries=_entries(part),
+                        **warnings_of(
+                            None if state is None else state.snapshot, part.stack
+                        ),
                     )
                     for part in parts
                 ],
