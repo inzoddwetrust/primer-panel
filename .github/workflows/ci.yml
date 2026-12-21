@@ -135,6 +135,7 @@ jobs:
             frontend/visual/.results/
             frontend/visual/.report/
           if-no-files-found: ignore
+          include-hidden-files: true
 
   image:
     name: Image

@@ -29,6 +29,15 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     browserName: 'chromium',
+    // text drawn the same on any machine: no hinting, no sub-pixel colour
+    // and no sub-pixel placing taken from the system's settings
+    launchOptions: {
+      args: [
+        '--font-render-hinting=none',
+        '--disable-lcd-text',
+        '--disable-font-subpixel-positioning',
+      ],
+    },
     viewport: { width: 1440, height: 900 },
     deviceScaleFactor: 1,
     timezoneId: 'UTC',
