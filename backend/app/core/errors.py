@@ -91,7 +91,9 @@ class PanelError(Exception):
     """An error of the Panel's code, answered in the one form.
 
     ``retry_after_s`` -- seconds until the client may come back (a 429);
-    sent as ``Retry-After``.
+    sent as ``Retry-After``. ``beside`` (FIX DM-344) -- what the answer says
+    beside ``error``, at its top: the ``id`` and the ``run_url`` of what a
+    conflict met going.
     """
 
     def __init__(
@@ -100,6 +102,7 @@ class PanelError(Exception):
         message: str,
         *,
         retry_after_s: int | None = None,
+        beside: Mapping[str, str | None] | None = None,
     ) -> None:
         if not message:
             raise ValueError("a PanelError says what went wrong: message is empty")
@@ -109,6 +112,9 @@ class PanelError(Exception):
         self.error_class = error_class
         self.message = message
         self.retry_after_s = retry_after_s
+        if beside is not None and "error" in beside:
+            raise ValueError("`error` is the answer's own: nothing goes beside it")
+        self.beside = dict(beside or {})
 
     @property
     def status_code(self) -> int:
@@ -119,11 +125,15 @@ def error_response(
     error_class: ErrorClass,
     message: str,
     headers: Mapping[str, str] | None = None,
+    beside: Mapping[str, str | None] | None = None,
 ) -> JSONResponse:
     """The response of one error, in the one form."""
     return JSONResponse(
         status_code=STATUS[error_class],
-        content={"error": {"class": error_class.value, "message": message}},
+        content={
+            "error": {"class": error_class.value, "message": message},
+            **(beside or {}),
+        },
         headers=headers,
     )
 
@@ -142,7 +152,7 @@ async def _panel_error(_: Request, exc: Exception) -> JSONResponse:
     headers = None
     if exc.retry_after_s is not None:
         headers = {"Retry-After": str(exc.retry_after_s)}
-    return error_response(exc.error_class, exc.message, headers)
+    return error_response(exc.error_class, exc.message, headers, exc.beside)
 
 
 async def _invalid(_: Request, exc: Exception) -> JSONResponse:
