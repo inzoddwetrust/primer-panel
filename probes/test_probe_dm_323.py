@@ -1,36 +1,51 @@
-"""DM-323 (the owner's word 16.12: English alone): no Russian letter in the
-frontend the image serves -- the built page, its scripts and styles."""
+"""DM-323, changed by FIX DM-344 (the owner's word 21.12: the Panel in two
+languages, English and Russian; before it the probe held "English alone, no
+Russian letter in what the image serves"): the frontend the image serves
+speaks every language of the Panel -- a line of each dictionary is in its
+scripts."""
 
-import re
+import json
 from pathlib import Path
 
 from probes.docker import LABEL, docker
 
 ROOT = "/usr/share/nginx/html"
-CYRILLIC = re.compile("[Ѐ-ӿ]")
+TEXTS = Path(__file__).resolve().parent.parent / "frontend" / "src" / "texts"
+LANGUAGES = ("en", "ru")
 
 
-def cyrillic_in(folder: Path) -> list[str]:
-    """Every file under ``folder`` with a Russian letter in it, relative."""
+def line_of(language: str) -> str:
+    """The question before a dangerous step, in the words of ``language``."""
+    texts = json.loads((TEXTS / f"{language}.json").read_text(encoding="utf-8"))
+    line = texts["common"]["sure"]
+    assert isinstance(line, str) and line
+    return line
+
+
+def silent_in(folder: Path, lines: dict[str, str]) -> list[str]:
+    """The languages whose line no script under ``folder`` carries."""
+    scripts = [
+        p.read_text(encoding="utf-8") for p in folder.rglob("*.js") if p.is_file()
+    ]
+    assert scripts  # the pages are there to read
     return sorted(
-        str(path.relative_to(folder))
-        for path in folder.rglob("*")
-        if path.is_file()
-        and CYRILLIC.search(path.read_bytes().decode("utf-8", errors="replace"))
+        language
+        for language, line in lines.items()
+        if not any(
+            line in script or json.dumps(line)[1:-1] in script for script in scripts
+        )
     )
 
 
-def test_probe_DM_323_no_cyrillic_in_the_built_frontend(
+def test_probe_DM_323_both_languages_in_the_built_frontend(
     frontend_runtime: str, tmp_path: Path
 ) -> None:
     container = docker("create", "--label", LABEL, frontend_runtime).stdout.strip()
     docker("cp", f"{container}:{ROOT}", str(tmp_path))
     served = tmp_path / "html"
-    scripts = [p for p in served.rglob("*.js") if p.is_file()]
-    assert scripts  # the pages are there to read
-    assert any("Are you sure?" in p.read_text(encoding="utf-8") for p in scripts)
-    assert cyrillic_in(served) == []
+    lines = {language: line_of(language) for language in LANGUAGES}
+    assert len(set(lines.values())) == len(LANGUAGES)  # each in its own words
+    assert silent_in(served, lines) == []
 
-    # the pair: a Russian word planted is found
-    (served / "planted.js").write_text('const word = "Сервер"\n', encoding="utf-8")
-    assert cyrillic_in(served) == ["planted.js"]
+    # the pair: a language the scripts do not speak is named
+    assert silent_in(served, {**lines, "xx": "Estas seguro de verdad?"}) == ["xx"]

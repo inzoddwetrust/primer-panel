@@ -32,7 +32,7 @@ domains:
   frontend: primer.team            # the page; DNS A -> the box
   api: api.primer.team             # the API, the return of sign-in; DNS A -> the box
 
-languages: [en]                  # English alone (DM-323)
+languages: [en, ru]              # English and Russian, as primer.yaml
 default_language: en
 
 options: [telegram, login]         # both required by the Panel (options_required)

@@ -82,7 +82,8 @@ export function between(start: string | null, end: string | null): number | null
 
 // "58 seconds" / "2 minutes" -- a length in words (the run's summary); with
 // `short`, the history's "58 s". The form of the word by the number --
-// changed by DM-323 (English alone): one, or many.
+// taken by the language of the page from the forms its dictionary gives
+// (changed by the owner's word 21.12: English and Russian).
 export function lengthLong(seconds: number | null, t: Translate, short = false): string {
   if (short) return length(seconds, t)
   if (seconds === null || !Number.isFinite(seconds)) return ''
