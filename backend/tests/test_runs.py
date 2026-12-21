@@ -129,6 +129,16 @@ def page(
 
 RUN = "2026-11-24T12:00:00Z-ab12"
 
+# How long a session may stand "idle in transaction" before the probe of the
+# stream over TCP calls its transaction a hanging one. Why a threshold at
+# all: the stream reads its four statements in one short transaction once a
+# poll, and between two of them Postgres shows that session as "idle in
+# transaction" for a part of a millisecond -- a sample that fell there made
+# the probe red with nothing hanging. Why 200 ms: hundreds of times the gap
+# between two statements, and a fifth of the poll (POLL_S) a transaction
+# held through the wait would stand for.
+HANGING_S = 0.2
+
 
 def test_probe_DM_156_abandoned_unlike_finished(world: World) -> None:
     """A run finished, abandoned, running or on a silent box -- each its own
@@ -374,7 +384,10 @@ def test_probe_DM_156_sse_by_parts_over_tcp(
     TCP -- a line written while the run goes on arrives before the run ends;
     no transaction stays open while the stream does.
 
-    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral.
+    Changed by FIX DM-344: the short transaction of a poll is not counted as
+    a hanging one -- a session counts when it has stood "idle in transaction"
+    longer than ``HANGING_S``."""
     target = server(world, "alpha-a")
     heard(world, target)
     run(world, target, RUN)
@@ -450,12 +463,17 @@ def test_probe_DM_156_sse_by_parts_over_tcp(
                         f"SELECT ended_at IS NOT NULL FROM runs WHERE run_id = '{RUN}'",
                     )
                     got.append((head, bool(ended)))
+                    # past the threshold from the event: a transaction held
+                    # through the stream's wait has stood that long by now
+                    time.sleep(HANGING_S + 0.1)
                     in_transaction.append(
                         query_scalar(
                             world.url,
                             "SELECT count(*) FROM pg_stat_activity "
                             "WHERE datname = current_database() "
-                            "AND state = 'idle in transaction'",
+                            "AND state = 'idle in transaction' "
+                            "AND now() - state_change "
+                            f"> interval '{HANGING_S} seconds'",
                         )
                     )
                     if head == "id: 1":
