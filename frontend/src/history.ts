@@ -6,6 +6,9 @@
 
 import type { Text } from './actions'
 
+// the passport's section of the packages: their name on every page
+export const PACKAGES = 'packages'
+
 type Args = Record<string, unknown> | null | undefined
 
 function str(value: unknown): string | null {
@@ -18,7 +21,9 @@ export function historyTitle(verb: string | null, args: Args): Text | null {
   if (verb === 'update') {
     const component = str(args['component'])
     if (component === null) return null
-    if (component === 'brand') return { key: 'hist.update_brand' }
+    // the packages are named as the passport names their section, like the
+    // other parts by their stacks -- no word of the Panel's for them
+    if (component === 'brand') return { key: 'hist.update_component', params: { name: PACKAGES } }
     const [name, version] = component.split('=')
     return version
       ? { key: 'hist.update_component_version', params: { name: name ?? '', version } }

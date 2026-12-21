@@ -57,7 +57,8 @@ describe('the page', () => {
     expect(app.querySelector('[data-test="superadmin"]')?.textContent).toBe(
       BUILT_IN.en?.me.superadmin,
     )
-    // changed by DM-323: English alone, whatever the browser speaks
+    // changed by the owner's word 21.12: the person's language -- none is
+    // chosen here and the browser of the probe speaks English
     expect(document.documentElement.lang).toBe('en')
   })
 

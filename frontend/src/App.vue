@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
+import LanguageSwitch from './components/LanguageSwitch.vue'
 import MainMenu from './components/MainMenu.vue'
 
 // The page's frame: the top bar -- the name, the sections, the person -- over
@@ -20,6 +21,7 @@ const bare = computed(() => route?.name === 'login')
     <header class="top" :class="{ bare }">
       <span class="logo" data-test="title">{{ t('title') }}</span>
       <MainMenu v-if="!error && !bare" />
+      <LanguageSwitch />
     </header>
     <div v-if="error" class="wrap">
       <p role="alert" class="note" data-test="config-error">{{ t('config_error') }}</p>

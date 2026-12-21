@@ -15,15 +15,15 @@ import { createPanelI18n } from './i18n'
 import { createPanelRouter, guard } from './router'
 import { STREAM } from './run'
 import { useMeStore } from './stores/me'
-import { LANGUAGE } from './texts'
 
 // The page starts from /config.json: the API's origin (./config). When it
-// cannot be read the page shows the error. English alone (DM-323).
+// cannot be read the page shows the error. The language is the person's
+// (./texts): chosen before, the browser's, or English.
 export async function start(): Promise<void> {
-  document.documentElement.lang = LANGUAGE
+  const i18n = createPanelI18n()
+  document.documentElement.lang = i18n.global.locale.value
   try {
     const config = await loadConfig()
-    const i18n = createPanelI18n()
     document.title = i18n.global.t('title')
     const pinia = createPinia()
     const router = createPanelRouter(createWebHistory())
@@ -50,7 +50,7 @@ export async function start(): Promise<void> {
     app.mount('#app')
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error)
-    createApp(App, { error: message }).use(createPanelI18n()).mount('#app')
+    createApp(App, { error: message }).use(i18n).mount('#app')
   }
 }
 

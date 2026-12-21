@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { SERVER_ID, mount, type World } from './api'
+import { SERVER_ID, SPOKEN, mount, shotName, spills, type World } from './api'
 import { big } from './fixtures/big'
 import { empty } from './fixtures/empty'
 import { mock } from './fixtures/mock'
@@ -126,11 +126,14 @@ const SCREENS: Screen[] = [
 async function picture(target: Page | Locator, name: string, whole: boolean): Promise<void> {
   if (SHOTS) {
     mkdirSync(SHOTS, { recursive: true })
-    const path = join(SHOTS, `${name}.png`)
+    const path = join(SHOTS, `${shotName(name)}.png`)
     if ('goto' in target) await target.screenshot({ path, fullPage: whole, animations: 'disabled' })
     else await target.screenshot({ path, animations: 'disabled' })
     return
   }
+  // the approved pictures are English: another language is held to "nothing
+  // spills" alone
+  if (SPOKEN !== 'en') return
   if ('goto' in target) await expect(target).toHaveScreenshot(`${name}.png`, { fullPage: whole })
   else await expect(target).toHaveScreenshot(`${name}.png`)
 }
@@ -164,6 +167,7 @@ for (const screen of SCREENS) {
     await page.evaluate(() => document.fonts.ready)
     await picture(page, screen.name, true)
     if (screen.part) await picture(page.locator(screen.part).first(), `${screen.name}-crop`, false)
+    expect(await spills(page), 'what spills on the page').toEqual([])
     // a request the fixture has no answer for, an error of the page: red
     expect(mounted.unknown, 'addresses asked that the fixture does not answer').toEqual([])
     const errors = mounted.errors.filter((e) => !/status of (404|500|599|409)/.test(e))

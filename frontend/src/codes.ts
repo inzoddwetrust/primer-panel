@@ -10,6 +10,8 @@
 
 type Catalog = Record<string, string>
 
+import { BUILT_IN, LANGUAGE, type Texts } from './texts'
+
 const FILES = import.meta.glob<Catalog>('./texts/codes/*.json', { eager: true, import: 'default' })
 
 export const CODES: Readonly<Record<string, Catalog>> = Object.fromEntries(
@@ -61,16 +63,17 @@ function fill(template: string, value: (name: string) => string): string {
 // off (FIX2 DM-309) -- the plan gives each step `<step>:check-off` and
 // `<step>:check-off-saw` with the machine's one text (`pridem/plan.py`,
 // CHECK_OFF_TEXT, CHECK_OFF_SAW_TEXT), so the catalog's export has none.
-export const CHECK_OFF: Readonly<Record<string, string>> = {
-  'check-off': 'the check {check} is off by the passport',
-  'check-off-saw': 'the check {check} is off by the passport; it would have stopped here: {saw}',
+// Their words are the Panel's own texts (`check_off.*`), in each language.
+function checkOff(language: string, which: string): string | undefined {
+  const texts = (BUILT_IN as Record<string, Texts>)[language] ?? BUILT_IN[LANGUAGE]
+  return which === 'check-off' ? texts.check_off.off : texts.check_off.saw
 }
 
-function templateOf(catalog: Catalog, code: string): string | undefined {
+function templateOf(language: string, catalog: Catalog, code: string): string | undefined {
   const own = catalog[code]
   if (own !== undefined) return own
   const local = /^[a-z][a-z0-9_]*:(check-off(?:-saw)?)$/.exec(code)
-  return local ? CHECK_OFF[local[1]!] : undefined
+  return local ? checkOff(language, local[1]!) : undefined
 }
 
 // The words of `code` with its parameters in `language` (or English, when a
@@ -81,7 +84,7 @@ export function codeText(
   params: Record<string, unknown>,
 ): string | null {
   const catalog = CODES[language] ?? CODES['en'] ?? {}
-  const template = templateOf(catalog, code)
+  const template = templateOf(language in CODES ? language : 'en', catalog, code)
   if (template === undefined) return null
   return fill(template, (name) => present(catalog, name, params[name]))
 }

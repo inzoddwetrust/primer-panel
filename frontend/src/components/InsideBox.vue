@@ -9,6 +9,7 @@
 // machine that does not say its components: the stacks as the box measured
 // them. `extra` -- the stacks of the passport no component names.
 import { computed } from 'vue'
+import { PACKAGES } from '../history'
 import { useI18n } from 'vue-i18n'
 import CopyValue from './CopyValue.vue'
 import {
@@ -51,7 +52,6 @@ const props = defineProps<{
 const emit = defineEmits<{ open: [act: Act] }>()
 const { t, te, locale } = useI18n()
 // the passport's section of the packages, as the passport names it
-const PACKAGES = 'packages'
 const MACHINE = 'server'
 
 type Look = 'ok' | 'bad' | 'half' | 'idle'

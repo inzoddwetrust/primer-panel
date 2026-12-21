@@ -6,7 +6,7 @@ import { ApiError } from './api/client'
 import ApiErrorNote from './components/ApiErrorNote.vue'
 import { createPanelI18n } from './i18n'
 import { BUILT_IN } from './texts'
-import { ago, dayAndTime, form, length, lengthLong } from './when'
+import { ago, dayAndTime, length, lengthLong } from './when'
 import {
   sizeOf,
   PERMISSIONS,
@@ -178,7 +178,9 @@ describe('moments and lengths as the canvas says them', () => {
       '21 seconds',
       '58 seconds',
     ])
-    expect([1, 3, 12, 22].map(form)).toEqual(['one', 'many', 'many', 'many'])
+    // changed by the two languages (21.12): the form is the text's own, picked
+    // by the language's rule (./i18n) -- no helper of the page counts it
+    expect([1, 2].map((n) => lengthLong(n * 60, t))).toEqual(['1 minute', '2 minutes'])
   })
 })
 

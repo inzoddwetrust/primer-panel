@@ -99,6 +99,51 @@ const face = (weight: number): string => {
 }
 const MONO = `${face(400)}${face(700)}:root,body,#app,.p{--mono:ProbeMono,monospace !important}code,pre,kbd,samp{font-family:ProbeMono,monospace}`
 
+// The language of the pictures: English is compared with the approved ones;
+// with PANEL_LANGUAGE=ru the same screens are shown in Russian -- written
+// under `ru-` with SHOTS, and held to "nothing spills" either way.
+export const SPOKEN = process.env['PANEL_LANGUAGE'] === 'ru' ? 'ru' : 'en'
+export const shotName = (name: string): string => (SPOKEN === 'en' ? name : `${SPOKEN}-${name}`)
+
+// What spills on the page: a text wider than the window, a line of a button,
+// a tile or a mark that does not fit it, a child past the edge of its card.
+export async function spills(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = []
+    const say = (el: Element, why: string) =>
+      out.push(
+        `${why}: <${el.tagName.toLowerCase()} class="${el.className}"> ${(el.textContent ?? '').trim().slice(0, 60)}`,
+      )
+    const wide = document.documentElement.clientWidth
+    if (document.documentElement.scrollWidth > wide + 1) out.push('the page scrolls sideways')
+    const scrolled = (el: Element): boolean => {
+      for (let at: Element | null = el; at; at = at.parentElement) {
+        const flow = getComputedStyle(at).overflowX
+        if (flow === 'auto' || flow === 'scroll') return true
+      }
+      return false
+    }
+    for (const el of document.querySelectorAll('body *')) {
+      if (!(el instanceof HTMLElement) || el.closest('pre, .sr') || scrolled(el)) continue
+      const box = el.getBoundingClientRect()
+      if (box.width === 0 || box.height === 0) continue
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? '').trim())
+      if (own && box.right > wide + 1) say(el, 'past the window')
+      if (
+        el.matches('button, .btn, .atile, .ptile, .pill, th, .stat, .lk') &&
+        el.scrollWidth > el.clientWidth + 1
+      )
+        say(el, 'does not fit itself')
+      const card = el.parentElement?.closest(
+        '.modal, .pcard, .ptile, .atile, .box, .strip, .inside',
+      )
+      if (own && card && box.right > card.getBoundingClientRect().right + 1)
+        say(el, 'past its card')
+    }
+    return out
+  })
+}
+
 export async function mount(page: Page, world: World): Promise<Mounted> {
   const mounted: Mounted = { unknown: [], sent: [], errors: [] }
   let ended = false
@@ -118,7 +163,8 @@ export async function mount(page: Page, world: World): Promise<Mounted> {
     })
   }, MONO)
   await page.addInitScript(
-    ({ streams, seen, serverId }) => {
+    ({ streams, seen, serverId, spoken }) => {
+      localStorage.setItem('panel.language', spoken)
       for (const [stack, lines] of Object.entries(seen ?? {})) {
         localStorage.setItem(`panel.warnings.${serverId}.${stack}`, JSON.stringify(lines))
       }
@@ -148,7 +194,7 @@ export async function mount(page: Page, world: World): Promise<Mounted> {
       }
       ;(window as unknown as { EventSource: unknown }).EventSource = FakeSource
     },
-    { streams: world.stream, seen: world.seen, serverId: SERVER_ID },
+    { streams: world.stream, seen: world.seen, serverId: SERVER_ID, spoken: SPOKEN },
   )
 
   await page.route('**/config.json', (route) => json(route, { apiBaseUrl: ORIGIN }))

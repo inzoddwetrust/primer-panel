@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { SERVER_ID, mount, type World } from './api'
+import { SERVER_ID, mount, type World, SPOKEN, shotName, spills } from './api'
 import { COMMAND_ID, PROJECT_ID, RUN_BAD, RUN_OK, pages } from './fixtures/pages'
 
 // The probe of the look of the Panel's other pages (FIX DM-344): the fleet,
@@ -69,13 +69,16 @@ for (const screen of SCREENS) {
     if (SHOTS) {
       mkdirSync(SHOTS, { recursive: true })
       await page.screenshot({
-        path: join(SHOTS, `${screen.name}.png`),
+        path: join(SHOTS, `${shotName(screen.name)}.png`),
         fullPage: true,
         animations: 'disabled',
       })
-    } else {
+    } else if (SPOKEN === 'en') {
+      // the approved pictures are English; another language is held to
+      // "nothing spills" alone
       await expect(page).toHaveScreenshot(`${screen.name}.png`, { fullPage: true })
     }
+    expect(await spills(page), 'what spills on the page').toEqual([])
     expect(mounted.unknown, 'addresses asked that the fixture does not answer').toEqual([])
     const errors = mounted.errors.filter((e) => !/status of (401|404|500|599|409)/.test(e))
     expect(errors, 'errors of the page').toEqual([])

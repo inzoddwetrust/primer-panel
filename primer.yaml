@@ -18,10 +18,11 @@ editions:                             # the backend checks the passport's choice
 options: [telegram, login]
 options_required: [telegram, login]
 
-# Changed by DM-323 (the owner's word 08.12, 16.12: no Russian): English
-# alone. Still declared: a service of the composition may take the
-# instance's languages from the passport (protocol 5.2.2).
-languages: [en]
+# The languages of the built-in texts: English and Russian (the owner's
+# word 21.12; DM-323 had left English alone). Declared: a service of the
+# composition may take the instance's languages from the passport
+# (protocol 5.2.2).
+languages: [en, ru]
 
 stacks:
   primer-panel:                       # the stack's own entry: named as the stack

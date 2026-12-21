@@ -1076,7 +1076,9 @@ describe('a server’s card', () => {
     // changed by FIX DM-344: the dot of the history's line
     expect(backup?.find('.d').classes()).toContain('half')
     expect(dump?.text()).toContain('Database copy of shop')
-    expect(brand?.text()).toContain(BUILT_IN.en?.hist.update_brand)
+    // changed by the owner's word 21.12: the record names what was updated by
+    // its name in the data -- the passport's section -- as the other records
+    expect(brand?.text()).toContain('Update of packages')
   })
 
   it('shows the commands no run is made of yet first in the history', async () => {

@@ -93,9 +93,5 @@ export function lengthLong(seconds: number | null, t: Translate, short = false):
       : whole < 3600
         ? ['min', Math.round(whole / 60)]
         : ['h', Math.round(whole / 3600)]
-  return t(`w.time.long_${unit}_${form(n)}`, { n })
-}
-
-export function form(n: number): 'one' | 'many' {
-  return n === 1 ? 'one' : 'many'
+  return t(`w.time.long_${unit}`, { n })
 }

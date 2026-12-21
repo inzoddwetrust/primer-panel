@@ -78,7 +78,7 @@ import type { Button, RunRow } from '../server'
 import { useMeStore } from '../stores/me'
 import { ago, between, date, dayAndTime, length } from '../when'
 import { codeText } from '../codes'
-import { historyTitle } from '../history'
+import { PACKAGES, historyTitle } from '../history'
 import { outcomeOf, type Outcome } from '../outcome'
 import { gigabytes, ringOf, sizeOf, stepWord, verbWord } from '../words'
 
@@ -894,7 +894,6 @@ function partNewer(part: ServiceComponent): string | null {
 }
 // the brand's tile: named as the passport's section of it (the owner's word
 // 21.12); its slots inside it, its Update when newer code
-const PACKAGES = 'packages'
 const brandTile = computed(() => {
   const brand = known.value?.server.components?.brand ?? []
   if (brand.length === 0 || !known.value) return null
@@ -1425,11 +1424,7 @@ function watchApply(): void {
           data-test="apply-bar"
         >
           <div class="t">
-            <strong>{{
-              notApplied === 1
-                ? t('apply.not_applied_one')
-                : t('apply.not_applied_many', { n: notApplied })
-            }}</strong>
+            <strong>{{ t('apply.not_applied', { n: notApplied }) }}</strong>
             <span>{{ t('apply.waits') }}</span>
           </div>
           <button type="button" class="btn md main" data-test="apply-open" @click="openApply">
