@@ -362,6 +362,8 @@ const ALLOWED = [
   'src/router.ts: `/servers/:serverId(${UUID})`',
   // the key of a step of the ladder, never an address
   "src/run.ts: `${String(line['phase'])}/${String(line['stack'])}/${String(line['name'])}/${String(line['order'])}`",
+  // changed by FIX DM-344: the same key, where a step's "N of M" is kept
+  "src/updates.ts: `${String(line['phase'])}/${String(line['stack'])}/${String(line['name'])}/${String(line['order'])}`",
 ]
 
 function untagged(source: string): string[] {

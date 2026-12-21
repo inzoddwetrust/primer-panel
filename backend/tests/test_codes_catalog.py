@@ -60,7 +60,15 @@ def test_the_english_codes_are_the_pinned_machine_s_catalog() -> None:
     assert read("en") == exported()
 
 
-def test_english_alone() -> None:
-    """Changed by DM-323, by the dispatcher's word (the owner's 08.12, 16.12:
-    no Russian): one catalog, English."""
-    assert sorted(path.stem for path in CODES.glob("*.json")) == ["en"]
+def test_english_and_russian_the_same_codes() -> None:
+    """Changed by the owner's word 21.12 (the Panel in two languages; DM-323
+    had left English alone): two catalogs, and the Russian one says every
+    code of the English one -- no more, no less -- with the same parameters."""
+    assert sorted(path.stem for path in CODES.glob("*.json")) == ["en", "ru"]
+    english, russian = read("en"), read("ru")
+    assert sorted(russian) == sorted(english)
+    named = re.compile(r"\{[^{}]+\}")
+    for code, text in english.items():
+        assert sorted(set(named.findall(russian[code]))) == sorted(
+            set(named.findall(text))
+        ), code

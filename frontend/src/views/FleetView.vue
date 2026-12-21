@@ -277,7 +277,22 @@ function lastAction(server: FleetServer): string {
 
 <style scoped>
 .small {
-  font-size: 12px;
+  font-size: 14px;
+}
+td[data-test='ip'] {
+  white-space: nowrap;
+}
+td[data-test='ip'] :deep(.copy) {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+td[data-test='ip'] :deep(.btn) {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ac);
 }
 .reason + .reason::before {
   content: ' · ';

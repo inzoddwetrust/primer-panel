@@ -640,7 +640,7 @@ function seconds(value: unknown): string {
   grid-template-columns: max-content 1fr;
   gap: 2px 12px;
   margin: 0 0 8px 28px;
-  font-size: 13px;
+  font-size: 14px;
   overflow-x: auto;
 }
 .facts-of dt {

@@ -366,10 +366,11 @@ onMounted(() => void load())
 </script>
 
 <template>
-  <section ref="root" class="passport" data-test="passport-tab">
+  <section ref="root" class="passport stack" data-test="passport-tab">
     <p v-if="missingServer" class="note" data-test="not-found">{{ t('common.not_found') }}</p>
     <template v-else>
-      <div class="head">
+      <p class="lead" data-test="passport-lead">{{ t('passport.lead') }}</p>
+      <div class="btns tools">
         <!-- DM-252: the role, the owner's alone -->
         <button
           v-if="mayRole && blocks.length === 0"
@@ -403,15 +404,10 @@ onMounted(() => void load())
           {{ t('passport.reread') }}
         </LiveButton>
       </div>
-      <p class="lead" data-test="passport-lead">{{ t('passport.lead') }}</p>
       <ApiErrorNote v-if="error" :error="error" />
+      <!-- FIX DM-344: saved -- said; applying is the strip's button above -->
       <p v-if="saved" class="hint-note ok" data-test="saved">
-        {{ t('passport.saved') }} {{ saved.version }} ·
-        <RouterLink
-          :to="{ name: 'server', params: { serverId }, query: { apply: '1' } }"
-          data-test="saved-apply"
-          >{{ t('apply.saved') }}</RouterLink
-        >
+        {{ t('passport.saved') }} {{ saved.version }}
       </p>
 
       <RoleChange
@@ -730,13 +726,15 @@ onMounted(() => void load())
           <details
             v-for="card in blocks"
             :key="card"
-            class="box block"
+            class="pgroup"
             open
             :data-test="`block-${card}`"
           >
             <summary>
-              <b>{{ card === BRAND ? 'packages' : card }}</b>
-              <span class="mu">{{
+              <span class="ti">{{
+                card === BRAND ? 'packages' : card === SERVER ? t('passport.block_title') : card
+              }}</span>
+              <span class="nt">{{
                 card === SERVER
                   ? t('passport.block_server')
                   : card === product
@@ -753,44 +751,24 @@ onMounted(() => void load())
 </template>
 
 <style scoped>
-.passport textarea {
-  font: 12px var(--mono);
-  min-height: 80px;
-  background: var(--bar);
-  color: var(--hi);
-  border: 1px solid var(--bd);
-  border-radius: 6px;
-  padding: 8px;
-}
-.val {
-  color: var(--hi);
-}
-details.box {
-  padding: 0;
-}
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-details.box summary {
-  padding: 12px 16px;
+.tools {
+  justify-content: flex-end;
 }
 .replace .drop {
-  border: 1px dashed var(--bd);
-  border-radius: 8px;
-  padding: 20px 16px;
+  border: 1px dashed var(--bd2);
+  border-radius: 14px;
+  padding: 24px 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 .hidden {
   display: none;
 }
 .replace .drop.over {
   border-color: var(--ac);
-  background: var(--ac-bg);
+  background: var(--sel);
 }
 .store {
   min-width: 0;
@@ -798,7 +776,8 @@ details.box summary {
 .paste {
   min-height: 140px;
 }
-.store .scroll {
+.store .scroll,
+.replace .scroll {
   overflow-x: auto;
   max-width: 100%;
 }
@@ -806,28 +785,41 @@ details.box summary {
 .replace table {
   width: 100%;
   border-collapse: collapse;
+  font-size: 15px;
 }
 .store td,
 .store th,
 .replace td,
 .replace th {
-  padding: 6px 8px;
+  padding: 10px 12px 10px 0;
   text-align: left;
-  border-bottom: 1px solid var(--bd);
+  border-top: 1px solid var(--bd);
   word-break: break-word;
+}
+.store th,
+.replace th {
+  border-top: none;
+  color: var(--mu);
+  font-weight: 500;
 }
 .copy-line {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  color: var(--mu);
+  font-size: 15px;
+}
+.hint-note.copy-line {
+  flex-direction: row;
+  color: var(--err-tx);
 }
 .cdot {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
-  flex: 0 0 8px;
-  background: var(--mu);
+  flex: 0 0 9px;
+  background: var(--idle);
 }
 .cdot.ok {
   background: var(--ok);
@@ -838,27 +830,18 @@ details.box summary {
 .cdot.bad {
   background: var(--err);
 }
-code.k {
-  word-break: break-all;
-  min-width: 0;
-}
-/* DM-310: a long name wraps, never over its value */
-.f .k,
-.f .sec,
-.val {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-pre.tls {
-  margin: 0;
-  max-height: 140px;
-  overflow: auto;
-  white-space: pre-wrap;
-  flex: 1 1 100%;
-}
-.grp {
+.added {
   display: flex;
-  gap: 8px;
   flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.link-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--ac);
 }
 </style>

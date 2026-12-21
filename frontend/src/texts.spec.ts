@@ -29,9 +29,10 @@ const API_REFUSALS = [
 
 // Changed by DM-151: the texts are nested messages of vue-i18n, every code
 // of a refused sign-in has its text. Changed by DM-323: English alone.
+// Changed by the owner's word 21.12: English and Russian.
 describe('the built-in texts', () => {
-  it('are English alone', () => {
-    expect(Object.keys(BUILT_IN)).toEqual(['en'])
+  it('are English and Russian, English where none is chosen', () => {
+    expect(Object.keys(BUILT_IN)).toEqual(['en', 'ru'])
     expect(LANGUAGE).toBe('en')
     expect(keys(BUILT_IN.en).length).toBeGreaterThan(100)
   })

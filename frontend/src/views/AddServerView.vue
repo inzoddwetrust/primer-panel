@@ -391,14 +391,15 @@ onBeforeUnmount(() => {
 <style scoped>
 .step-label {
   color: var(--mu);
-  font-size: 12px;
+  font-size: 14px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   margin: 16px 0 8px;
 }
 .drop {
-  border: 1px dashed var(--bd);
-  border-radius: 8px;
+  border: 1px dashed var(--bd2);
+  background: var(--sf);
+  border-radius: 20px;
   padding: 32px 16px;
   display: flex;
   flex-direction: column;
@@ -414,7 +415,7 @@ onBeforeUnmount(() => {
   display: none;
 }
 .small {
-  font-size: 12px;
+  font-size: 14px;
 }
 .made {
   justify-content: space-between;

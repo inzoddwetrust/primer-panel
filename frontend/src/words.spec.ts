@@ -6,7 +6,7 @@ import { ApiError } from './api/client'
 import ApiErrorNote from './components/ApiErrorNote.vue'
 import { createPanelI18n } from './i18n'
 import { BUILT_IN } from './texts'
-import { ago, dayAndTime, form, length, lengthLong } from './when'
+import { ago, dayAndTime, length, lengthLong } from './when'
 import {
   sizeOf,
   PERMISSIONS,
@@ -155,13 +155,13 @@ describe('moments and lengths as the canvas says them', () => {
 
   it('today, yesterday, a date; ago; a length -- in English (DM-323)', () => {
     expect(dayAndTime(new Date(2026, 10, 29, 2, 19).toISOString(), t, 'en', now)).toBe(
-      'today 02:19 AM',
+      'today 02:19',
     )
     expect(dayAndTime(new Date(2026, 10, 29, 2, 18).toISOString(), t, 'en', now, true)).toBe(
-      'today at 02:18 AM',
+      'today at 02:18',
     )
     expect(dayAndTime(new Date(2026, 10, 28, 4, 15).toISOString(), t, 'en', now)).toBe(
-      'yesterday 04:15 AM',
+      'yesterday 04:15',
     )
     expect(dayAndTime(new Date(2026, 10, 26, 10, 0).toISOString(), t, 'en', now)).toBe(
       'November 26',
@@ -178,7 +178,9 @@ describe('moments and lengths as the canvas says them', () => {
       '21 seconds',
       '58 seconds',
     ])
-    expect([1, 3, 12, 22].map(form)).toEqual(['one', 'many', 'many', 'many'])
+    // changed by the two languages (21.12): the form is the text's own, picked
+    // by the language's rule (./i18n) -- no helper of the page counts it
+    expect([1, 2].map((n) => lengthLong(n * 60, t))).toEqual(['1 minute', '2 minutes'])
   })
 })
 
@@ -235,7 +237,8 @@ describe('the theme', () => {
       expect(style, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
     }
     const theme = readFileSync(join(root, 'theme.css'), 'utf-8')
-    for (const token of ['--bg: #22272e', '--sf: #2d333b', '--ac: #539bf5', '--ok: #57ab5a']) {
+    // changed by FIX DM-344: the tokens of the approved mock-up
+    for (const token of ['--bg: #000000', '--sf: #1c1c1e', '--ac: #0a84ff', '--ok: #30d158']) {
       expect(theme).toContain(token)
     }
   })

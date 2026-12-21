@@ -242,20 +242,26 @@ describe('DM-328', () => {
   it('test_probe_DM_328_card_stays_open', async () => {
     // A card opened stays open at the next visit (this browser, this
     // server); folded -- folded again. The pair: another card stays folded.
+    // changed by FIX DM-344: a card is a fold of "Inside the box" -- a
+    // `<details>`, open by its attribute, opened and shut by its own line
     const first = await card()
-    const body = (w: typeof first.wrapper, name: string) =>
-      (w.get(`[data-test="body-${name}"]`).element as HTMLElement).style.display
-    expect(body(first.wrapper, 'pay')).toBe('none')
-    await first.wrapper.get('[data-test="fold-pay"]').trigger('click')
+    const fold = (w: typeof first.wrapper, name: string) =>
+      w.get(`[data-test="comp-${name}"]`).element as HTMLDetailsElement
+    const turn = async (w: typeof first.wrapper, name: string, open: boolean) => {
+      fold(w, name).open = open
+      await w.get(`[data-test="comp-${name}"]`).trigger('toggle')
+    }
+    expect(fold(first.wrapper, 'pay').hasAttribute('open')).toBe(false)
+    await turn(first.wrapper, 'pay', true)
     expect(window.localStorage.getItem(cardKey('s1', 'pay'))).toBe('open')
     first.wrapper.unmount()
     const again = await card()
-    expect(body(again.wrapper, 'pay')).toBe('')
-    expect(body(again.wrapper, 'shop')).toBe('none')
-    await again.wrapper.get('[data-test="fold-pay"]').trigger('click')
+    expect(fold(again.wrapper, 'pay').hasAttribute('open')).toBe(true)
+    expect(fold(again.wrapper, 'server').hasAttribute('open')).toBe(false)
+    await turn(again.wrapper, 'pay', false)
     again.wrapper.unmount()
     const third = await card()
-    expect(body(third.wrapper, 'pay')).toBe('none')
+    expect(fold(third.wrapper, 'pay').hasAttribute('open')).toBe(false)
   })
 
   it('test_probe_DM_328_dict_row_alone', async () => {
@@ -370,9 +376,10 @@ describe('DM-328 fix', () => {
 
 describe('DM-326', () => {
   it('test_probe_DM_326_window_only_for_real_changes', async () => {
-    // Saved and not applied with nothing that differs: the bar, no window by
-    // itself; with a real change -- the window. While the passport is being
-    // applied: neither, "Applying…" with its command's link. A package on a
+    // changed by FIX DM-344: the window never opens by itself -- saved and
+    // not applied, with a real change or with none: the bar, no window; the
+    // window by the bar's button alone. While the passport is being applied:
+    // neither, the strip of the apply going. A package on a
     // branch whose release is `<repo>@<commit>` stands at the mirror's head.
     const nothing = await card({
       [`GET ${P}/passport/changes`]: changes({ applied: 6, state: 'pending' }),
@@ -386,6 +393,8 @@ describe('DM-326', () => {
         changes: [{ component: 'product', now: 'v1.0.0', will: 'v1.1.0' }],
       }),
     })
+    expect(real.wrapper.find('[data-test="apply-window"]').exists()).toBe(false)
+    await real.wrapper.get('[data-test="apply-open"]').trigger('click')
     expect(real.wrapper.find('[data-test="apply-window"]').exists()).toBe(true)
     const going = await card({
       [`GET ${P}/passport/changes`]: changes({
@@ -397,9 +406,7 @@ describe('DM-326', () => {
     })
     expect(going.wrapper.find('[data-test="apply-window"]').exists()).toBe(false)
     expect(going.wrapper.find('[data-test="apply-bar"]').exists()).toBe(false)
-    expect(going.wrapper.get('[data-test="apply-running-link"]').attributes('href')).toBe(
-      '/servers/s1/commands/c1',
-    )
+    expect(going.wrapper.find('[data-test="apply-running"]').exists()).toBe(true)
     expect(
       behindHead('shop-skin@ceaf412abcd1', {
         head: { commit: COMMIT, committed_at: 'x' },
@@ -417,6 +424,7 @@ describe('DM-326', () => {
   it('test_probe_DM_326_lower_warned_in_the_window', async () => {
     // A service the apply puts below what runs: its line marked, the window
     // says it large. The pair: a line that is no lower -- no warning.
+    // changed by FIX DM-344: the window is opened by the bar's button
     const lower = await card({
       [`GET ${P}/passport/changes`]: changes({
         applied: 6,
@@ -424,6 +432,7 @@ describe('DM-326', () => {
         changes: [{ component: 'service pay', now: '0.9.0', will: '0.8.0', lower: true }],
       }),
     })
+    await lower.wrapper.get('[data-test="apply-open"]').trigger('click')
     expect(lower.wrapper.get('[data-test="apply-lower"]').text()).toContain(
       'service pay 0.9.0 → 0.8.0',
     )
@@ -435,6 +444,8 @@ describe('DM-326', () => {
         changes: [{ component: 'service pay', now: '0.7.0', will: '0.8.0' }],
       }),
     })
+    await up.wrapper.get('[data-test="apply-open"]').trigger('click')
+    expect(up.wrapper.find('[data-test="apply-window"]').exists()).toBe(true)
     expect(up.wrapper.find('[data-test="apply-lower"]').exists()).toBe(false)
   })
 
@@ -502,8 +513,9 @@ describe('DM-326', () => {
       },
       held,
     )
-    expect(fresh.wrapper.get('[data-test="pin-dropped-shop"]').text()).toContain('2.0.0')
-    expect(fresh.wrapper.find('[data-test="pin-dropped-pay"]').exists()).toBe(false)
+    // changed by FIX DM-344: the lock reached is said at the foot of the fold
+    expect(fresh.wrapper.get('[data-test="foot-shop"]').text()).toContain('2.0.0')
+    expect(fresh.wrapper.find('[data-test="foot-pay"]').exists()).toBe(false)
     expect(fresh.wrapper.find('[data-test="button-update-pay"]').exists()).toBe(false)
     const tab = await card(
       {

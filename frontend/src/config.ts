@@ -4,8 +4,8 @@
 // (nginx/default.conf.template), so one image serves every instance. There
 // is no default: a missing, unreadable or malformed file is an error the
 // page shows, and no request goes to an address nobody configured. Changed
-// by DM-323: the API's origin alone -- the page speaks English alone, no
-// languages of an instance any more.
+// by DM-323: the API's origin alone -- no languages of an instance; the page
+// speaks the languages built into it (English and Russian).
 
 export interface RuntimeConfig {
   // Exact https origin of the API, e.g. https://api.example.com

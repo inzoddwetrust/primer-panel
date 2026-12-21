@@ -122,7 +122,10 @@ describe('DM-338', () => {
     const shop = wrapper.get('[data-test="warnings-shop"]')
     expect(wrapper.find('[data-test="comp-shop"] [data-test="warnings-shop"]').exists()).toBe(false)
     expect(shop.findAll('[data-test="warning"]').map((p) => p.text())).toEqual([EXTRA])
-    expect(wrapper.get('[data-test="body-shop"]').attributes('style')).toContain('display: none')
+    // changed by FIX DM-344: the card is a fold (`<details>`); shut, the strip
+    // is in sight all the same
+    const fold = wrapper.get('[data-test="comp-pay"]').element as HTMLDetailsElement
+    expect(fold.hasAttribute('open')).toBe(false)
     expect(wrapper.find('[data-test="warnings-pay"]').exists()).toBe(false)
     const old = await card(head({}, {}))
     expect(old.wrapper.find('[data-test^="warnings-"]').exists()).toBe(false)

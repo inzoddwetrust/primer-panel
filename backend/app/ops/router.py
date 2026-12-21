@@ -37,7 +37,11 @@ and its secrets are kept in the Panel's own base -- ``app.passports``).
 - **"Apply"** is the command ``update`` of the queue, through the one way in
   (``app.agent.people.enqueue``: not a button, prod's "are you sure?"), with
   the permission ``passport`` (PRIMER-PANEL-TZ-1); it refuses 409 a passport
-  the base has not or the machine's loader refuses (``UNAPPLIABLE``). It is
+  the base has not or the machine's loader refuses (``UNAPPLIABLE``). While
+  an apply or an update of the server is queued or going (the commands and
+  the open runs of the base, ``app.passports.changes.applying``) another is
+  refused 409 with what goes beside the error -- its command's ``id`` and
+  its ``run_url`` -- and queues nothing (FIX DM-344). It is
   **applied** when the newest green verified verdict whose ``fetch_passport``
   took it from the Panel (``source: panel``) names its version or a later one.
 - **primer-ops on a person's button** (``app.passports.storage``, "refresh
@@ -51,6 +55,7 @@ and its secrets are kept in the Panel's own base -- ``app.passports``).
 import asyncio
 import logging
 import re
+import uuid
 from collections.abc import Mapping
 from typing import Annotated, Literal
 
@@ -86,7 +91,7 @@ from app.ops.passport import (
 )
 from app.ops.repo import OpsRepo, store_name
 from app.ops.run import OpsCommandError
-from app.passports.changes import applying
+from app.passports.changes import Running, applying
 from app.passports.crypto import UnreadSecretError
 from app.passports.models import Passport, PassportMove
 from app.passports.store import joined, put, stored, text_of, values_of
@@ -574,6 +579,18 @@ async def remove_field(body: RemoveIn, found: Writing, core: CoreOf) -> EditOut:
     return await _edit(found, core, body.base, path, None, drop=True)
 
 
+def going_of(core: Core, server_id: uuid.UUID, going: Running) -> dict[str, str | None]:
+    """FIX DM-344: what a refused apply says of the one that goes -- its
+    command's ``id`` (null: a run the box began with no command of the
+    Panel's) and its page: the command's, one address from the queue to the
+    verdict (as the auto-update's, DM-325), or the run's."""
+    origin = core.settings.frontend_origin
+    if going.command_id is not None:
+        page = f"{origin}/servers/{server_id}/commands/{going.command_id}"
+        return {"id": str(going.command_id), "run_url": page}
+    return {"id": None, "run_url": f"{origin}/servers/{server_id}/runs/{going.run_id}"}
+
+
 @router.post("/apply", status_code=201)
 async def apply_passport(body: ApplyIn, found: Writing, core: CoreOf) -> CommandOut:
     """``update`` of the server: it takes its passport from the Panel (changed
@@ -593,7 +610,11 @@ async def apply_passport(body: ApplyIn, found: Writing, core: CoreOf) -> Command
     # every writer of the server's commands takes first
     going = await applying(session, found.server.id)
     if going is not None:
-        raise PanelError(ErrorClass.CONFLICT, ALREADY_RUNNING)
+        raise PanelError(
+            ErrorClass.CONFLICT,
+            ALREADY_RUNNING,
+            beside=going_of(core, found.server.id, going),
+        )
     command = await enqueue(
         found,
         CommandIn(verb="update", args={}, confirmed=body.confirmed),

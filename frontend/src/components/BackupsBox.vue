@@ -78,6 +78,7 @@ function when(moment: string): string {
     month: 'long',
     hour: '2-digit',
     minute: '2-digit',
+    hourCycle: 'h23',
   }).format(new Date(moment))
 }
 
@@ -120,7 +121,7 @@ const commands = computed(() => [
   <section class="box backups" data-test="backups">
     <div class="head-line">
       <h2>{{ t('backups.title') }}</h2>
-      <span class="r btns">
+      <span class="btns">
         <button
           v-if="take"
           type="button"
@@ -223,46 +224,45 @@ const commands = computed(() => [
 </template>
 
 <style scoped>
+/* FIX DM-344: a card of the mock-up's look, under the columns */
 .backups {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px;
+  gap: 4px;
 }
 .head-line {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  margin-bottom: 10px;
 }
-.row {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
+.backups .row > span:first-child {
+  flex: 1 1 220px;
 }
 .manual {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   border-top: 1px solid var(--bd);
-  padding-top: 10px;
+  padding-top: 14px;
 }
 .choice {
   display: flex;
-  gap: 8px;
-  align-items: flex-start;
+  gap: 12px;
+  align-items: center;
 }
 .cmd {
   display: flex;
   flex-direction: column;
   gap: 4px;
   overflow-x: auto;
+  padding: 12px 16px;
 }
 .cmd code {
   white-space: pre;
 }
 .small {
-  font-size: 12px;
+  font-size: 14px;
 }
 .backups .link-btn {
   background: none;
@@ -270,12 +270,13 @@ const commands = computed(() => [
   padding: 0;
   color: var(--ac);
   font: inherit;
+  font-size: 15px;
   text-align: left;
-  cursor: pointer;
   width: fit-content;
 }
 .backups .link-btn h2 {
-  margin: 0;
-  color: var(--hi);
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--ac);
 }
 </style>

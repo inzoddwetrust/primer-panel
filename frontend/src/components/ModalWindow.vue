@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 // A window in the middle of the screen, large (DM-323; the owner's word
 // 09.12, 16.12: "in the face and big", "the main requirement"): every input
@@ -10,6 +11,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 const props = defineProps<{ title: string; testId?: string }>()
 const emit = defineEmits<{ close: [] }>()
 const root = ref<HTMLElement | null>(null)
+const { t } = useI18n()
 
 function onKey(event: KeyboardEvent): void {
   if (event.key === 'Escape') emit('close')
@@ -20,7 +22,7 @@ onMounted(() => {
   void nextTick(() =>
     root.value
       ?.querySelector<HTMLElement>(
-        'input:not([type=hidden]):not(.hidden), textarea, select, button',
+        'input:not([type=hidden]):not(.hidden), textarea, select, button:not(.x)',
       )
       ?.focus(),
   )
@@ -39,6 +41,24 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
       :data-test="props.testId ?? 'window'"
     >
       <h3 data-test="window-title">{{ props.title }}</h3>
+      <!-- FIX DM-344: every window closes by its cross (and a click outside) -->
+      <button
+        type="button"
+        class="x"
+        :aria-label="t('common.close')"
+        data-test="window-close"
+        @click="emit('close')"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M6 6l12 12M18 6L6 18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
       <slot />
     </div>
   </div>

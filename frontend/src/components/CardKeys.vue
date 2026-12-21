@@ -239,12 +239,6 @@ function changeable(field: Field): boolean {
     >
       <code class="k">{{ item.key }}</code>
       <span class="sec">
-        <span
-          v-if="notRead.has(`asked.${item.stack}.${item.key}`)"
-          class="cap warn"
-          data-test="unread-mark"
-          >{{ t('passport.declared.unread', { ref: edit.productRef.value ?? '' }) }}</span
-        >
         <template v-if="item.state === 'empty' && edit.editable.value">
           <span class="mu">{{ t('passport.state.empty') }}</span>
           <button
@@ -275,6 +269,12 @@ function changeable(field: Field): boolean {
             {{ t('passport.replace_secret') }}
           </button>
         </template>
+        <span
+          v-if="notRead.has(`asked.${item.stack}.${item.key}`)"
+          class="cap warn"
+          data-test="unread-mark"
+          >{{ t('passport.declared.unread', { ref: edit.productRef.value ?? '' }) }}</span
+        >
         <button
           v-if="edit.editable.value && notRead.has(`asked.${item.stack}.${item.key}`)"
           type="button"
@@ -366,3 +366,71 @@ function changeable(field: Field): boolean {
     </div>
   </div>
 </template>
+<style scoped>
+/* FIX DM-344 (the mock-up's passport): a row a key -- the key as the passport
+   writes it, its value, its buttons at the right; no name of the Panel's */
+.keys {
+  display: flex;
+  flex-direction: column;
+}
+.keys .f {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.keys .f > .k {
+  flex: 0 0 300px;
+  max-width: 100%;
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 500;
+}
+.keys .f > .k code {
+  font-size: 15px;
+}
+.keys .f > .sec {
+  flex: 1 1 260px;
+  min-width: 0;
+  gap: 8px 12px;
+}
+.keys .sec > .val,
+.keys .sec > span:first-child {
+  flex: 1 1 200px;
+  min-width: 0;
+  font-family: var(--font);
+  font-size: 16px;
+  color: var(--hi);
+  overflow-wrap: anywhere;
+}
+.keys .sec > .mu:first-child {
+  color: var(--mu);
+}
+.keys .sec > .cap.warn:first-child {
+  color: var(--warn);
+}
+.keys :deep(.btn) {
+  height: 40px;
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.keys :deep(.btn:not(.main):not(.danger)) {
+  color: var(--ac);
+}
+.keys > .grp {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+.keys > p,
+.keys [data-test='checks'] > p {
+  padding: 12px 0;
+  border-top: 1px solid var(--bd);
+}
+pre.tls {
+  margin: 0;
+  max-height: 140px;
+  overflow: auto;
+  flex: 1 1 100%;
+}
+</style>

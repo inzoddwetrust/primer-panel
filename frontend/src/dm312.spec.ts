@@ -1,10 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory } from 'vue-router'
 import { createPanelI18n } from './i18n'
+import { createPanelRouter } from './router'
+import { fakeApi } from './testing'
+import { API_CLIENT } from './api/client'
 import { BUILT_IN } from './texts'
 import RunAnswer from './components/RunAnswer.vue'
 import LogSearch from './components/LogSearch.vue'
-import InstalledBox from './components/InstalledBox.vue'
+import InsideBox from './components/InsideBox.vue'
 import { logsAct, testAct, type Entry, type Service } from './actions'
 import { LOG_LINES, LOG_SINCE } from './remembered'
 import { EVERY, button, known } from './servers.fixtures'
@@ -21,6 +25,14 @@ function fact(name: string, verify: Record<string, unknown>, status = 'ok'): Ste
 
 function answer(steps: StepFact[]) {
   return mount(RunAnswer, { props: { steps }, global: { plugins: [createPanelI18n()] } })
+}
+
+// changed by FIX DM-344: what is installed is "Inside the box" (InsideBox)
+function inside(all: ReturnType<typeof known>) {
+  return mount(InsideBox, {
+    props: { known: all },
+    global: { plugins: [createPanelI18n(), createPanelRouter(createMemoryHistory())] },
+  })
 }
 
 const ENTRY = { entry: 'shop', persistent: false, services: [] } as unknown as Entry
@@ -76,19 +88,10 @@ describe('the logs on the page', () => {
     // ≡ at every container where the API gives the button; its count of lines
     // is the person's, the last they typed (this browser's), none at first
     const all = known({ buttons: [...EVERY, button('logs-tail')] })
-    const wrapper = mount(InstalledBox, {
-      props: { known: all },
-      global: { plugins: [createPanelI18n()] },
-    })
-    expect(wrapper.find('[data-test="button-logs-shop-app"]').exists()).toBe(true)
-    expect(
-      mount(InstalledBox, {
-        props: { known: known() },
-        global: { plugins: [createPanelI18n()] },
-      })
-        .find('[data-test="button-logs-shop-app"]')
-        .exists(),
-    ).toBe(false)
+    // changed by FIX DM-344: the button is a word in the container's row
+    const wrapper = inside(all)
+    expect(wrapper.get('[data-test="button-logs-shop-app"]').text()).toBe('Last lines')
+    expect(inside(known()).find('[data-test="button-logs-shop-app"]').exists()).toBe(false)
     const act = logsAct(all, ENTRY, AUTH)
     expect(act?.dialog.field?.initial).toBe('')
     expect(act?.dialog.field?.required).toBe(true)
@@ -110,14 +113,37 @@ describe('the logs on the page', () => {
   })
 
   it('a search asks its text, since when and how many, and remembers the last two', async () => {
-    const queue = vi.fn(async () => {})
-    const wrapper = mount(LogSearch, {
-      props: { queue },
-      global: { plugins: [createPanelI18n()] },
+    // changed by FIX DM-344: the form stands in the card, no window; the card
+    // queues its command itself, follows its run and shows the answer --
+    // time and the line, then how many were found
+    const P = '/api/v1/servers/s1'
+    const api = fakeApi({
+      [`POST ${P}/commands`]: { id: 'c1', state: 'queued', run_id: null },
+      [`GET ${P}/commands/c1`]: { state: 'done', run_id: 'r1' },
+      [`GET ${P}/runs/r1`]: {
+        status: 'done',
+        verdict: 'green',
+        findings: {
+          steps: [
+            fact('logs_find', {
+              lines: [{ time: 'then', stack: 'shop', service: 'app', line: 'x b08799b2' }],
+              truncated: false,
+              missing: ['shop:gone'],
+            }),
+          ],
+        },
+      },
     })
-    // changed by DM-323: the search is typed in a window, opened by its button
-    expect(wrapper.find('[data-test="log-text"]').exists()).toBe(false)
-    await wrapper.get('[data-test="log-open"]').trigger('click')
+    const search = () =>
+      mount(LogSearch, {
+        props: { serverId: 's1', stacks: [{ stack: 'shop', containers: ['shop:app'] }] },
+        global: {
+          plugins: [createPanelI18n()],
+          provide: { [API_CLIENT as symbol]: api.client },
+        },
+      })
+    const wrapper = search()
+    expect(wrapper.find('[data-test="log-open"]').exists()).toBe(false)
     const go = () => wrapper.get('[data-test="log-go"]')
     expect(go().attributes('disabled')).toBeDefined()
     await wrapper.get('[data-test="log-text"]').setValue('b08799b2')
@@ -127,20 +153,25 @@ describe('the logs on the page', () => {
     expect(go().attributes('disabled')).toBeUndefined()
     await go().trigger('click')
     await flushPromises()
-    expect(queue).toHaveBeenCalledWith('logs-find', [
+    expect(api.asked.filter((a) => a.method === 'POST').map((a) => a.body)).toEqual([
       // changed by DM-325 (the pin v0.1.28, the machine's DM-322): a pattern
-      { pattern: 'b08799b2', since: '24h', lines: '200' },
+      {
+        verb: 'logs-find',
+        args: { pattern: 'b08799b2', since: '24h', lines: '200' },
+        confirmed: true,
+      },
     ])
-    expect(wrapper.find('[data-test="log-window"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-test="log-row"]').map((r) => r.text())).toEqual([
+      'thenshop:app · x b08799b2',
+    ])
+    expect(wrapper.get('[data-test="log-count"]').text()).toContain('1')
+    expect(wrapper.get('[data-test="log-missing"]').text()).toContain('shop:gone')
+    expect(wrapper.find('[data-test="log-more"]').exists()).toBe(false)
     expect([localStorage.getItem(LOG_SINCE), localStorage.getItem(LOG_LINES)]).toEqual([
       '24h',
       '200',
     ])
-    const again = mount(LogSearch, {
-      props: { queue },
-      global: { plugins: [createPanelI18n()] },
-    })
-    await again.get('[data-test="log-open"]').trigger('click')
+    const again = search()
     expect((again.get('[data-test="log-since"]').element as HTMLInputElement).value).toBe('24h')
     expect((again.get('[data-test="log-text"]').element as HTMLInputElement).value).toBe('')
   })
@@ -152,10 +183,7 @@ describe('the tests and a command of the product', () => {
     const withTests = known({ buttons: [...EVERY, button('test')] })
     expect(testAct(withTests)?.verb).toBe('test')
     expect(testAct(known())).toBeNull()
-    const wrapper = mount(InstalledBox, {
-      props: { known: withTests },
-      global: { plugins: [createPanelI18n()] },
-    })
+    const wrapper = inside(withTests)
     expect(wrapper.text()).not.toContain('test-role')
     expect(testAct(withTests)?.dialog.args(null)).toEqual({})
   })

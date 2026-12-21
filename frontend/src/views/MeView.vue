@@ -99,8 +99,12 @@ function rightsOf(permissions: string[]): string {
 </template>
 
 <style scoped>
-.card-row {
-  padding: 18px 16px;
+.me-page .card-row {
+  padding: 4px 0;
+  border-top: none;
+}
+.card-row :deep(.right) {
+  margin-left: auto;
 }
 .who {
   display: flex;
@@ -108,10 +112,11 @@ function rightsOf(permissions: string[]): string {
   gap: 4px;
 }
 .big-name {
-  font-size: 16px;
+  font-size: 20px;
+  font-weight: 600;
 }
 .hint {
   margin: 8px 0 0;
-  font-size: 12px;
+  font-size: 14px;
 }
 </style>

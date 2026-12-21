@@ -1,0 +1,35 @@
+/* The marks the Panel draws that the shipped subsets of Inter leave out
+   (→ ✓ ●), cut from Inter itself (SIL Open Font License 1.1): with them no
+   text of the Panel is drawn by whatever font the machine happens to have. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./inter-marks-400.woff2) format('woff2');
+  unicode-range: U+2192, U+2713, U+25CF;
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url(./inter-marks-500.woff2) format('woff2');
+  unicode-range: U+2192, U+2713, U+25CF;
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url(./inter-marks-600.woff2) format('woff2');
+  unicode-range: U+2192, U+2713, U+25CF;
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./inter-marks-700.woff2) format('woff2');
+  unicode-range: U+2192, U+2713, U+25CF;
+}

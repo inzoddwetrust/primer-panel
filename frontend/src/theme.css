@@ -1,56 +1,70 @@
-/* The theme: every color, font and the logo the page uses, at zero
-   specificity (:where). Components take them only through these properties.
-   Changed by DM-221: the tokens of the canvas "Панель Праймера — экраны" --
-   a dark theme after GitHub's, muted; no light one (the owner's word of
-   29.11). */
+/* The theme: every color, font and size the Panel uses, at zero specificity
+   (:where). Components take them only through these properties.
+   Changed by FIX DM-344: the tokens of the approved mock-up "Panel — server
+   page mockup" -- black ground, graphite cards, one blue; Inter. One language
+   for every page of the Panel. */
 :where(:root) {
-  /* the canvas, word for word */
-  --bg: #22272e;
-  --bar: #1c2128;
-  --sf: #2d333b;
-  --bd: #444c56;
-  --tx: #adbac7;
-  --hi: #cdd9e5;
-  --mu: #768390;
-  --ac: #539bf5;
-  --ok: #57ab5a;
-  --ok-bg: rgba(87, 171, 90, 0.12);
-  --ok-line: rgba(87, 171, 90, 0.4);
-  --warn: #c69026;
-  --warn-bg: rgba(198, 144, 38, 0.12);
-  --warn-line: rgba(198, 144, 38, 0.4);
-  --err: #e5534b;
-  --err-bg: rgba(229, 83, 75, 0.12);
-  --err-line: rgba(229, 83, 75, 0.4);
-  --main: #316dca;
-  --dim: #545d68;
-  --ac-line: rgba(83, 155, 245, 0.4);
-  --ac-bg: rgba(83, 155, 245, 0.08);
+  /* grounds */
+  --bg: #000000;
+  --bar: #1c1c1e;
+  --sf: #1c1c1e;
+  --sf2: #2c2c2e;
+  --bd: #38383a;
+  --bd2: #48484a;
+  /* words */
+  --tx: #ffffff;
+  --hi: #ffffff;
+  --light: #d1d1d6;
+  --mu: #98989f;
+  --dim: #8e8e93;
+  --idle: #636366;
+  /* the one accent */
+  --ac: #0a84ff;
+  --ac-hover: #409cff;
+  --main: #0a84ff;
   --on-main: #ffffff;
-  /* DM-229: the live buttons and the windows of actions (board "Кнопки") */
-  --btn-hover: #373e47;
-  --ok-flash: rgba(87, 171, 90, 0.18);
-  --err-flash: rgba(229, 83, 75, 0.15);
-  --err-soft: rgba(229, 83, 75, 0.08);
-  --dz: #c93c37;
-  --veil: rgba(10, 12, 16, 0.72);
-  --shadow: rgba(0, 0, 0, 0.5);
-  --logo-from: #539bf5;
-  --logo-to: #986ee2;
-  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sel: #0a2540;
+  --ac-line: #0a84ff;
+  --ac-bg: #0a2540;
+  /* well */
+  --ok: #30d158;
+  --ok-bg: #0e3a1c;
+  --ok-card: #0e2a18;
+  --ok-line: #1f6b38;
+  /* take a look */
+  --warn: #ffd60a;
+  --warn-tx: #ffe58a;
+  --warn-bg: #3a2e05;
+  --warn-line: #3a2e05;
+  /* wrong */
+  --err: #ff6961;
+  --err-tx: #ff9f97;
+  --err-bg: #2a1414;
+  --err-line: #5c2420;
+  --err-edge: #7a2a24;
+  --dz: #ff6961;
+  --on-dz: #000000;
+  /* the live buttons (DM-229) */
+  --btn-hover: #2c2c2e;
+  --ok-flash: #0e3a1c;
+  --err-flash: #2a1414;
+  --err-soft: #2a1414;
+  --veil: rgba(0, 0, 0, 0.72);
+  --shadow: rgba(0, 0, 0, 0.6);
+  --lift: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --font: Inter, system-ui, sans-serif;
+  --mono: ui-monospace, Menlo, monospace;
 
-  /* the names the components used before DM-221, on the canvas' values */
+  /* the names the components used before DM-221 */
   --color-brand-primary: var(--ac);
   --color-brand-on-primary: var(--on-main);
   --color-surface: var(--bg);
   --color-text: var(--tx);
   --color-link: var(--ac);
   --font-family-base: var(--font);
-  --font-size-base: 14px;
-  --font-size-heading: 24px;
-  --font-weight-heading: 600;
-  --asset-logo: url('./assets/logo.svg');
+  --font-size-base: 16px;
+  --font-size-heading: 40px;
+  --font-weight-heading: 700;
 }
 
 body {
@@ -58,6 +72,6 @@ body {
   background: var(--bg);
   color: var(--tx);
   font-family: var(--font);
-  font-size: 14px;
+  font-size: 16px;
   color-scheme: dark;
 }

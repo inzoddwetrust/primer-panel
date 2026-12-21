@@ -30,7 +30,11 @@ export function dayAndTime(
 ): string {
   const when = parsed(moment)
   if (when === null) return moment ?? ''
-  const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(when)
+  const time = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(when)
   if (sameDay(when, now)) return t(at ? 'w.time.today_at' : 'w.time.today', { time })
   const yesterday = new Date(now)
   yesterday.setDate(now.getDate() - 1)
@@ -78,7 +82,8 @@ export function between(start: string | null, end: string | null): number | null
 
 // "58 seconds" / "2 minutes" -- a length in words (the run's summary); with
 // `short`, the history's "58 s". The form of the word by the number --
-// changed by DM-323 (English alone): one, or many.
+// taken by the language of the page from the forms its dictionary gives
+// (changed by the owner's word 21.12: English and Russian).
 export function lengthLong(seconds: number | null, t: Translate, short = false): string {
   if (short) return length(seconds, t)
   if (seconds === null || !Number.isFinite(seconds)) return ''
@@ -89,9 +94,5 @@ export function lengthLong(seconds: number | null, t: Translate, short = false):
       : whole < 3600
         ? ['min', Math.round(whole / 60)]
         : ['h', Math.round(whole / 3600)]
-  return t(`w.time.long_${unit}_${form(n)}`, { n })
-}
-
-export function form(n: number): 'one' | 'many' {
-  return n === 1 ? 'one' : 'many'
+  return t(`w.time.long_${unit}`, { n })
 }

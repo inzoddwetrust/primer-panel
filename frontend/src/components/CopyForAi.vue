@@ -9,7 +9,18 @@ import ModalWindow from './ModalWindow.vue'
 // the server in one text, made by the API (GET .../ai -- no secret's value in
 // it), put on the clipboard; a browser that refuses the clipboard -- the text
 // in a window, selected, to copy by hand.
-const props = defineProps<{ load: () => Promise<string> }>()
+// FIX DM-344: `tile` -- among the actions of the server, a tile as they are
+const props = defineProps<{ load: () => Promise<string>; tile?: boolean }>()
+const said = ref<'idle' | 'busy' | 'done'>('idle')
+const SAID_MS = 1500
+
+async function press(): Promise<void> {
+  if (said.value === 'busy') return
+  said.value = 'busy'
+  const went = await copy()
+  said.value = went ? 'done' : 'idle'
+  if (went) setTimeout(() => (said.value = 'idle'), SAID_MS)
+}
 const { t } = useI18n()
 const shown = ref<string | null>(null)
 const error = ref<unknown>(null)
@@ -41,7 +52,13 @@ async function copy(): Promise<boolean> {
 
 <template>
   <span class="ai">
-    <LiveButton :act="copy" :busy="t('ai.busy')" :done="t('ai.done')" test-id="copy-ai">
+    <button v-if="tile" type="button" class="atile" data-test="copy-ai" @click="press">
+      <b>{{ t('ai.copy') }}</b>
+      <span>{{
+        said === 'busy' ? t('ai.busy') : said === 'done' ? t('ai.done') : t('ai.why')
+      }}</span>
+    </button>
+    <LiveButton v-else :act="copy" :busy="t('ai.busy')" :done="t('ai.done')" test-id="copy-ai">
       {{ t('ai.copy') }}
     </LiveButton>
     <ApiErrorNote v-if="error" :error="error" />
@@ -63,11 +80,14 @@ async function copy(): Promise<boolean> {
 </template>
 
 <style scoped>
+.ai {
+  display: contents;
+}
 .ai-text {
   max-height: 50vh;
   overflow: auto;
   white-space: pre-wrap;
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
 }
 </style>

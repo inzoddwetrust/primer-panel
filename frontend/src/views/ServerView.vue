@@ -6,6 +6,9 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   containerOf,
   commandActs,
+  entryActs,
+  testAct,
+  text,
   serverBoard,
   commitOf,
   shortRelease,
@@ -26,12 +29,12 @@ import PassportWindows from '../components/PassportWindows.vue'
 import ProductCard from '../components/ProductCard.vue'
 import StackWarnings from '../components/StackWarnings.vue'
 import UpdateWindow from '../components/UpdateWindow.vue'
-import CopyButton from '../components/CopyButton.vue'
+import CopyValue from '../components/CopyValue.vue'
 import AutoUpdateBox from '../components/AutoUpdateBox.vue'
 import CopyForAi from '../components/CopyForAi.vue'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConnectBox from '../components/ConnectBox.vue'
-import InstalledBox from '../components/InstalledBox.vue'
+import InsideBox from '../components/InsideBox.vue'
 import InstallState from '../components/InstallState.vue'
 import BackupsBox from '../components/BackupsBox.vue'
 import LogSearch from '../components/LogSearch.vue'
@@ -39,15 +42,17 @@ import KeyWaitNote from '../components/KeyWait.vue'
 import LiveButton from '../components/LiveButton.vue'
 import RemoveServer from '../components/RemoveServer.vue'
 import { attentionOf, warnedOf, type FleetServer } from '../fleet'
-import { remember, remembered, rememberLines, rememberedLines, warningsKey } from '../remembered'
+import { rememberLines, rememberedLines, warningsKey } from '../remembered'
 import ModalWindow from '../components/ModalWindow.vue'
 import {
   PASSPORT,
   brandAct,
+  machineAct,
   productAct,
   productOf,
   releaseOf,
   servicesOf,
+  stacksOf,
   type ServiceComponent,
 } from '../components'
 import { mayEdit, shown, type Declared, type Passport, type ProductVerb } from '../passport'
@@ -57,12 +62,13 @@ import { unanswered } from '../restart'
 import { STREAM, type KeyWait, type Line, type RunPage, type StreamSource } from '../run'
 import { useRuntimeConfig } from '../config-key'
 import {
-  laterKey,
   newerOf,
   partChoices,
   productChoices,
   resultOf,
   runningOf,
+  progressOf,
+  stepNow,
   stepsOf,
   type Choice,
   type Going,
@@ -72,7 +78,7 @@ import type { Button, RunRow } from '../server'
 import { useMeStore } from '../stores/me'
 import { ago, between, date, dayAndTime, length } from '../when'
 import { codeText } from '../codes'
-import { historyTitle } from '../history'
+import { PACKAGES, historyTitle } from '../history'
 import { outcomeOf, type Outcome } from '../outcome'
 import { gigabytes, ringOf, sizeOf, stepWord, verbWord } from '../words'
 
@@ -84,6 +90,12 @@ import { gigabytes, ringOf, sizeOf, stepWord, verbWord } from '../words'
 // queued, leads to the command's screen ("waits for the server"). Start,
 // stop, restart -- at each stack's entry and container, by its state. No
 // "More", no form. Read again every REFRESH_MS while the page is open.
+// Changed by FIX DM-344: the page is the approved mock-up word for word in
+// its look, and every name on it is the server's -- its stacks, its slots,
+// its keys, its commands; "Apply on the server" opens only by the button of
+// the strip "N changes not applied", and while an apply or an update is
+// queued or going (by the Panel's database, not this page's memory) the
+// strip shows how far it is and has no Apply.
 
 const props = defineProps<{ serverId: string }>()
 const REFRESH_MS = 30_000
@@ -149,10 +161,6 @@ const serviceRows = computed(() =>
   (changes.value?.changes ?? []).filter((c) => c.component === `service ${serviceOnly.value}`),
 )
 const otherRows = computed(() => (changes.value?.changes ?? []).length - serviceRows.value.length)
-// DM-326: the services whose passport's version the lock reached
-function reachedOf(card: string): string | null {
-  return changes.value?.reached?.[card] ?? null
-}
 // DM-317, DM-323: the Panel's own server restarts the Panel -- the card says
 // so, not an error
 const restarting = ref(false)
@@ -283,29 +291,21 @@ async function readVerbs(): Promise<boolean> {
   }
 }
 
-// DM-312 (reopened): the containers of the server, `<entry>/<service>`, for
-// the search in the logs; "⌕" of one opens the search in it
-const containers = computed(() =>
-  (head.value?.stacks ?? []).flatMap((stack) =>
-    (stack.entries ?? []).flatMap((entry) =>
+// DM-312: the stacks of the server, each with its containers
+// (`<entry>:<service>`), for "Where" of the search in the logs
+const searchStacks = computed(() =>
+  (head.value?.stacks ?? []).map((stack) => ({
+    stack: stack.stack,
+    containers: (stack.entries ?? []).flatMap((entry) =>
       (entry.services ?? []).map((service) => containerOf(entry.entry, service.service)),
     ),
-  ),
+  })),
 )
 // DM-325: the branch the product runs by, offered to the auto-update
 const productRef = computed(() => {
   const product = head.value?.components?.product
   return product && 'ref' in product ? product.ref : null
 })
-// changed by DM-328: the containers of a card, or one container ("⌕")
-const searchAsked = ref<{ containers: string[]; at: number } | null>(null)
-function searchIn(containers: string | string[]): void {
-  searchAsked.value = {
-    containers: typeof containers === 'string' ? [containers] : containers,
-    at: Date.now(),
-  }
-}
-
 // --- DM-338: a warning of a stack this browser has not seen -- a window ------
 // The last set of lines of each stack is this browser's (`remembered.ts`):
 // a line not in it pops up once; the window closed ("Seen"), the set is the
@@ -369,10 +369,13 @@ const productStack = computed(() => {
 // the stacks of the passport no component names: a card each, not installed
 const installedStacks = computed(() => {
   const services = head.value?.components?.services
+  // a stack once: the components name it, and so does the box's measure
   return [
-    ...(productStack.value === null ? [] : [productStack.value]),
-    ...(Array.isArray(services) ? services : []).map((s) => s.stack),
-    ...(head.value?.stacks ?? []).map((s) => s.stack),
+    ...new Set([
+      ...(productStack.value === null ? [] : [productStack.value]),
+      ...(Array.isArray(services) ? services : []).map((s) => s.stack),
+      ...(head.value?.stacks ?? []).map((s) => s.stack),
+    ]),
   ]
 })
 const extraStacks = computed(() => {
@@ -511,9 +514,6 @@ const brandChanges = computed((): Change[] => {
 })
 
 function closeApply(): void {
-  // DM-344 (Р2): "Later" -- this browser keeps the version put off
-  const version = changes.value?.version
-  if (version != null) remember(laterKey(props.serverId), String(version))
   applying.value = false
   brandOnly.value = false
   serviceOnly.value = null
@@ -588,24 +588,18 @@ onMounted(async () => {
   if (head.value && head.value.connected !== false) void passportEdit.load()
   if (mayVerb('verb')) void loadVerbs()
   if (head.value && head.value.role !== 'prod') void loadBranch()
-  // DM-310: a passport saved and not applied -- the window at once; and when
-  // the passport's page sent the person here to apply
+  // changed by FIX DM-344: the window "Apply on the server" never opens by
+  // itself -- a passport saved and not applied is the strip's to say; an
+  // apply or an update the database holds as queued or going is followed
   await loadChanges()
-  // changed by DM-326: by itself only for what really changes, and never
-  // while the passport is being applied
   const found = changes.value
-  const real = found?.state === 'pending' && found.changes.length > 0
-  // changed by DM-344 (Р2): a version put off by "Later" -- not by itself
-  const putOff =
-    found?.version != null && remembered(laterKey(props.serverId)) === String(found.version)
-  if (!found?.running && ((real && !putOff) || route.query['apply'] !== undefined)) {
-    applying.value = true
-  }
   if (found?.running) void follow(found.running.command_id, found.running.run_id)
   void loadFound()
   timer = setInterval(() => {
     void load()
     void loadKey()
+    // what the database says of an apply going: another person's too
+    if (!goes.value) void loadChanges().then(followRunning)
   }, REFRESH_MS)
 })
 onBeforeUnmount(() => {
@@ -753,15 +747,23 @@ async function startUpdate(asked: { version: string; keep: string[] }): Promise<
   }
 }
 
+// An apply the database holds that this page does not follow yet.
+function followRunning(): void {
+  const running = changes.value?.running
+  if (running && !goes.value) void follow(running.command_id, running.run_id)
+}
+
 // The command, then its run: the run's lines by its stream, its steps in
 // words; the run over -- its result by its verdict's steps (Р5).
 async function follow(command: string | null, run: string | null): Promise<void> {
   clearTimeout(waiting)
-  if (!going.value) {
+  if (!going.value || going.value.result !== null) {
+    const from = product.value ? runningOf(product.value) : null
     going.value = {
       subject: productName.value,
-      from: product.value ? runningOf(product.value) : null,
-      to: '',
+      from,
+      // what the passport asks for is where an apply leads
+      to: productRef.value && productRef.value !== from ? productRef.value : '',
       command,
       run,
       steps: [],
@@ -872,7 +874,17 @@ const lastUpdate = computed(() => {
           ? t('update.no_reason')
           : null,
     when: run.ended_at ?? run.started_at ?? '',
+    took: between(run.started_at ?? null, run.ended_at ?? null),
   }
+})
+// "2 minutes ago · took 14 min" of the update that is just done
+const doneNote = computed(() => {
+  const last = lastUpdate.value
+  if (!last || last.result.look !== 'done' || !last.when) return null
+  const took = length(last.took, t)
+  return [ago(last.when, t), took ? t('update.took', { length: took }) : '']
+    .filter(Boolean)
+    .join(' · ')
 })
 
 // a part's newer version on a test server ("0.9.1 is out"), or null
@@ -882,7 +894,6 @@ function partNewer(part: ServiceComponent): string | null {
 }
 // the brand's tile: named as the passport's section of it (the owner's word
 // 21.12); its slots inside it, its Update when newer code
-const PACKAGES = 'packages'
 const brandTile = computed(() => {
   const brand = known.value?.server.components?.brand ?? []
   if (brand.length === 0 || !known.value) return null
@@ -894,6 +905,8 @@ const brandTile = computed(() => {
       version: shortRelease(commitOf(releaseOf(slot.release) ?? '')) ?? t('fleet.no_data'),
     })),
     act: act && act.off === null && brandChanges.value.length > 0 ? act : null,
+    // not known whether newer code is out: said, not "up to date"
+    unknown: act?.off && act.off.key !== 'comp.brand.latest' ? say(act.off) : null,
   }
 })
 // the product's commands (DM-323), in one block of their own (the mock-up)
@@ -1009,22 +1022,41 @@ async function retryInstall(): Promise<boolean> {
   }
 }
 
-// DM-246 (B4): "apply" from the card -- the server takes its passport now.
-// Changed by DM-310: from the window "Apply on the server" alone.
-async function applyPassport(): Promise<boolean> {
+// "Apply on the server" of the window (DM-310). Changed by FIX DM-344: the
+// page stays -- the strip and the card show the apply going, step by step;
+// a second press while the first goes sends nothing; an apply the Panel
+// refuses because one is queued or going (409, with its `id`) is followed,
+// not shown as an error.
+let applySent = false
+async function applyPassport(): Promise<boolean | null> {
+  if (applySent) return null
+  applySent = true
   applyError.value = null
   try {
-    const made = await api.post<CommandRow>(apiPath`${base()}/passport/apply`, {
-      confirmed: true,
-    })
-    await router.push({
-      name: 'command',
-      params: { serverId: props.serverId, commandId: made.id },
-    })
-    return true
+    let command: string | null
+    try {
+      const made = await api.post<CommandRow>(apiPath`${base()}/passport/apply`, {
+        confirmed: true,
+      })
+      command = made.id
+    } catch (failure: unknown) {
+      if (!(failure instanceof ApiError && failure.status === 409)) throw failure
+      const id = failure.beside['id']
+      if (typeof id !== 'string') {
+        await loadChanges()
+        if (!changes.value?.running) throw failure
+      }
+      command = typeof id === 'string' ? id : (changes.value?.running?.command_id ?? null)
+    }
+    closeApply()
+    await loadChanges()
+    if (!goes.value) void follow(command, changes.value?.running?.run_id ?? null)
+    return null
   } catch (failure: unknown) {
     applyError.value = failure
     return false
+  } finally {
+    applySent = false
   }
 }
 
@@ -1114,11 +1146,125 @@ function byMe(command: CommandRow): boolean {
   return command.requested_by === me.value?.user.id
 }
 
-// The certificate's line: "до 17 февраля · продлится сам".
-function sslLine(found: FleetServer): string {
-  if (!found.ssl) return t('fleet.no_data')
-  const until = t('server.until', { date: date(found.ssl.expires, locale.value) })
-  return found.ssl.renews_from === null ? until : `${until} · ${t('server.renews_itself')}`
+// The three facts beside the version (the mock-up): the certificate, the
+// disk, the memory -- a value and a word under it.
+const LOW_SHARE = 0.1
+function roomWord(free: number, total: number): string {
+  return total > 0 && free / total < LOW_SHARE ? t('server.room_low') : t('server.room_fine')
+}
+const stats = computed(() => {
+  const found = head.value
+  if (!found) return []
+  return [
+    {
+      id: 'ssl',
+      label: t('server.ssl'),
+      value: found.ssl
+        ? t('server.until', { date: date(found.ssl.expires, locale.value) })
+        : t('fleet.no_data'),
+      note: found.ssl && found.ssl.renews_from !== null ? t('server.renews_itself') : '',
+    },
+    {
+      id: 'disk',
+      label: t('server.disk'),
+      value: diskLine.value,
+      note: disk.value ? roomWord(disk.value.free_bytes, disk.value.total_bytes) : '',
+    },
+    {
+      id: 'memory',
+      label: t('server.memory'),
+      value: memoryLine.value,
+      note: memory.value
+        ? memory.value.total_bytes > 0 &&
+          memory.value.available_bytes / memory.value.total_bytes < LOW_SHARE
+          ? t('server.memory_low')
+          : t('server.memory_fine')
+        : '',
+    },
+  ]
+})
+// when the version that runs was put: the last update that went well
+const since = computed(() => {
+  const last = lastUpdate.value
+  return last && last.result.look === 'done' && last.when
+    ? dayAndTime(last.when, t, locale.value, new Date())
+    : null
+})
+
+// --- "Do something": the groups of the board, the product's under its stack ----
+const machine = computed(() => (known.value ? machineAct(known.value) : null))
+// the product as a whole: its tests, and the restart and stop of its one entry
+const productWhole = computed((): Act[] => {
+  const found = known.value
+  if (!found || !product.value) return []
+  const entries = stacksOf(found, 'product').flatMap((s) => s.entries ?? [])
+  const tests = testAct(found)
+  const [only] = entries
+  return [
+    ...(tests ? [tests] : []),
+    ...(entries.length === 1 && only ? entryActs(found, only) : []),
+  ]
+})
+const doGroups = computed(() => {
+  const groups = board.value.groups
+    .filter((g) => g.group !== 'danger')
+    .map((g) => ({ ...g, title: t(`w.group.${g.group}`) }))
+  if (productWhole.value.length > 0 && !groups.some((g) => g.group === 'product')) {
+    groups.unshift({ group: 'product', acts: [], notes: [], title: '' })
+  }
+  // "Copy for AI" is the server's, whatever else the person may do here
+  if (!groups.some((g) => g.group === 'server')) {
+    groups.push({ group: 'server', acts: [], notes: [], title: t('w.group.server') })
+  }
+  // the mock-up's order: the product's, the data's, the server's; the rest after
+  const place = (group: string): number => {
+    const at = ['product', 'data', 'server'].indexOf(group)
+    return at < 0 ? 99 : at
+  }
+  groups.sort((one, other) => place(one.group) - place(other.group))
+  return groups.map((g) => ({
+    ...g,
+    title: g.group === 'product' && productName.value ? productName.value : g.title,
+    acts:
+      g.group === 'product'
+        ? [...productWhole.value, ...g.acts]
+        : g.group === 'server' && machine.value
+          ? [...g.acts, { ...machine.value, label: text('w.verb.self-update.do') }]
+          : g.acts,
+  }))
+})
+const dangerActs = computed(() => board.value.groups.find((g) => g.group === 'danger')?.acts ?? [])
+
+// --- the product's commands: one chosen, "Run" opens its window ------------------
+const commandId = ref('')
+watch(
+  productCommands,
+  (acts) => {
+    if (!acts.some((act) => act.id === commandId.value)) commandId.value = acts[0]?.id ?? ''
+  },
+  { immediate: true },
+)
+function runCommand(): void {
+  const act = productCommands.value.find((a) => a.id === commandId.value)
+  if (act) open.value = act
+}
+const commandsUnread = computed(
+  () => mayVerb('verb') && installed.value !== null && installed.value.state !== 'read',
+)
+
+// --- the strip of an apply: how far it is, its window by the button alone -----
+const applyNow = computed(() => (goes.value && going.value ? stepNow(going.value.steps) : null))
+const applyProgress = computed(() =>
+  goes.value && going.value ? progressOf(going.value.steps) : null,
+)
+function openApply(): void {
+  applyError.value = null
+  brandOnly.value = false
+  serviceOnly.value = null
+  applying.value = true
+}
+function watchApply(): void {
+  void openUpdate('product', productName.value)
 }
 </script>
 
@@ -1126,20 +1272,18 @@ function sslLine(found: FleetServer): string {
   <main class="wrap server">
     <p v-if="missingServer" class="note" data-test="not-found">{{ t('common.not_found') }}</p>
     <template v-else>
-      <div class="crumb">
-        <RouterLink :to="{ name: 'fleet' }">‹ {{ t('menu.fleet') }}</RouterLink>
-      </div>
-      <ApiErrorNote v-if="error" :error="error" />
-      <div v-if="head === null && !error" class="facts" aria-busy="true" data-test="loading">
-        <div v-for="n in 5" :key="n" class="fact"><div class="skeleton"></div></div>
-      </div>
-      <template v-if="head">
-        <div class="head">
-          <h1 class="big" data-test="server-name">{{ head.name }}</h1>
-          <span class="pill" :class="state.look"><i></i>{{ t(state.key) }}</span>
-          <span class="mu" data-test="head"
-            >{{ t('server.of_project', { project: head.project.name }) }} ·
-            {{ t(`w.role.${head.role}`)
+      <div class="sv-head">
+        <RouterLink class="back" :to="{ name: 'fleet' }">‹ {{ t('menu.fleet') }}</RouterLink>
+        <template v-if="head">
+          <div class="sv-title">
+            <h1 data-test="server-name">{{ head.name }}</h1>
+            <span class="pill" :class="state.look" data-test="server-state"
+              >● {{ t(state.key) }}</span
+            >
+          </div>
+          <p class="sv-sub" data-test="head">
+            {{ head.project.name }} ·
+            {{ t('server.role_server', { role: t(`w.role.${head.role}`) })
             }}<template v-if="instance">
               · {{ t('comp.instance.now') }} <b data-test="instance">{{ instance }}</b
               ><span v-if="instanceSet" data-test="instance-set"
@@ -1147,30 +1291,33 @@ function sslLine(found: FleetServer): string {
               ></template
             ><template v-if="head.connected !== false">
               ·
-              <span class="mono" data-test="ip-value">{{ head.ip ?? t('fleet.no_data') }}</span>
-              <CopyButton v-if="head.ip" :text="head.ip" test-id="copy-ip" /></template
-          ></span>
-          <!-- DM-238: another instance on a test server -- a bot's edit of the
-               passport, after the passport moves to primer-ops (DM-205) -->
-          <button
-            v-if="head.role === 'test' && head.connected !== false"
-            type="button"
-            class="btn instance"
-            disabled
-            :title="t('comp.instance.later')"
-            data-test="put-instance"
-          >
-            {{ t('comp.instance.put') }}
-          </button>
+              <CopyValue
+                v-if="head.ip"
+                :text="head.ip"
+                :title="t('server.copy_ip')"
+                test-id="copy-ip"
+              /><span v-else data-test="ip-value">{{ t('fleet.no_data') }}</span></template
+            >
+          </p>
+        </template>
+      </div>
+      <ApiErrorNote v-if="error" :error="error" />
+      <!-- the page being read: the card's shape, empty -->
+      <section v-if="head === null && !error" class="pcard" aria-busy="true" data-test="loading">
+        <div class="id">
+          <span class="skeleton" style="width: 90px"></span>
+          <span class="skeleton" style="width: 220px; height: 44px"></span>
+          <span class="skeleton" style="width: 160px"></span>
         </div>
+      </section>
+      <template v-if="head">
         <p v-if="restarting" class="note warn" data-test="restarting">{{ t('restart.note') }}</p>
         <!-- DM-323 (FIX2 DM-309): the checks the passport turns off -->
-        <p v-if="head.checks_off?.length" class="hint-note warn" data-test="checks-off">
+        <p v-if="head.checks_off?.length" class="hint-note" data-test="checks-off">
           {{ t('server.checks_off', { list: head.checks_off.join(', ') }) }}
         </p>
 
         <div v-if="news" class="news" data-test="machine-news">
-          <span class="st ok"></span>
           <div>
             <b v-if="news.update.from && news.update.from === news.update.to">{{
               t('server.news.stood', { to: news.update.to })
@@ -1208,7 +1355,7 @@ function sslLine(found: FleetServer): string {
         <section
           v-if="head.removal"
           class="hint-note"
-          :class="head.removal.result === 'red' ? 'err' : 'warn'"
+          :class="{ err: head.removal.result === 'red' }"
           data-test="removal"
         >
           <b v-if="head.removal.result === 'red'">{{ t('remove.failed') }}</b>
@@ -1220,69 +1367,74 @@ function sslLine(found: FleetServer): string {
           >
         </section>
         <!-- DM-246 (B4): the server runs on an older copy of its passport -->
-        <section v-if="head.old_copy" class="hint-note warn old-copy" data-test="old-copy">
-          <div>
-            <b>{{
-              t('install.old_copy', {
-                running: head.old_copy.running,
-                newest: head.old_copy.newest,
-                why: head.old_copy.why ?? t('install.old_copy_unknown'),
-              })
-            }}</b>
-            <div class="line">
-              <button
-                type="button"
-                class="btn main"
-                data-test="old-copy-apply"
-                @click="applying = true"
-              >
-                {{ t('apply.go') }}
-              </button>
-            </div>
+        <section v-if="head.old_copy" class="hint-note old-copy" data-test="old-copy">
+          <b>{{
+            t('install.old_copy', {
+              running: head.old_copy.running,
+              newest: head.old_copy.newest,
+              why: head.old_copy.why ?? t('install.old_copy_unknown'),
+            })
+          }}</b>
+        </section>
+        <!-- FIX DM-344: an apply or an update queued or going -- how far it is,
+             in words; no Apply while it goes -->
+        <section
+          v-if="changes?.running || goes"
+          class="strip blue"
+          role="status"
+          data-test="apply-running"
+        >
+          <span class="spin" aria-hidden="true"></span>
+          <div class="t">
+            <strong>{{ t('apply.running') }}</strong>
+            <span data-test="apply-step"
+              ><template v-if="applyNow"
+                >{{
+                  applyNow.of
+                    ? t('update.card_step_of', { n: applyNow.at, of: applyNow.of })
+                    : t('update.card_step', { n: applyNow.at })
+                }}
+                · {{ stepWord(applyNow.name, locale) }}</template
+              ><template v-else>{{ t('update.waits') }}</template></span
+            >
+          </div>
+          <button type="button" class="lk go" data-test="apply-watch" @click="watchApply">
+            {{ t('update.watch') }}
+          </button>
+          <div
+            class="bar"
+            :class="{ unsure: applyProgress === null }"
+            role="progressbar"
+            :aria-label="t('apply.running')"
+          >
+            <i
+              :style="
+                applyProgress === null
+                  ? undefined
+                  : { width: `${Math.round(applyProgress * 100)}%` }
+              "
+            ></i>
           </div>
         </section>
-        <!-- DM-326: the passport being applied -- no window, the run's link -->
-        <section v-else-if="changes?.running" class="hint-note apply-bar" data-test="apply-running">
-          <b>{{ t('apply.running') }}</b>
-          <RouterLink
-            v-if="changes.running.run_id"
-            :to="{ name: 'run', params: { serverId, runId: changes.running.run_id } }"
-            class="btn big"
-            data-test="apply-running-link"
-            >{{ t('apply.applying') }}</RouterLink
-          >
-          <RouterLink
-            v-else-if="changes.running.command_id"
-            :to="{ name: 'command', params: { serverId, commandId: changes.running.command_id } }"
-            class="btn big"
-            data-test="apply-running-link"
-            >{{ t('apply.applying') }}</RouterLink
-          >
-        </section>
-        <!-- DM-310: the passport saved and not applied -- one big button -->
+        <!-- DM-310: the passport saved and not applied -- the one way to the
+             window "Apply on the server" -->
         <section
-          v-else-if="changes?.state === 'pending' && !applying"
-          class="hint-note warn apply-bar"
+          v-else-if="changes?.state === 'pending' || head.old_copy"
+          class="strip"
           data-test="apply-bar"
         >
-          <b>{{
-            notApplied === 1
-              ? t('apply.not_applied_one')
-              : t('apply.not_applied_many', { n: notApplied })
-          }}</b>
-          <button
-            type="button"
-            class="btn main big"
-            data-test="apply-open"
-            @click="applying = true"
-          >
+          <div class="t">
+            <strong>{{ t('apply.not_applied', { n: notApplied }) }}</strong>
+            <span>{{ t('apply.waits') }}</span>
+          </div>
+          <button type="button" class="btn md main" data-test="apply-open" @click="openApply">
             {{ t('apply.apply') }}
           </button>
         </section>
       </template>
 
       <!-- DM-344: the server's page -- Overview and its passport, a tab each -->
-      <nav v-if="head" class="tabs" data-test="tabs">
+      <nav v-if="head" class="ptabs" data-test="tabs">
         <RouterLink
           :to="{ name: 'server', params: { serverId } }"
           :class="{ on: tab === 'overview' }"
@@ -1308,8 +1460,8 @@ function sslLine(found: FleetServer): string {
            nothing of what is installed or of actions yet -->
         <ConnectBox v-if="head && head.connected === false" :server-id="serverId" />
         <template v-else-if="head">
-          <!-- DM-344: the product's card (the mock-up) -- its version, its one
-               Update, the certificate, the disk and the memory -->
+          <!-- the product's card -- its version, its one Update, the
+               certificate, the disk and the memory -->
           <ProductCard
             v-if="product"
             :name="productName"
@@ -1317,6 +1469,8 @@ function sslLine(found: FleetServer): string {
             :newer="newer"
             :going="going"
             :last="lastUpdate"
+            :since="since"
+            :done-note="doneNote"
             :may-update="mayUpdate"
             :may-roll-back="rollbackAct !== null"
             :ai="textForAi"
@@ -1326,55 +1480,44 @@ function sslLine(found: FleetServer): string {
             @rollback="rollbackAct && (open = rollbackAct)"
             @setting="toSetting"
           >
-            <dl class="facts inline" data-test="facts">
-              <div class="fact">
-                <dt>{{ t('server.ssl') }}</dt>
-                <dd>{{ sslLine(head) }}</dd>
-              </div>
-              <div class="fact" data-test="disk">
-                <dt>{{ t('server.disk') }}</dt>
-                <dd>{{ diskLine }}</dd>
-              </div>
-              <div class="fact" data-test="memory">
-                <dt>{{ t('server.memory') }}</dt>
-                <dd>{{ memoryLine }}</dd>
+            <dl class="stats" data-test="facts">
+              <div v-for="s in stats" :key="s.id" class="stat" :data-test="s.id">
+                <dt>{{ s.label }}</dt>
+                <dd>{{ s.value }}</dd>
+                <small v-if="s.note">{{ s.note }}</small>
               </div>
             </dl>
           </ProductCard>
-          <dl v-else class="facts inline box" data-test="facts">
-            <div class="fact">
-              <dt>{{ t('server.ssl') }}</dt>
-              <dd>{{ sslLine(head) }}</dd>
-            </div>
-            <div class="fact" data-test="disk">
-              <dt>{{ t('server.disk') }}</dt>
-              <dd>{{ diskLine }}</dd>
-            </div>
-            <div class="fact" data-test="memory">
-              <dt>{{ t('server.memory') }}</dt>
-              <dd>{{ memoryLine }}</dd>
-            </div>
-          </dl>
-          <!-- DM-338: what a stack's /health warns of, in a strip (the mock-up) -->
-          <template v-for="part in head.stacks ?? []" :key="part.stack">
-            <StackWarnings :warned="warnedOf(head, part.stack)" :stack="part.stack" />
-          </template>
-          <!-- DM-344: the parts, a tile each -- a newer version and its Update -->
-          <div v-if="parts.length || brandTile" class="tiles" data-test="tiles">
+          <section v-else class="pcard" data-test="facts-card">
+            <dl class="stats" data-test="facts">
+              <div v-for="s in stats" :key="s.id" class="stat" :data-test="s.id">
+                <dt>{{ s.label }}</dt>
+                <dd>{{ s.value }}</dd>
+                <small v-if="s.note">{{ s.note }}</small>
+              </div>
+            </dl>
+          </section>
+          <!-- the parts, a tile each -- a newer version and its Update -->
+          <div v-if="parts.length || brandTile" class="ptiles" data-test="tiles">
             <div
               v-for="part in parts"
               :key="part.stack"
-              class="tile box"
+              class="ptile"
               :class="{ fresh: head.role === 'test' && partNewer(part) }"
               :data-test="`tile-${part.stack}`"
             >
-              <p class="mu">{{ part.stack }}</p>
-              <p class="v">{{ releaseOf(part.release) ?? t('fleet.no_data') }}</p>
-              <p v-if="head.role !== 'test'" class="mu" :data-test="`tile-follows-${part.stack}`">
-                {{ t('update.follows', { product: productName }) }}
-              </p>
+              <span class="nm">{{ part.stack }}</span>
+              <span class="ver">{{ releaseOf(part.release) ?? t('fleet.no_data') }}</span>
+              <span
+                v-if="head.role !== 'test'"
+                class="say mu"
+                :data-test="`tile-follows-${part.stack}`"
+                >{{ t('update.follows', { product: productName }) }}</span
+              >
               <template v-else-if="partNewer(part)">
-                <p class="ac">{{ t('update.is_out_part', { version: partNewer(part) }) }}</p>
+                <span class="say ac">{{
+                  t('update.is_out_part', { version: partNewer(part) })
+                }}</span>
                 <button
                   v-if="mayUpdate"
                   type="button"
@@ -1385,20 +1528,25 @@ function sslLine(found: FleetServer): string {
                   {{ t('update.open') }}
                 </button>
               </template>
-              <p v-else class="ok">{{ t('update.up_to_date') }}</p>
+              <span v-else class="say">{{ t('update.up_to_date') }}</span>
             </div>
-            <div v-if="brandTile" class="tile box" data-test="tile-packages">
-              <p class="mu">{{ PACKAGES }}</p>
-              <p
+            <div
+              v-if="brandTile"
+              class="ptile"
+              :class="{ fresh: brandTile.act }"
+              data-test="tile-packages"
+            >
+              <span class="nm">{{ PACKAGES }}</span>
+              <span
                 v-for="row in brandTile.slots"
                 :key="row.slot"
-                class="slot-row"
+                class="slot"
                 :data-test="`tile-slot-${row.slot}`"
               >
-                <span>{{ row.slot }}</span> <b class="mono">{{ row.version }}</b>
-              </p>
+                <span>{{ row.slot }}</span> <b>{{ row.version }}</b>
+              </span>
               <template v-if="brandTile.act">
-                <p class="ac">{{ t('update.newer_code') }}</p>
+                <span class="say ac">{{ t('update.newer_code') }}</span>
                 <button
                   type="button"
                   class="btn main"
@@ -1408,78 +1556,144 @@ function sslLine(found: FleetServer): string {
                   {{ t('update.open') }}
                 </button>
               </template>
-              <p v-else class="ok">{{ t('update.up_to_date') }}</p>
+              <span v-else-if="brandTile.unknown" class="say mu" data-test="brand-off">{{
+                brandTile.unknown
+              }}</span>
+              <span v-else class="say">{{ t('update.up_to_date') }}</span>
             </div>
           </div>
-          <InstalledBox
+          <!-- DM-338: what a stack's /health warns of, a strip a stack -->
+          <template v-for="part in head.stacks ?? []" :key="part.stack">
+            <StackWarnings
+              :warned="warnedOf(head, part.stack)"
+              :stack="part.stack"
+              :server-id="serverId"
+            />
+          </template>
+          <InsideBox
             v-if="known"
             :known="known"
             :no-parts="firstInstall"
             :extra="extraStacks"
+            :reached="changes?.reached"
             @open="openAct"
-            @search="searchIn"
-          >
-            <!-- DM-328: a card's body -- changed by DM-344: its logs; its keys
-                 are the passport's tab, its commands the product's block -->
-            <template #card="{ card, containers: inCard }">
-              <p v-if="reachedOf(card)" class="note" :data-test="`pin-dropped-${card}`">
-                {{ t('comp.service.reached', { version: reachedOf(card) }) }}
-              </p>
-              <button
-                v-if="mayVerb('logs-find') && inCard.length"
-                type="button"
-                class="btn"
-                :data-test="`search-card-${card}`"
-                @click="searchIn(inCard)"
-              >
-                ⌕ {{ t('cards.search') }}
-              </button>
-            </template>
-          </InstalledBox>
+          />
           <div class="cols">
-            <div class="col">
-              <section class="box">
-                <h2>{{ t('server.actions') }}</h2>
-                <p v-if="board.groups.length === 0" class="empty" data-test="no-buttons">
-                  {{ t('server.no_actions') }}
-                </p>
-                <div data-test="buttons">
-                  <div
-                    v-for="g in board.groups"
-                    :key="g.group"
-                    class="grp"
-                    :data-test="`group-${g.group}`"
-                  >
-                    <p>{{ t(`w.group.${g.group}`) }}</p>
-                    <div class="acts">
-                      <div v-for="act in g.acts" :key="act.id" class="act">
-                        <button
-                          type="button"
-                          class="btn"
-                          :class="{ main: act.main, danger: g.group === 'danger' }"
-                          :disabled="act.off !== null"
-                          :data-test="`button-${act.id}`"
-                          @click="open = act"
-                        >
-                          {{ say(act.label) }}
-                        </button>
-                        <span class="why" :data-test="`why-${act.id}`"
-                          >{{ act.off ? say(act.off) : act.why ? say(act.why) : ''
-                          }}<span v-if="act.tag" class="tag">{{ say(act.tag) }}</span></span
-                        >
-                      </div>
-                      <p v-for="note in g.notes" :key="note.key" class="why" data-test="note">
-                        {{ say(note) }}
-                      </p>
+            <section class="box wide dobox" data-test="do-something">
+              <h2>{{ t('server.actions') }}</h2>
+              <p v-if="doGroups.length === 0" class="txt" data-test="no-buttons">
+                {{ t('server.no_actions') }}
+              </p>
+              <div data-test="buttons" class="dobox stack-groups">
+                <div
+                  v-for="g in doGroups"
+                  :key="g.group"
+                  class="dogrp"
+                  :data-test="`group-${g.group}`"
+                >
+                  <span class="glabel">{{ g.title }}</span>
+                  <div class="atiles">
+                    <button
+                      v-for="act in g.acts"
+                      :key="act.id"
+                      type="button"
+                      class="atile"
+                      :disabled="act.off !== null"
+                      :data-test="`button-${act.id}`"
+                      @click="openAct(act)"
+                    >
+                      <b>{{ say(act.label) }}</b>
+                      <span :data-test="`why-${act.id}`"
+                        >{{ act.off ? say(act.off) : act.why ? say(act.why) : ''
+                        }}<template v-if="act.tag"> · {{ say(act.tag) }}</template></span
+                      >
+                    </button>
+                    <!-- DM-323 (Р4): the server in one text for an AI -->
+                    <CopyForAi v-if="g.group === 'server'" :load="textForAi" tile />
+                    <!-- what is not a button now, and why: a tile that does nothing -->
+                    <div v-for="note in g.notes" :key="note.key" class="atile off" data-test="note">
+                      <span>{{ say(note) }}</span>
                     </div>
                   </div>
                 </div>
+              </div>
+              <div
+                v-if="dangerActs.length || (mayRemove && !head.removal)"
+                class="dogrp danger"
+                data-test="group-danger"
+              >
+                <span class="glabel">{{ t('w.group.danger') }}</span>
+                <div class="btns">
+                  <button
+                    v-for="act in dangerActs"
+                    :key="act.id"
+                    type="button"
+                    class="btn"
+                    :disabled="act.off !== null"
+                    :title="act.off ? say(act.off) : act.why ? say(act.why) : undefined"
+                    :data-test="`button-${act.id}`"
+                    @click="openAct(act)"
+                  >
+                    {{ say(act.label) }}…
+                  </button>
+                  <!-- DM-252: the removal of the server -->
+                  <button
+                    v-if="mayRemove && !head.removal"
+                    type="button"
+                    class="btn"
+                    data-test="remove-server"
+                    @click="removing = true"
+                  >
+                    {{ t('remove.open') }}…
+                  </button>
+                </div>
+              </div>
+              <RemoveServer
+                v-if="removing"
+                :server-id="serverId"
+                :name="head.name"
+                :store="me?.store ?? ''"
+                @close="removing = false"
+                @queued="removalQueued"
+              />
+            </section>
+            <div class="side">
+              <!-- DM-325: the auto-update of a test server -->
+              <AutoUpdateBox
+                v-if="head.role === 'test'"
+                :server-id="serverId"
+                :editable="mayVerb('update')"
+                :branch="productRef"
+                @now="openUpdate('product', productName)"
+              />
+              <!-- the commands the product gives this server (DM-323) -->
+              <section
+                v-if="productCommands.length || commandsUnread"
+                class="box"
+                data-test="group-commands"
+              >
+                <h2>{{ t('w.group.commands') }}</h2>
+                <p class="txt">{{ t('server.product_commands_lead', { product: productName }) }}</p>
+                <form v-if="productCommands.length" class="frow" @submit.prevent="runCommand">
+                  <label
+                    >{{ t('server.command') }}
+                    <select v-model="commandId" data-test="command-select">
+                      <option
+                        v-for="act in productCommands"
+                        :key="act.id"
+                        :value="act.id"
+                        :data-test="`button-${act.id}`"
+                      >
+                        {{ say(act.label) }}{{ act.tag ? ` · ${say(act.tag)}` : '' }}
+                      </option>
+                    </select>
+                  </label>
+                  <button type="submit" class="btn main" data-test="command-run">
+                    {{ t('server.command_run') }}
+                  </button>
+                </form>
                 <!-- DM-323: the product's commands not read yet -- the person asks -->
-                <p
-                  v-if="mayVerb('verb') && installed && installed.state !== 'read'"
-                  class="why"
-                  data-test="commands-unread"
-                >
+                <p v-if="commandsUnread && installed" class="txt" data-test="commands-unread">
                   <template v-if="installed.state === 'reading'"
                     ><span class="spin small"></span>
                     {{ t('server.commands_reading', { ref: installed.ref }) }}</template
@@ -1494,70 +1708,9 @@ function sslLine(found: FleetServer): string {
                     }}</LiveButton></template
                   >
                 </p>
-                <!-- DM-323 (Р4): the server in one text for an AI -- changed by DM-344:
-                 among the actions (the mock-up) -->
-                <div class="act">
-                  <CopyForAi :load="textForAi" />
-                </div>
-                <!-- DM-252: the removal of the server, at the end of the actions -->
-                <div v-if="mayRemove && !head.removal" class="remove-line">
-                  <button
-                    type="button"
-                    class="btn danger"
-                    data-test="remove-server"
-                    @click="removing = true"
-                  >
-                    {{ t('remove.open') }}
-                  </button>
-                </div>
-                <RemoveServer
-                  v-if="removing"
-                  :server-id="serverId"
-                  :name="head.name"
-                  :store="me?.store ?? ''"
-                  @close="removing = false"
-                  @queued="removalQueued"
-                />
-              </section>
-            </div>
-            <div class="col">
-              <!-- DM-325: the auto-update of a test server -->
-              <AutoUpdateBox
-                v-if="head.role === 'test'"
-                :server-id="serverId"
-                :editable="mayVerb('update')"
-                :branch="productRef"
-              />
-              <!-- DM-344: the commands the product gives this server (DM-323) -->
-              <section v-if="productCommands.length" class="box" data-test="group-commands">
-                <h2>{{ t('w.group.commands') }}</h2>
-                <p class="mu">{{ t('server.product_commands_lead', { product: productName }) }}</p>
-                <div class="grp card-commands">
-                  <div class="acts">
-                    <div v-for="act in productCommands" :key="act.id" class="act">
-                      <button
-                        type="button"
-                        class="btn"
-                        :data-test="`button-${act.id}`"
-                        @click="open = act"
-                      >
-                        {{ say(act.label) }}
-                      </button>
-                      <span class="why" :data-test="`why-${act.id}`"
-                        >{{ act.why ? say(act.why) : ''
-                        }}<span v-if="act.tag" class="tag">{{ say(act.tag) }}</span></span
-                      >
-                    </div>
-                  </div>
-                </div>
               </section>
               <!-- DM-312: a search in the logs of the whole server -->
-              <LogSearch
-                v-if="mayVerb('logs-find')"
-                :queue="queue"
-                :containers="containers"
-                :asked="searchAsked"
-              />
+              <LogSearch v-if="mayVerb('logs-find')" :server-id="serverId" :stacks="searchStacks" />
             </div>
           </div>
         </template>
@@ -1569,56 +1722,60 @@ function sslLine(found: FleetServer): string {
           :role="head.role"
           :may-restore="mayVerb('restore')"
           :take="takeAct"
-          @take="open = $event"
           :queue="queue"
+          @take="open = $event"
         />
 
-        <section v-if="head && head.connected !== false" class="box">
+        <section v-if="head && head.connected !== false" class="box hist" data-test="history">
           <h2>{{ t('server.runs') }}</h2>
-          <p v-if="runs.length + pending.length === 0" class="empty" data-test="no-runs">
+          <p v-if="runs.length + pending.length === 0" class="txt" data-test="no-runs">
             {{ t('server.no_runs') }}
           </p>
           <div data-test="runs">
             <div
               v-for="command in pending"
               :key="command.id"
-              class="row"
+              class="hrow"
               :data-test="`pending-${command.id}`"
             >
-              <span class="spin" aria-hidden="true"></span>
-              <RouterLink
-                class="n"
-                :to="{ name: 'command', params: { serverId, commandId: command.id } }"
+              <span class="wt"
+                ><span class="d run" aria-hidden="true">●</span>
+                <RouterLink :to="{ name: 'command', params: { serverId, commandId: command.id } }">
+                  {{ verbWord(command.verb, 'done', t, te) }}
+                </RouterLink>
+                <small> · {{ t('cmd.waiting') }}</small></span
               >
-                {{ verbWord(command.verb, 'done', t, te) }}
-              </RouterLink>
-              <span class="m">{{ t('cmd.waiting') }}</span>
-              <span class="r"
+              <span class="wn"
                 >{{ ago(command.requested_at, t)
                 }}<template v-if="byMe(command)"> · {{ t('w.by.you') }}</template></span
               >
             </div>
-            <div v-for="run in runs" :key="run.run_id" class="row" :data-test="`run-${run.run_id}`">
-              <span class="st" :class="runRing(run)"></span>
-              <RouterLink class="n" :to="{ name: 'run', params: { serverId, runId: run.run_id } }">
-                {{ runTitle(run) }}
-              </RouterLink>
-              <span v-if="run.running" class="m" data-test="running">{{
-                t('server.running')
-              }}</span>
-              <span v-else-if="runSays(run)" class="m" data-test="says">{{
-                say(runSays(run)!.title)
-              }}</span>
-              <span v-else-if="run.run_id === behindRun" class="m" data-test="behind">{{
-                t('server.behind_branch')
-              }}</span>
-              <span v-else-if="run.verdict && run.verdict.result !== 'green'" class="m">{{
-                t(`w.result.${run.verdict.result}`)
-              }}</span>
-              <span v-if="run.verdict && !run.verdict.verified" class="m">{{
-                t('fleet.unverified')
-              }}</span>
-              <span class="r">
+            <div
+              v-for="run in runs"
+              :key="run.run_id"
+              class="hrow"
+              :data-test="`run-${run.run_id}`"
+            >
+              <span class="wt"
+                ><span class="d" :class="runRing(run)" aria-hidden="true">●</span>
+                <RouterLink :to="{ name: 'run', params: { serverId, runId: run.run_id } }">
+                  {{ runTitle(run) }}
+                </RouterLink>
+                <small v-if="run.running" data-test="running"> · {{ t('server.running') }}</small>
+                <small v-else-if="runSays(run)" data-test="says">
+                  · {{ say(runSays(run)!.title) }}</small
+                >
+                <small v-else-if="run.run_id === behindRun" data-test="behind">
+                  · {{ t('server.behind_branch') }}</small
+                >
+                <small v-else-if="run.verdict && run.verdict.result !== 'green'">
+                  · {{ t(`w.result.${run.verdict.result}`) }}</small
+                >
+                <small v-if="run.verdict && !run.verdict.verified">
+                  · {{ t('fleet.unverified') }}</small
+                ></span
+              >
+              <span class="wn">
                 {{ dayAndTime(run.ended_at ?? run.started_at, t, locale) }}
                 <template v-if="between(run.started_at, run.ended_at) !== null">
                   · {{ length(between(run.started_at, run.ended_at), t) }}</template
@@ -1629,7 +1786,6 @@ function sslLine(found: FleetServer): string {
           </div>
         </section>
       </template>
-      <!-- changed by DM-323 (Р5): from the brand's button -- the brand alone -->
       <!-- DM-344: the update of the product or of one part, and its going -->
       <UpdateWindow
         v-if="updating && head"
@@ -1645,6 +1801,7 @@ function sslLine(found: FleetServer): string {
         @go="startUpdate"
         @close="closeUpdate"
       />
+      <!-- changed by DM-323 (Р5): from the packages' button -- they alone -->
       <ApplyWindow
         v-if="applying && head"
         :version="brandOnly ? null : (changes?.version ?? null)"
@@ -1665,10 +1822,10 @@ function sslLine(found: FleetServer): string {
           <div
             v-for="found in newWarnings"
             :key="found.stack"
-            class="hint-note warn"
+            class="ybox"
             :data-test="`new-warnings-${found.stack}`"
           >
-            <b>{{ found.stack }}</b>
+            <b>{{ t('warned.says', { stack: found.stack }) }}</b>
             <p v-for="line in found.lines" :key="line" data-test="new-warning">{{ line }}</p>
           </div>
         </div>
@@ -1692,18 +1849,11 @@ function sslLine(found: FleetServer): string {
 </template>
 
 <style scoped>
-.apply-bar {
+.stack-groups {
   display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
+  flex-direction: column;
 }
-.btn.big {
-  font-size: 15px;
-  padding: 10px 22px;
-}
-.instance .btn {
-  font-size: 12px;
-  padding: 3px 10px;
+.strip.blue .spin {
+  margin-top: 2px;
 }
 </style>

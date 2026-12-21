@@ -12,11 +12,11 @@ import { useMeStore, type Me } from './stores/me'
 import { fakeApi, type Answer } from './testing'
 import type { Button } from './server'
 import type { Shown } from './passport'
-import { laterKey } from './updates'
 
 // Probes of DM-344 (the server's page by the approved mock-up): the passport a
 // tab of the page, one update however it is pressed, nothing asked of the
-// machine by opening the page, "Later" kept, the update said in words. The
+// machine by opening the page, the update said in words (changed by FIX
+// DM-344: the apply window opens by its button alone, nothing is put off). The
 // names are neutral (the owner's rule): the product `shop`, its part `pay`.
 
 const U = '0b9f7a52-7c1e-4d3a-9f10-2a6c5e8d4b71'
@@ -210,17 +210,24 @@ describe('DM-344', () => {
   })
 
   it('test_probe_DM_344_old_address_opens_the_tab', async () => {
-    // The old address of the passport opens the server's page on its tab;
-    // `?apply=1` -- the Overview with the window. The pair: the page alone
-    // is the Overview.
+    // The old address of the passport opens the server's page on its tab.
+    // The pair: the page alone is the Overview.
+    // changed by FIX DM-344: `?apply=1` is the Overview with the strip, the
+    // window not opened -- it opens by the strip's button alone
     const { router } = await card()
     await router.push(`/servers/${U}/passport`)
     expect(router.currentRoute.value.name).toBe('server')
     expect(router.currentRoute.value.query['tab']).toBe('passport')
     await router.push(`/servers/${U}`)
     expect(router.currentRoute.value.query['tab']).toBeUndefined()
-    const asked = await card({ [`GET ${P}/passport/changes`]: changes() }, `/servers/${U}?apply=1`)
-    expect(asked.wrapper.find('[data-test="apply-window"]').exists()).toBe(true)
+    const pending = changes({
+      version: 8,
+      state: 'pending',
+      changes: [{ component: 'product shop', now: 'v1.0.7', will: 'v1.0.8' }],
+    })
+    const asked = await card({ [`GET ${P}/passport/changes`]: pending }, `/servers/${U}?apply=1`)
+    expect(asked.wrapper.find('[data-test="apply-window"]').exists()).toBe(false)
+    expect(asked.wrapper.find('[data-test="apply-open"]').exists()).toBe(true)
   })
 
   it('test_probe_DM_344_page_queues_nothing', async () => {
@@ -330,30 +337,6 @@ describe('DM-344', () => {
     expect(busy.asked.filter((a) => a.method !== 'GET')).toEqual([])
   })
 
-  it('test_probe_DM_344_later_no_window', async () => {
-    // The passport saved and not applied: the window opens by itself once;
-    // "Later" -- this browser keeps the version, the window does not open by
-    // itself for it again, the strip stays. The pair: a newer version opens it.
-    const pending = changes({
-      version: 8,
-      applied: 7,
-      state: 'pending',
-      changes: [{ component: 'product shop', now: 'v1.0.7', will: 'v1.0.8' }],
-    })
-    const first = await card({ [`GET ${P}/passport/changes`]: pending })
-    expect(first.wrapper.find('[data-test="apply-window"]').exists()).toBe(true)
-    await first.wrapper.get('[data-test="apply-later"]').trigger('click')
-    expect(window.localStorage.getItem(laterKey(U))).toBe('8')
-    first.wrapper.unmount()
-    const again = await card({ [`GET ${P}/passport/changes`]: pending })
-    expect(again.wrapper.find('[data-test="apply-window"]').exists()).toBe(false)
-    const bar = again.wrapper.get('[data-test="apply-bar"]')
-    expect(bar.text()).toContain('1 change not applied')
-    expect(bar.get('[data-test="apply-open"]').text()).toBe('Apply')
-    const newer = await card({ [`GET ${P}/passport/changes`]: { ...pending, version: 9 } })
-    expect(newer.wrapper.find('[data-test="apply-window"]').exists()).toBe(true)
-  })
-
   it('test_probe_DM_344_packages_tile', async () => {
     // The brand's tile is named as the passport's section, `packages`; inside
     // it a row a slot, as the snapshot names it, with its commit. The pair:
@@ -383,14 +366,14 @@ describe('DM-344', () => {
   it('test_probe_DM_344_changes_counted_in_words', async () => {
     // The strip counts the changes not applied -- the passport's version less
     // the one the server applied -- in English: one change, two changes.
+    // changed by FIX DM-344: no version is put off in this browser; the
+    // strip's words are its `strong`
     const pending = (version: number) =>
       changes({ version, applied: 7, state: 'pending', changes: [] })
-    window.localStorage.setItem(laterKey(U), '9')
     const two = await card({ [`GET ${P}/passport/changes`]: pending(9) })
-    expect(two.wrapper.get('[data-test="apply-bar"] b').text()).toBe('2 changes not applied')
-    window.localStorage.setItem(laterKey(U), '8')
+    expect(two.wrapper.get('[data-test="apply-bar"] strong').text()).toBe('2 changes not applied')
     const one = await card({ [`GET ${P}/passport/changes`]: pending(8) })
-    expect(one.wrapper.get('[data-test="apply-bar"] b').text()).toBe('1 change not applied')
+    expect(one.wrapper.get('[data-test="apply-bar"] strong').text()).toBe('1 change not applied')
   })
 
   it('test_probe_DM_344_progress_in_words', async () => {
