@@ -81,10 +81,10 @@ const refusal = computed(() => parseRefusal(route.hash))
 .card {
   flex: 0 1 360px;
   min-width: 0;
-  border: 1px solid var(--bd);
-  border-radius: 10px;
-  background: var(--bg);
-  padding: 28px;
+  flex-basis: 440px;
+  border-radius: 20px;
+  background: var(--sf);
+  padding: 32px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -93,27 +93,29 @@ const refusal = computed(() => parseRefusal(route.hash))
 .card h1,
 .card h2 {
   margin: 0;
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 26px;
+  font-weight: 700;
   color: var(--hi);
 }
 .card p {
   margin: 0;
-  line-height: 1.6;
+  font-size: 16px;
+  color: var(--light);
+  line-height: 1.5;
 }
 .label {
   color: var(--mu);
-  font-size: 12px;
+  font-size: 14px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 .go,
 .other {
   font: inherit;
-  font-size: 15px;
-  font-weight: 500;
-  min-height: 44px;
-  border-radius: 8px;
+  font-size: 17px;
+  font-weight: 600;
+  min-height: 56px;
+  border-radius: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -125,7 +127,7 @@ const refusal = computed(() => parseRefusal(route.hash))
   color: var(--on-main);
 }
 .login .other {
-  border: 1px solid var(--bd);
+  border: 1px solid var(--bd2);
   background: var(--sf);
   color: var(--hi);
 }
@@ -141,9 +143,8 @@ const refusal = computed(() => parseRefusal(route.hash))
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid var(--bd);
-  border-radius: 6px;
-  background: var(--sf);
+  border-radius: 12px;
+  background: var(--sf2);
 }
 .id code {
   font: 14px var(--mono);
@@ -154,16 +155,16 @@ const refusal = computed(() => parseRefusal(route.hash))
 }
 .id :deep(button) {
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--bd);
-  background: var(--bg);
+  border-radius: 12px;
+  border: 1px solid var(--bd2);
+  background: var(--sf);
   color: var(--hi);
   cursor: pointer;
 }
 .hint {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mu);
   line-height: 1.5;
 }

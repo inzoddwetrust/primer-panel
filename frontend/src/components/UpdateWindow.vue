@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // DM-344: the window "Update" of the product or of one part, by the approved
-// mock-up ("Update 2", "Update 3", "Update 5"). A list of versions -- the
+// mock-up ("Update 2", "Update 3", "Update 5") -- changed by FIX DM-344: its
+// look is the mock-up's word for word, every name in it the server's. A list of versions -- the
 // newest chosen, the one that runs said so, on a test server the newest of
 // its branch; for the product, what comes with the version (its `declared`,
 // read only here and on the passport's tab -- Р4) and a part it would put
@@ -15,8 +16,16 @@ import { apiPath } from '../api/paths'
 import ApiErrorNote from './ApiErrorNote.vue'
 import ModalWindow from './ModalWindow.vue'
 import type { Declared } from '../passport'
-import { comesWith, stepNow, type Choice, type DeclaredService, type Going } from '../updates'
+import {
+  comesWith,
+  progressOf,
+  stepNow,
+  type Choice,
+  type DeclaredService,
+  type Going,
+} from '../updates'
 import { stepWord } from '../words'
+import { length } from '../when'
 import { codeText } from '../codes'
 
 const props = defineProps<{
@@ -119,6 +128,7 @@ function titleOf(choice: Choice): string {
 
 // --- the update going (mock-up "Update 3") ------------------------------------
 const now = computed(() => (props.going ? stepNow(props.going.steps) : null))
+const progress = computed(() => (props.going ? progressOf(props.going.steps) : null))
 // the reason of a stop in one phrase: its code in words
 const reason = computed(() => {
   const ended = props.going?.result
@@ -127,85 +137,105 @@ const reason = computed(() => {
 })
 const title = computed(() =>
   props.going
-    ? t('update.going_title', { name: props.going.subject, to: props.going.to })
+    ? props.going.to
+      ? t('update.going_title', { name: props.going.subject, to: props.going.to })
+      : t('update.going_plain', { name: props.going.subject })
     : t('update.title', { name: props.subject }),
 )
 </script>
 
 <template>
   <ModalWindow :title="title" test-id="update-window" @close="emit('close')">
-    <div v-if="going" class="mb" data-test="update-going">
-      <ol class="steps" data-test="update-steps">
-        <li
-          v-for="(step, at) in going.steps"
-          :key="step.key"
-          :class="step.state"
-          :data-test="`update-step-${step.name}`"
-        >
-          <span class="mark">{{
-            step.state === 'done' ? '✓' : step.state === 'failed' ? '!' : at + 1
-          }}</span>
-          <span class="w">{{ stepWord(step.name, locale) }}</span>
-          <span v-if="step.state === 'now'" class="mu">{{ t('update.step_now') }}</span>
-        </li>
-      </ol>
-      <p v-if="!going.steps.length && !going.result" class="mu" data-test="update-waits">
-        <span class="spin small"></span> {{ t('update.waits') }}
-      </p>
-      <p v-if="now" class="sr" data-test="update-now">{{ stepWord(now.name, locale) }}</p>
-      <p v-if="!going.result" class="mu">{{ t('update.may_hide') }}</p>
-      <!-- how it ended: done, nothing new, or stopped with its reason -->
-      <p v-else-if="going.result.look === 'done'" class="ok" data-test="update-done">
-        ✓ {{ t('update.done') }}
-      </p>
-      <p v-else-if="going.result.look === 'nothing'" class="ok" data-test="update-nothing-new">
-        {{ t('update.nothing_new', { version: going.to }) }}
-      </p>
-      <div v-else class="hint-note err" data-test="update-stopped">
-        <b>{{ t('update.stopped', { to: going.to }) }}</b>
-        <p>{{ t('update.nothing_changed', { version: going.from ?? '' }) }}</p>
-        <p data-test="update-reason">{{ reason }}</p>
+    <template v-if="going">
+      <div
+        v-if="!going.result"
+        class="bar"
+        :class="{ unsure: progress === null }"
+        role="progressbar"
+        :aria-label="t('update.card_going')"
+        :aria-valuenow="progress === null ? undefined : Math.round(progress * 100)"
+        data-test="update-bar"
+      >
+        <i :style="progress === null ? undefined : { width: `${Math.round(progress * 100)}%` }"></i>
       </div>
-    </div>
+      <div class="mb" data-test="update-going">
+        <ol v-if="going.steps.length" class="usteps" data-test="update-steps">
+          <li
+            v-for="(step, at) in going.steps"
+            :key="step.key"
+            :class="step.state"
+            :data-test="`update-step-${step.name}`"
+          >
+            <span class="mark">{{
+              step.state === 'done' ? '✓' : step.state === 'failed' ? '!' : (step.index ?? at + 1)
+            }}</span>
+            <span class="w">{{ stepWord(step.name, locale) }}</span>
+            <span v-if="step.state === 'now'" class="tm">{{ t('update.step_now') }}</span>
+            <span v-else-if="step.took !== undefined" class="tm" data-test="update-step-took">{{
+              length(step.took, t)
+            }}</span>
+          </li>
+        </ol>
+        <p v-if="!going.steps.length && !going.result" class="fine" data-test="update-waits">
+          <span class="spin small"></span> {{ t('update.waits') }}
+        </p>
+        <p v-if="now" class="sr" data-test="update-now">{{ stepWord(now.name, locale) }}</p>
+        <p v-if="!going.result" class="fine">{{ t('update.may_hide') }}</p>
+        <!-- how it ended: done, nothing new, or stopped with its reason -->
+        <p v-else-if="going.result.look === 'done'" class="good" data-test="update-done">
+          ✓ {{ t('update.done') }}
+        </p>
+        <p v-else-if="going.result.look === 'nothing'" class="good" data-test="update-nothing-new">
+          {{ t('update.nothing_new', { version: going.to }) }}
+        </p>
+        <div v-else class="rbox" data-test="update-stopped">
+          <b>{{ going.to ? t('update.stopped', { to: going.to }) : t('update.stopped_plain') }}</b>
+          <p>{{ t('update.nothing_changed', { version: going.from ?? '' }) }}</p>
+          <p class="why" data-test="update-reason">{{ reason }}</p>
+        </div>
+      </div>
+    </template>
     <div v-else class="mb">
-      <div class="choices" role="radiogroup">
+      <div v-if="choices.length" class="vlist" role="radiogroup">
         <label
           v-for="choice in choices"
           :key="choice.value"
-          class="choice"
           :class="{ on: chosen === choice.value }"
           :data-test="`version-${choice.note}`"
         >
           <input v-model="chosen" type="radio" name="version" :value="choice.value" />
           <span>
             <b>{{ titleOf(choice) }}</b>
-            <small class="mu">{{ noteOf(choice) }}</small>
+            <small>{{ noteOf(choice) }}</small>
           </span>
         </label>
       </div>
+      <p v-else class="fine" data-test="update-no-versions">{{ t('update.no_versions') }}</p>
 
       <template v-if="kind === 'product' && comes && chosen !== current">
-        <p class="cap">{{ t('update.comes') }}</p>
-        <div class="comes" data-test="update-comes">
+        <div
+          v-if="comes.changes.length || comes.stay.length"
+          class="comes"
+          data-test="update-comes"
+        >
+          <span class="cap">{{ t('update.comes') }}</span>
           <p v-for="row in comes.changes" :key="row.stack" :data-test="`comes-${row.stack}`">
-            <b>{{ row.stack }}</b>
-            <span class="mono">{{ row.from ?? '—' }} → {{ row.to }}</span>
+            {{ row.stack }} <b>{{ row.from ?? '—' }}</b> → <b>{{ row.to }}</b>
           </p>
           <p v-for="stack in comes.stay" :key="stack" :data-test="`comes-${stack}`">
-            <b>{{ stack }}</b>
-            <span class="mu">{{ t('update.stays') }}</span>
+            {{ stack }} — {{ t('update.stays') }}
           </p>
         </div>
         <div
           v-for="back in comes.back"
           :key="back.stack"
-          class="hint-note warn"
+          class="ybox"
           role="alert"
           :data-test="`update-back-${back.stack}`"
         >
           <b>{{ t('update.back', { name: back.stack, from: back.from, to: back.to }) }}</b>
           <p>{{ t('update.back_why', { name: back.stack, version: chosen }) }}</p>
-          <label v-if="keepable" class="keep">
+          <label v-if="keepable">
             <input
               type="checkbox"
               :checked="kept(back.stack)"
@@ -216,15 +246,19 @@ const title = computed(() =>
           </label>
         </div>
       </template>
-      <p v-if="kind === 'part'" class="mu" data-test="update-part-only">
-        {{ t('update.part_only', { name: subject, product }) }}
-      </p>
+      <template v-if="kind === 'part'">
+        <p data-test="update-part-only">{{ t('update.part_only', { name: subject, product }) }}</p>
+        <div class="gbox">
+          <b>{{ t('update.part_ahead') }}</b>
+          <span>{{ t('update.part_follows', { name: subject, product }) }}</span>
+        </div>
+      </template>
       <ApiErrorNote v-if="error" :error="error" />
     </div>
     <div class="mf">
       <template v-if="going">
         <button type="button" class="btn" data-test="update-hide" @click="emit('close')">
-          {{ t('update.hide') }}
+          {{ going.result ? t('common.close') : t('update.hide') }}
         </button>
       </template>
       <template v-else>
@@ -248,85 +282,3 @@ const title = computed(() =>
     </div>
   </ModalWindow>
 </template>
-
-<style scoped>
-.choices {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.choice {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 10px 12px;
-  border: 1px solid var(--bd);
-  border-radius: 8px;
-  cursor: pointer;
-}
-.choice.on {
-  border-color: var(--ac);
-  background: color-mix(in srgb, var(--ac) 12%, transparent);
-}
-.choice span {
-  display: flex;
-  flex-direction: column;
-}
-.comes p {
-  display: flex;
-  justify-content: space-between;
-  margin: 4px 0;
-}
-.keep {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-top: 8px;
-}
-.steps {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.steps li {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 6px 0;
-}
-.steps .mark {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  background: var(--bd);
-}
-.steps li.done .mark {
-  background: var(--ok);
-  color: var(--bg);
-}
-.steps li.now .mark {
-  background: var(--main);
-  color: var(--on-main);
-}
-.steps li.failed .mark {
-  background: var(--err);
-  color: var(--on-main);
-}
-.ok {
-  color: var(--ok);
-}
-.steps .w {
-  flex: 1;
-}
-.sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-}
-</style>

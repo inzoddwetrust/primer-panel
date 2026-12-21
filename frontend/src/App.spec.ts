@@ -48,6 +48,8 @@ describe('App', () => {
       const style = file.slice(start)
       expect(style).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|url\(/)
     }
-    expect(source.slice(source.indexOf('<style'))).toContain('var(--color-brand-primary)')
+    // changed by FIX DM-344: the frame's own style holds no color at all --
+    // the focus ring and every color are panel.css', through the theme
+    expect(source.slice(source.indexOf('<style'))).not.toMatch(/color|background:(?!\s*none)/)
   })
 })

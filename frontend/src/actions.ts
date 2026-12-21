@@ -388,7 +388,6 @@ function productActs(known: Known, installed: boolean | null): { acts: Act[]; no
   }
   if (test && can(known, 'seed')) acts.push(seedAct(known, unknown))
   // DM-238: an update is at each component, in "Что установлено"
-  notes.push(text(test ? 'act.note.update_where_test' : 'act.note.update_where_prod'))
   return { acts, notes }
 }
 

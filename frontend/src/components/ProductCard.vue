@@ -1,15 +1,16 @@
 <script setup lang="ts">
-// DM-344: the product's card at the top of the server's page, by the approved
-// mock-up ("Server page", "Update 1", "Update 4"): its stack, the version
-// that runs, large, and one line -- up to date, a newer one out, the update
-// going (its step in words), done, or stopped with "nothing changed" and the
-// reason in one phrase. One "Update": while an update is queued or going it
-// shows how far it is and queues nothing. The certificate, the disk and the
-// memory in a row beneath (the slot).
+// The product's card at the top of the server's page, the approved mock-up
+// word for word in its look ("Server page", "Update 1", "Update 4"; FIX
+// DM-344): the product's stack as the server names it, the version that runs,
+// large, and one line -- up to date, a newer one out, the update going (its
+// step in words), done, or stopped with "nothing changed" and the reason in
+// one phrase. One "Update": while an update is queued or going it shows how
+// far it is and queues nothing. The certificate, the disk and the memory
+// beside the version (the slot), while nothing goes.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CopyForAi from './CopyForAi.vue'
-import { stepNow, type Going, type Result } from '../updates'
+import { progressOf, stepNow, type Going, type Result } from '../updates'
 import { stepWord } from '../words'
 
 const props = defineProps<{
@@ -19,6 +20,10 @@ const props = defineProps<{
   going: Going | null
   // the last update the history has: how it ended, from and to what
   last: { result: Result; to: string | null; reason: string | null; when: string } | null
+  // how long ago the update ended and how long it took, in words
+  doneNote?: string | null
+  // when the version that runs was put, in words; null -- not known
+  since: string | null
   mayUpdate: boolean
   mayRollBack: boolean
   ai: () => Promise<string>
@@ -28,13 +33,15 @@ const emit = defineEmits<{
   rollback: []
   watch: []
   again: []
-  // DM-344: "Add the setting" -- the passport's tab, the block of the part
+  // "Add the setting" -- the passport's tab, the block of the part
   setting: [stack: string | null]
 }>()
 const { t, locale } = useI18n()
 
 const now = computed(() => (props.going ? stepNow(props.going.steps) : null))
+const progress = computed(() => (props.going ? progressOf(props.going.steps) : null))
 const goes = computed(() => props.going !== null && props.going.result === null)
+const ended_ = computed(() => props.doneNote ?? null)
 const ended = computed(() => props.going?.result ?? props.last?.result ?? null)
 const look = computed(() => {
   if (goes.value) return 'going'
@@ -47,147 +54,138 @@ const look = computed(() => {
 </script>
 
 <template>
-  <section class="product box" :class="look" data-test="product-card">
-    <div class="top">
-      <div class="main">
-        <p class="mu name" data-test="product-name">{{ name }}</p>
-        <!-- the update going: from and to -->
-        <template v-if="look === 'going' && going">
-          <p class="v" data-test="product-version">{{ going.from ?? '—' }} → {{ going.to }}</p>
-          <p class="line ac" data-test="product-going">
-            {{ t('update.card_going') }}
-            <template v-if="now">
-              · {{ t('update.card_step', { n: now.at }) }} ·
-              {{ stepWord(now.name, locale) }}</template
-            >
-            <template v-else> · {{ t('update.waits') }}</template>
-          </p>
-        </template>
-        <template v-else-if="look === 'stopped'">
-          <p class="v stop" data-test="product-stopped">
-            {{ t('update.stopped', { to: going?.to ?? last?.to ?? '' }) }}
-          </p>
-          <p class="line" data-test="product-nothing-changed">
-            {{ t('update.nothing_changed', { version: running ?? '' }) }}
-          </p>
-          <p v-if="last?.reason && !going" class="line err" data-test="product-reason">
-            {{ last.reason }}
-          </p>
-        </template>
-        <template v-else>
-          <p class="v" data-test="product-version">{{ running ?? t('fleet.no_data') }}</p>
-          <p v-if="look === 'done'" class="line ok" data-test="product-done">
-            ✓ {{ t('update.done') }}
-          </p>
-          <p v-else-if="look === 'nothing'" class="line ok" data-test="product-nothing-new">
-            {{ t('update.nothing_new', { version: running ?? '' }) }}
-          </p>
-          <p v-else-if="newer" class="line ac" data-test="product-newer">
-            {{ t('update.is_out', { version: newer }) }}
-          </p>
-          <p v-else class="line ok" data-test="product-up-to-date">
-            {{ t('update.up_to_date') }}
-          </p>
-        </template>
-      </div>
-      <div class="buttons">
+  <section class="pcard" :class="look" data-test="product-card">
+    <div class="id">
+      <span class="nm" data-test="product-name">{{ name }}</span>
+      <!-- the update going: from and to -->
+      <template v-if="look === 'going' && going">
+        <span class="ver" data-test="product-version"
+          >{{ going.from ?? '—' }}<template v-if="going.to"> → {{ going.to }}</template></span
+        >
+        <span class="say ac" data-test="product-going">
+          {{ t('update.card_going') }}
+          <template v-if="now">
+            ·
+            {{
+              now.of
+                ? t('update.card_step_of', { n: now.at, of: now.of })
+                : t('update.card_step', { n: now.at })
+            }}
+            · {{ stepWord(now.name, locale) }}</template
+          >
+          <template v-else> · {{ t('update.waits') }}</template>
+        </span>
+      </template>
+      <template v-else-if="look === 'stopped'">
+        <span class="ver" data-test="product-stopped">{{
+          (going?.to ?? last?.to)
+            ? t('update.stopped', { to: going?.to ?? last?.to ?? '' })
+            : t('update.stopped_plain')
+        }}</span>
+        <span class="still" data-test="product-nothing-changed">{{
+          t('update.nothing_changed', { version: running ?? '' })
+        }}</span>
+        <span v-if="last?.reason && !going" class="why" data-test="product-reason">{{
+          last.reason
+        }}</span>
+      </template>
+      <template v-else>
+        <span class="ver" data-test="product-version">{{ running ?? t('fleet.no_data') }}</span>
+        <span v-if="look === 'done'" class="say strong" data-test="product-done"
+          >✓ {{ t('update.done') }}{{ ended_ ? ` ${ended_}` : '' }}</span
+        >
+        <span v-else-if="look === 'nothing'" class="say" data-test="product-nothing-new">{{
+          t('update.nothing_new', { version: running ?? '' })
+        }}</span>
+        <span v-else-if="newer" class="say ac" data-test="product-newer">{{
+          t('update.is_out', { version: newer })
+        }}</span>
+        <span v-else class="say" data-test="product-up-to-date"
+          >{{ t('update.up_to_date')
+          }}<template v-if="since"> · {{ t('update.installed', { when: since }) }}</template></span
+        >
+      </template>
+    </div>
+    <slot v-if="look === 'still' || look === 'nothing'" />
+    <div class="do">
+      <button
+        v-if="look === 'going'"
+        type="button"
+        class="btn lg"
+        data-test="product-watch"
+        @click="emit('watch')"
+      >
+        {{ t('update.watch') }}
+      </button>
+      <template v-else-if="look === 'stopped'">
         <button
-          v-if="look === 'going'"
+          type="button"
+          class="btn md main"
+          data-test="product-add-setting"
+          @click="emit('setting', ended?.stack ?? null)"
+        >
+          {{ t('update.add_setting') }}
+        </button>
+        <button
+          v-if="mayUpdate"
+          type="button"
+          class="btn md"
+          data-test="product-again"
+          @click="emit('again')"
+        >
+          {{ t('update.again') }}
+        </button>
+        <CopyForAi :load="ai" />
+        <button
+          v-if="mayRollBack"
+          type="button"
+          class="btn md"
+          data-test="button-rollback"
+          @click="emit('rollback')"
+        >
+          {{ t('update.roll_back') }}
+        </button>
+      </template>
+      <template v-else>
+        <button
+          v-if="mayRollBack"
           type="button"
           class="btn"
-          data-test="product-watch"
-          @click="emit('watch')"
+          :class="look === 'done' ? 'lg' : 'xl'"
+          data-test="button-rollback"
+          @click="emit('rollback')"
         >
-          {{ t('update.watch') }}
+          {{ t('update.roll_back') }}
         </button>
-        <template v-else>
-          <button
-            v-if="mayRollBack"
-            type="button"
-            class="btn"
-            data-test="button-rollback"
-            @click="emit('rollback')"
-          >
-            {{ t('update.roll_back') }}
-          </button>
-          <button
-            v-if="look === 'stopped'"
-            type="button"
-            class="btn main"
-            data-test="product-add-setting"
-            @click="emit('setting', ended?.stack ?? null)"
-          >
-            {{ t('update.add_setting') }}
-          </button>
-          <button
-            v-if="mayUpdate && look === 'stopped'"
-            type="button"
-            class="btn"
-            data-test="product-again"
-            @click="emit('again')"
-          >
-            {{ t('update.again') }}
-          </button>
-          <CopyForAi v-if="look === 'stopped'" :load="ai" />
-          <button
-            v-if="mayUpdate && look !== 'stopped'"
-            type="button"
-            class="btn main"
-            :data-test="`button-update-${name}`"
-            @click="emit('update')"
-          >
-            {{ t('update.open') }}
-          </button>
-        </template>
-      </div>
+        <button
+          v-if="mayUpdate && look !== 'done'"
+          type="button"
+          class="btn xl main"
+          :data-test="`button-update-${name}`"
+          @click="emit('update')"
+        >
+          {{ newer ? t('update.open') : t('update.open_more') }}
+        </button>
+      </template>
     </div>
-    <slot />
+    <div
+      v-if="look === 'going'"
+      class="bar"
+      :class="{ unsure: progress === null }"
+      role="progressbar"
+      :aria-label="t('update.card_going')"
+      :aria-valuenow="progress === null ? undefined : Math.round(progress * 100)"
+      data-test="product-bar"
+    >
+      <i :style="progress === null ? undefined : { width: `${Math.round(progress * 100)}%` }"></i>
+    </div>
   </section>
 </template>
 
 <style scoped>
-.product .top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-.product .name {
-  margin: 0;
-}
-.product .v {
-  font-size: 34px;
-  font-weight: 700;
-  color: var(--hi);
-  margin: 2px 0;
-}
-.product .v.stop {
-  font-size: 24px;
-}
-.product .line {
-  margin: 0;
-}
-.product .ac {
-  color: var(--ac);
-}
-.product .ok {
-  color: var(--ok);
-}
-.product .err {
-  color: var(--err);
-}
-.product.done {
-  background: var(--ok-bg);
-}
-.product.stopped {
-  background: var(--err-bg);
-  border-color: var(--err-line);
-}
-.product .buttons {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
+.pcard.stopped .do :deep(.btn) {
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 12px;
 }
 </style>

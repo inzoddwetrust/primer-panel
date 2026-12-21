@@ -1,8 +1,6 @@
-import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
 import { codeText } from './codes'
-import LogSearch from './components/LogSearch.vue'
-import { createPanelI18n } from './i18n'
 import { wanted, type Shown } from './passport'
 import type { Button } from './server'
 import type { Me } from './stores/me'
@@ -113,6 +111,9 @@ describe('DM-325, DM-312, DM-323', () => {
   it('test_probe_DM_325_the_auto_update_block', async () => {
     // Set up: the branch and the time in a window; then the token in the
     // open, its address, a call, "New" and "Revoke" -- each asked first.
+    // changed by FIX DM-344: the block says what it follows; the token, the
+    // address, the call, "New", "Revoke" and "Change" are in the window "For
+    // developers", opened by its link
     const made = block()
     const { wrapper, asked } = await card(head(), {
       [`PUT ${P}/auto-update`]: made,
@@ -135,6 +136,9 @@ describe('DM-325, DM-312, DM-323', () => {
     expect(asked.filter((a) => a.method === 'PUT').map((a) => a.body)).toEqual([
       { branch: 'deploy-machine', daily_at: '02:00' },
     ])
+    expect(box().get('[data-test="auto-branch"]').text()).toBe('deploy-machine')
+    expect(wrapper.find('[data-test="auto-token"]').exists()).toBe(false)
+    await box().get('[data-test="auto-developers"]').trigger('click')
     expect(box().get('[data-test="auto-token"]').text()).toBe(TOKEN)
     expect(box().get('[data-test="auto-example"]').text()).toBe(
       `curl -X POST -H "Authorization: Bearer ${TOKEN}" ${ADDRESS}`,
@@ -161,12 +165,14 @@ describe('DM-325, DM-312, DM-323', () => {
     expect(off.asked.filter((a) => a.method === 'PUT').map((a) => a.body)).toEqual([
       { branch: 'deploy-machine', daily_at: null },
     ])
-    expect(off.wrapper.get('[data-test="auto-daily"]').text()).toBe('off')
+    expect(off.wrapper.get('[data-test="auto-follows"]').text()).toContain('No daily update')
     // the pair: a prod server -- no block; a person who may not update sees
     // the token, no button
     const prod = await card(head('prod'))
     expect(prod.wrapper.find('[data-test="auto-update"]').exists()).toBe(false)
     const reader = await card(head(), { [`GET ${P}/auto-update`]: block() }, [])
+    expect(reader.wrapper.find('[data-test="auto-now"]').exists()).toBe(false)
+    await reader.wrapper.get('[data-test="auto-developers"]').trigger('click')
     expect(reader.wrapper.get('[data-test="auto-token"]').text()).toBe(TOKEN)
     expect(reader.wrapper.find('[data-test="auto-new"]').exists()).toBe(false)
     expect(reader.wrapper.find('[data-test="auto-edit"]').exists()).toBe(false)
@@ -174,35 +180,41 @@ describe('DM-325, DM-312, DM-323', () => {
 
   it('test_probe_DM_312_a_pattern_and_the_containers', async () => {
     // One request: a pattern as grep -E takes it, the containers chosen
-    // (none -- all), since and lines; "⌕" of a container searches in it; a
-    // pattern the machine refuses is its words on the screen.
+    // (none -- all), since and lines; a pattern the machine refuses is its
+    // words on the screen.
+    // changed by FIX DM-344: the form stands in the card "Search in logs";
+    // "Where" is a stack of the server -- its containers -- or everywhere;
+    // the per-container "⌕" and the window are no more
     const PATTERN = '"event": "(agent\\.call|connection\\.(health|state)|callback\\.received)'
     const { wrapper, asked } = await card()
-    await wrapper.get('[data-test="search-shop-app"]').trigger('click')
-    await flushPromises()
-    const window = () => wrapper.get('[data-test="log-window"]')
-    const app = () =>
-      window().get('[data-test="log-container-shop:app"]').element as HTMLInputElement
-    expect(app().checked).toBe(true)
+    const box = () => wrapper.get('[data-test="log-search"]')
+    expect(wrapper.find('[data-test="log-window"]').exists()).toBe(false)
     expect(
-      (window().get('[data-test="log-container-shop:worker"]').element as HTMLInputElement).checked,
-    ).toBe(false)
-    await window().get('[data-test="log-text"]').setValue(PATTERN)
-    await window().get('[data-test="log-since"]').setValue('24h')
-    await window().get('[data-test="log-lines"]').setValue('40')
-    await window().get('[data-test="log-go"]').trigger('click')
+      box()
+        .findAll('[data-test="log-where"] option')
+        .map((o) => o.text()),
+    ).toEqual(['Everywhere', 'shop'])
+    await box().get('[data-test="log-text"]').setValue(PATTERN)
+    await box().get('[data-test="log-where"]').setValue('shop')
+    await box().get('[data-test="log-since"]').setValue('24h')
+    await box().get('[data-test="log-lines"]').setValue('40')
+    await box().get('[data-test="log-go"]').trigger('click')
     await flushPromises()
     const sent = asked.filter((a) => a.method === 'POST' && a.path === `${P}/commands`)
     expect(sent.map((a) => a.body)).toEqual([
       {
         verb: 'logs-find',
-        args: { pattern: PATTERN, since: '24h', lines: '40', containers: ['shop:app'] },
+        args: {
+          pattern: PATTERN,
+          since: '24h',
+          lines: '40',
+          containers: ['shop:app', 'shop:worker'],
+        },
         confirmed: true,
       },
     ])
-    // the pair: from its own button, no container chosen -- none sent (all)
+    // the pair: everywhere -- no container sent (all)
     const all = await card()
-    await all.wrapper.get('[data-test="log-open"]').trigger('click')
     await all.wrapper.get('[data-test="log-text"]').setValue('b08799b2')
     await all.wrapper.get('[data-test="log-since"]').setValue('24h')
     await all.wrapper.get('[data-test="log-lines"]').setValue('40')
@@ -212,22 +224,25 @@ describe('DM-325, DM-312, DM-323', () => {
     expect(plain.map((a) => (a.body as { args: unknown }).args)).toEqual([
       { pattern: 'b08799b2', since: '24h', lines: '40' },
     ])
-    // a pattern the machine refuses: the window stays, its words shown
-    const queue = vi.fn(async () => {
-      throw new Error('the arguments of logs-find: text: an unbalanced (')
+    // a pattern the machine refuses: its words in the card, the form stays
+    const refused = await card(head(), {
+      [`POST ${P}/commands`]: () =>
+        new Response(
+          JSON.stringify({
+            error: { class: 'validation', message: 'the arguments of logs-find: an unbalanced (' },
+          }),
+          { status: 422 },
+        ),
     })
-    const search = mount(LogSearch, {
-      props: { queue, containers: ['shop:app'] },
-      global: { plugins: [createPanelI18n()] },
-    })
-    await search.get('[data-test="log-open"]').trigger('click')
+    const search = refused.wrapper.get('[data-test="log-search"]')
     await search.get('[data-test="log-text"]').setValue('(')
     await search.get('[data-test="log-since"]').setValue('1h')
     await search.get('[data-test="log-lines"]').setValue('10')
     await search.get('[data-test="log-go"]').trigger('click')
     await flushPromises()
-    expect(search.find('[data-test="log-window"]').exists()).toBe(true)
     expect(search.find('[data-test="api-error"]').exists()).toBe(true)
+    expect(search.find('[data-test="log-form"]').exists()).toBe(true)
+    expect(search.find('[data-test="log-found"]').exists()).toBe(false)
   })
 
   it('test_probe_DM_323_a_passport_pasted', async () => {

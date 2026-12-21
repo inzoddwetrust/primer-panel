@@ -30,7 +30,11 @@ export function dayAndTime(
 ): string {
   const when = parsed(moment)
   if (when === null) return moment ?? ''
-  const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(when)
+  const time = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(when)
   if (sameDay(when, now)) return t(at ? 'w.time.today_at' : 'w.time.today', { time })
   const yesterday = new Date(now)
   yesterday.setDate(now.getDate() - 1)

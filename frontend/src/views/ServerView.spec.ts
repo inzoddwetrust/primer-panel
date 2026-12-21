@@ -276,8 +276,12 @@ async function card(server: unknown = standing('test'), extra: Record<string, un
 // Press a button, tick what is dangerous, confirm; what was posted.
 // Changed by DM-310: a component's update through the passport -- its window,
 // if it has one, then "Apply on the server".
+// changed by FIX DM-344: the packages' update is their tile's button
+const HOOK: Record<string, string> = { 'update-brand': 'tile-update-packages' }
+const hookOf = (id: string) => HOOK[id] ?? `button-${id}`
+
 async function press(wrapper: VueWrapper, id: string, typed?: string): Promise<void> {
-  await wrapper.get(`[data-test="button-${id}"]`).trigger('click')
+  await wrapper.get(`[data-test="${hookOf(id)}"]`).trigger('click')
   await flushPromises()
   // changed by DM-344 (п.4): the update of the product or of a part -- its
   // window, the newest chosen, its button
@@ -337,6 +341,10 @@ describe('a server’s card', () => {
     // .../passport/apply; the window reads what the version declares
     // (`declared`, a reading, no command) -- written out the same way, the
     // claim is the same.
+    // Changed by FIX DM-344, by the handoff: the look is the mock-up's -- the
+    // packages' update is the button of their tile, the machine's a tile of
+    // "Do something"; every button still queues its own verb with its own
+    // arguments, written out the same way.
     type Sent = { verb: string; args: Record<string, unknown> } | { put?: unknown; apply: true }
     const expected: Record<string, Record<string, Sent>> = {
       test: {
@@ -362,8 +370,6 @@ describe('a server’s card', () => {
           put: { base: 4, path: ['services', 'store', 'version'], value: '4.2.1' },
           apply: true,
         },
-        'restart-shop': { verb: 'restart', args: { stack: 'shop' } },
-        'stop-shop': { verb: 'stop', args: { stack: 'shop' } },
         'restart-shop-app': { verb: 'restart', args: { stack: 'shop', service: 'app' } },
         'stop-shop-app': { verb: 'stop', args: { stack: 'shop', service: 'app' } },
         'start-shop-worker': { verb: 'start', args: { stack: 'shop', service: 'worker' } },
@@ -383,11 +389,9 @@ describe('a server’s card', () => {
     }
     for (const [role, buttons] of Object.entries(expected)) {
       const { wrapper } = await card(components(role))
-      const shown = wrapper
-        .findAll('button[data-test^="button-"]')
-        .map((b) => String(b.attributes('data-test')).replace(/^button-/, ''))
+      const shown = wrapper.findAll('button[data-test]').map((b) => b.attributes('data-test'))
       for (const [id, body] of Object.entries(buttons)) {
-        expect(shown).toContain(id)
+        expect(shown).toContain(hookOf(id))
         const { wrapper: fresh, asked } = await card(components(role))
         await press(fresh, id, id === 'update-store' ? '4.2.1' : undefined)
         const posts = asked
@@ -405,11 +409,24 @@ describe('a server’s card', () => {
     }
   })
 
+  // FIX DM-344, found by the probe above: the product's own "Restart" and
+  // "Stop" (its one entry as a whole -- `restart-shop`, `stop-shop`) are on
+  // the page nowhere: InsideBox leaves them to "Do something", which does
+  // not hold them. Red until the page gives them a place; then `it.fails`
+  // goes and the two return to the table of the probe above.
+  it('the product’s restart and stop of its whole entry are on the page', async () => {
+    const { wrapper } = await card(components('test'))
+    expect(wrapper.find('[data-test="button-restart-shop"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="button-stop-shop"]').exists()).toBe(true)
+  })
+
   it('test_probe_DM_310_one_apply_on_the_server_page', async () => {
-    // DM-310 (the owner's word 14.12, the mock-up approved): a passport saved
-    // and not applied -- the window at once, "Component · Now · Will be";
-    // "Later" leaves one big "Apply on the server"; it applies -- the
-    // passport's `update`, then the command's screen. No tick on prod.
+    // DM-310 (the owner's word 14.12): a passport saved and not applied --
+    // one "Apply on the server", what it changes a component a line. No tick
+    // on prod.
+    // Changed by FIX DM-344: the window never opens by itself -- the strip
+    // "N changes not applied" has the one Apply; the window has one button
+    // and its cross; applied, the page stays and shows the apply going.
     const PENDING = {
       version: 5,
       applied: 4,
@@ -420,32 +437,38 @@ describe('a server’s card', () => {
       ],
     }
     for (const role of ['test', 'prod']) {
-      // changed by DM-344 (Р2): "Later" is kept by the browser -- a new one
-      globalThis.localStorage.clear()
       const { wrapper, asked, router } = await card(components(role), {
         'GET /api/v1/servers/s1/passport/changes': PENDING,
       })
-      const window = wrapper.get('[data-test="apply-window"]')
-      expect(window.findAll('th').map((th) => th.text())).toEqual(['Component', 'Now', 'Will be'])
-      expect(window.get('[data-test="change-product"]').text()).toContain('v1.2.0')
-      expect(window.find('[data-test="understand"]').exists(), role).toBe(false)
-      await wrapper.get('[data-test="apply-later"]').trigger('click')
-      expect(wrapper.find('[data-test="apply-window"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="apply-window"]').exists(), role).toBe(false)
       const bar = wrapper.get('[data-test="apply-bar"]')
       // changed by DM-344 (Р2): "N changes not applied" -- 5 less 4
       expect(bar.text()).toContain('1 change not applied')
       await bar.get('[data-test="apply-open"]').trigger('click')
+      const window = wrapper.get('[data-test="apply-window"]')
+      expect(window.get('[data-test="change-product"]').text()).toContain('dev → v1.2.0')
+      expect(window.find('[data-test="understand"]').exists(), role).toBe(false)
+      // one button, and the cross
+      expect(window.findAll('.mf button').map((b) => b.attributes('data-test'))).toEqual([
+        'apply-on-server',
+      ])
+      await window.get('[data-test="window-close"]').trigger('click')
+      expect(wrapper.find('[data-test="apply-window"]').exists()).toBe(false)
+      await wrapper.get('[data-test="apply-open"]').trigger('click')
       await wrapper.get('[data-test="apply-on-server"]').trigger('click')
       await flushPromises()
       const posts = asked.filter((a) => a.method === 'POST').map((a) => [a.path, a.body])
       expect(posts, role).toEqual([['/api/v1/servers/s1/passport/apply', { confirmed: true }]])
-      expect(router.currentRoute.value.name).toBe('command')
+      expect(router.currentRoute.value.name).not.toBe('command')
+      expect(wrapper.find('[data-test="apply-window"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="apply-running"]').exists()).toBe(true)
+      expect(wrapper.find('[data-test="apply-open"]').exists()).toBe(false)
     }
     // the pair: a passport applied -- no window, no bar
     const applied = await card(components('test'))
     expect(applied.wrapper.find('[data-test="apply-window"]').exists()).toBe(false)
     expect(applied.wrapper.find('[data-test="apply-bar"]').exists()).toBe(false)
-    // sent from the passport's page ("Apply on the server →"): the window open
+    // the old address of "Apply on the server →" opens nothing by itself
     const sent = await page(
       ServerView,
       { serverId: 's1' },
@@ -453,13 +476,16 @@ describe('a server’s card', () => {
       answers(components('test')),
       '/servers/s1?apply=1',
     )
-    expect(sent.wrapper.find('[data-test="apply-nothing"]').exists()).toBe(true)
+    expect(sent.wrapper.find('[data-test="apply-window"]').exists()).toBe(false)
   })
 
   it('shows the server’s address with "Copy" (DM-310)', async () => {
     const { wrapper } = await card({ ...standing('test'), ip: '38.180.114.142' })
-    expect(wrapper.get('[data-test="ip-value"]').text()).toBe('38.180.114.142')
-    expect(wrapper.find('[data-test="copy-ip"]').exists()).toBe(true)
+    // changed by FIX DM-344: the address is the button that copies it
+    expect(wrapper.get('[data-test="copy-ip"] [data-test="copy-value"]').text()).toBe(
+      '38.180.114.142',
+    )
+    expect(wrapper.find('[data-test="ip-value"]').exists()).toBe(false)
     const none = await card(standing('test'))
     expect(none.wrapper.get('[data-test="ip-value"]').text()).toBe(BUILT_IN.en?.fleet.no_data)
     expect(none.wrapper.find('[data-test="copy-ip"]').exists()).toBe(false)
@@ -495,13 +521,19 @@ describe('a server’s card', () => {
     const test = await card(components('test'))
     // changed by DM-252 (the machine's DM-248): a test box rolls back anywhere
     // changed by DM-344 (the mock-up): "Roll back" is the product card's
-    expect(ids(test.wrapper, 'product')).toEqual(['seed'])
+    // changed by FIX DM-344: the restart and stop of the product's one entry
+    // are among its actions (the mock-up's group of the product)
+    expect(ids(test.wrapper, 'product')).toEqual(['restart-shop', 'stop-shop', 'seed'])
     expect(
       test.wrapper.find('[data-test="product-card"] [data-test="button-rollback"]').exists(),
     ).toBe(true)
-    expect(ids(test.wrapper, 'server')).toEqual(['doctor', 'gc'])
+    // changed by FIX DM-344 (the mock-up): the machine's update and "Copy for
+    // AI" are tiles of the server's group
+    expect(ids(test.wrapper, 'server')).toEqual(['doctor', 'gc', 'update-machine', 'copy-ai'])
     const prod = await card(components('prod'))
-    expect(prod.wrapper.find('[data-test="group-product"] button').exists()).toBe(false)
+    // changed by FIX DM-344: on prod the group holds the restart and stop of
+    // the product's entry alone -- no sample data
+    expect(ids(prod.wrapper, 'product')).toEqual(['restart-shop', 'stop-shop'])
     expect(
       prod.wrapper.get('[data-test="product-card"] [data-test="button-rollback"]').text(),
     ).toBe('Roll back')
@@ -509,11 +541,11 @@ describe('a server’s card', () => {
     expect(test.wrapper.find('[data-test="button-update-store"]').exists()).toBe(true)
     expect(prod.wrapper.find('[data-test="button-update-store"]').exists()).toBe(false)
     expect(prod.wrapper.find('[data-test="button-update-shop"]').exists()).toBe(true)
-    // no "check the state", no "more", no form
+    // no "check the state", no "more" (changed by FIX DM-344: the search in
+    // the logs and the product's commands are forms of their cards)
     for (const wrapper of [test.wrapper, prod.wrapper]) {
       expect(wrapper.find('[data-test="button-status"]').exists()).toBe(false)
       expect(wrapper.find('details.more').exists()).toBe(false)
-      expect(wrapper.find('form').exists()).toBe(false)
     }
   })
 
@@ -521,14 +553,17 @@ describe('a server’s card', () => {
     const { wrapper } = await card({ ...standing('test'), stacks: [] })
     expect(ids(wrapper, 'product')).toEqual(['install'])
     expect(wrapper.find('[data-test="group-data"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="group-danger"]').exists()).toBe(false)
+    // changed by FIX DM-344 (the mock-up): the removal of the server is among
+    // the dangerous -- alone there with nothing installed
+    expect(ids(wrapper, 'danger')).toEqual(['remove-server'])
     // the pair: with the product on it, "Reinstall" is in "danger"
     const stands = await card()
-    expect(ids(stands.wrapper, 'danger')).toEqual(['reinstall', 'destroy'])
+    expect(ids(stands.wrapper, 'danger')).toEqual(['reinstall', 'destroy', 'remove-server'])
   })
 
   it('keeps "update the machine" inactive, with a phrase, when it is the latest', async () => {
     // changed by DM-238: the machine's update is at the machine's line
+    // changed by FIX DM-344: a tile of "Do something", its phrase under it
     const server = components('test')
     const latest = await card({
       ...server,
@@ -536,7 +571,9 @@ describe('a server’s card', () => {
     })
     const button = latest.wrapper.get('[data-test="button-update-machine"]')
     expect((button.element as HTMLButtonElement).disabled).toBe(true)
-    expect(button.attributes('title')).toBe(BUILT_IN.en?.comp.machine.latest_title)
+    expect(latest.wrapper.get('[data-test="why-update-machine"]').text()).toBe(
+      BUILT_IN.en?.comp.machine.latest_title,
+    )
     const behind = await card(components('test'))
     expect(
       (behind.wrapper.get('[data-test="button-update-machine"]').element as HTMLButtonElement)
@@ -548,22 +585,19 @@ describe('a server’s card', () => {
     expect(old.wrapper.find('[data-test="button-update-shop"]').exists()).toBe(false)
   })
 
-  it('shows every container with its state and ↻ ■ ▶ by state, with words to hover', async () => {
-    // changed by DM-238: icons with a title; every container in sight
+  it('shows every container with its state and its buttons by state, in words', async () => {
+    // changed by DM-238: every container in sight
+    // changed by FIX DM-344 (the mock-up): a row a container -- its name, its
+    // `<entry>:<service>`, its state, its buttons in words
     for (const server of [standing('test'), components('test')]) {
       const { wrapper } = await card(server)
-      const worker = wrapper.get('[data-test="container-shop-worker"]')
+      const worker = wrapper.get('[data-test="row-shop worker"]')
       expect(worker.text()).toContain('stopped')
-      expect(worker.findAll('button').map((b) => [b.text(), b.attributes('title')])).toEqual([
-        ['▶', 'Start'],
-      ])
-      const app = wrapper.get('[data-test="container-shop-app"]')
-      expect(app.findAll('button').map((b) => [b.text(), b.attributes('aria-label')])).toEqual([
-        ['↻', 'Restart'],
-        ['■', 'Stop'],
-      ])
-      expect(wrapper.find('[data-test="container-store-s3"]').isVisible()).toBe(true)
-      expect(wrapper.findAll('details').filter((d) => d.classes('ctrs'))).toHaveLength(0)
+      expect(worker.get('code').text()).toBe('shop:worker')
+      expect(worker.findAll('button').map((b) => b.text())).toEqual(['Start'])
+      const app = wrapper.get('[data-test="row-shop app"]')
+      expect(app.findAll('button').map((b) => b.text())).toEqual(['Restart', 'Stop'])
+      expect(wrapper.find('[data-test="row-store s3"]').exists()).toBe(true)
     }
   })
 
@@ -608,7 +642,7 @@ describe('a server’s card', () => {
       standing('test'),
       found([{ stack: 'shop', name: 'fetch_root', code: 'fetch_root:fetch', ref: 'dev' }]),
     )
-    expect(behind.wrapper.get('[data-test="behind"]').text()).toBe(
+    expect(behind.wrapper.get('[data-test="behind"]').text()).toContain(
       BUILT_IN.en?.server.behind_branch,
     )
     // changed by DM-238: the window of the product's update says the branch has
@@ -624,28 +658,31 @@ describe('a server’s card', () => {
     expect(clean.wrapper.find('[data-test="behind"]').exists()).toBe(false)
   })
 
-  it('shows the components: the machine with its parts, the brand, the product, a service (DM-238)', async () => {
+  it('shows the components: the product, a service, the machine with its parts, the packages (DM-238)', async () => {
+    // changed by FIX DM-344 (the mock-up, "Inside"): a fold each, in the
+    // snapshot's order, under the names the server gives -- the packages by
+    // the passport's section, a slot by its slot
     const { wrapper } = await card(components('test'))
     const installed = wrapper.get('[data-test="installed"]')
     expect(installed.findAll('[data-test^="comp-"]').map((c) => c.attributes('data-test'))).toEqual(
-      ['comp-machine', 'comp-brand', 'comp-shop', 'comp-store'],
+      ['comp-shop', 'comp-store', 'comp-server', 'comp-packages'],
     )
     // the machine's parts: their state alone, no button
-    const parts = wrapper.get('[data-test="comp-machine"]')
-    expect(parts.get('[data-test="part-agent"]').text()).toContain(BUILT_IN.en?.comp.part.agent)
-    expect(parts.get('[data-test="part-timer:gc"]').text()).toContain(
+    const parts = wrapper.get('[data-test="comp-server"]')
+    expect(parts.get('[data-test="row-agent"]').text()).toContain(BUILT_IN.en?.comp.part.agent)
+    expect(parts.get('[data-test="row-timer:gc"]').text()).toContain(
       BUILT_IN.en?.comp.timer_state.active,
     )
-    expect(parts.findAll('[data-test^="part-"] button')).toHaveLength(0)
-    expect(wrapper.get('[data-test="machine-line"]').text()).toContain('v0.1.13')
-    // the brand: its instance, its branch, newer on it, its slot, its word
-    const brand = wrapper.get('[data-test="comp-brand"]')
+    expect(parts.findAll('[data-test^="row-"] button')).toHaveLength(0)
+    expect(wrapper.get('[data-test="note-server"]').text()).toContain('v0.1.13')
+    // the packages: the instance, the branch, newer on it, the slot, the update
+    const brand = wrapper.get('[data-test="comp-packages"]')
+    expect(brand.get('summary .ti').text()).toBe('packages')
     expect(brand.text()).toContain('beta')
     expect(brand.text()).toContain(BUILT_IN.en?.comp.brand.behind)
-    expect(brand.get('[data-test="slot-skin"]').text()).toContain('fedcba9')
-    expect(brand.text()).toContain('Brand beta')
-    expect(brand.get('[data-test="button-update-brand"]').text()).toContain(
-      BUILT_IN.en?.comp.update,
+    expect(brand.get('[data-test="row-skin"]').text()).toContain('fedcba9')
+    expect(wrapper.get('[data-test="tile-update-packages"]').text()).toContain(
+      BUILT_IN.en?.update.open,
     )
     // the product's line names its own version (the live check: not a service's)
     expect(wrapper.get('[data-test="comp-shop"]').text()).toContain('97634c4')
@@ -674,16 +711,15 @@ describe('a server’s card', () => {
         jobbed.stacks[1],
       ],
     })
-    const worker = withJob.wrapper.get('[data-test="container-shop-worker"]')
+    const worker = withJob.wrapper.get('[data-test="row-shop worker"]')
     expect(worker.text()).toContain('a one-off job · done')
     expect(worker.findAll('button')).toHaveLength(0)
-    // the instance in the head, and "put another" inactive with its phrase
+    // the instance in the head (changed by FIX DM-344: "put another", a
+    // button that did nothing yet, is gone with the old look)
     expect(wrapper.get('[data-test="instance"]').text()).toBe('beta')
+    expect(wrapper.find('[data-test="put-instance"]').exists()).toBe(false)
     // who and when, as the machine says the run (DM-241): not in the history -- by its way
     expect(wrapper.get('[data-test="instance-set"]').text()).toContain('put by automatically')
-    const put = wrapper.get('[data-test="put-instance"]')
-    expect((put.element as HTMLButtonElement).disabled).toBe(true)
-    expect(put.attributes('title')).toBe(BUILT_IN.en?.comp.instance.later)
     // a service tried at another version says so, and what the lock gives
     const tried = components('test')
     const trying = await card({
@@ -697,14 +733,16 @@ describe('a server’s card', () => {
       'tried, the lock says v4.2.0',
     )
     expect(wrapper.get('[data-test="comp-store"]').text()).not.toContain('tried')
-    // the pair: on prod no "put another", no service update
+    // the pair: on prod no service update -- its tile says whose it is
     const prod = await card(components('prod'))
-    expect(prod.wrapper.find('[data-test="put-instance"]').exists()).toBe(false)
+    expect(prod.wrapper.find('[data-test="button-update-store"]').exists()).toBe(false)
+    expect(prod.wrapper.find('[data-test="tile-follows-store"]').exists()).toBe(true)
   })
 
   it('says what the live check of v0.1.5 found, in words (DM-241)', async () => {
-    // a brand pinned by version: the update inactive, its phrase in sight
-    // (changed by DM-310: nothing the passport asks -- "latest version")
+    // a brand pinned by version: nothing to take (changed by DM-310: nothing
+    // the passport asks). Changed by FIX DM-344 (the mock-up, "Update 1"):
+    // nothing new -- no button, the tile says "Up to date"
     const server = components('test')
     const pinned = await card({
       ...server,
@@ -713,10 +751,9 @@ describe('a server’s card', () => {
         brand: server.components.brand.map((b) => ({ ...b, kind: 'tag', ref: 'v1.4.2' })),
       },
     })
-    const brand = pinned.wrapper.get('[data-test="button-update-brand"]')
-    expect((brand.element as HTMLButtonElement).disabled).toBe(true)
-    expect(pinned.wrapper.get('[data-test="brand-off"]').text()).toContain(
-      BUILT_IN.en?.comp.brand.latest,
+    expect(pinned.wrapper.find('[data-test="tile-update-packages"]').exists()).toBe(false)
+    expect(pinned.wrapper.get('[data-test="tile-packages"]').text()).toContain(
+      BUILT_IN.en?.update.up_to_date,
     )
     // a machine behind: no "needs attention", the state is "working"
     const behind = await card({ ...server, reasons: ['machine-behind'] })
@@ -736,7 +773,8 @@ describe('a server’s card', () => {
       },
       machine_update: { from: '0.1.12', to: '0.1.13', run_id: '2026-11-28T23:18:57Z-a1b2' },
     })
-    expect(updated.wrapper.get('[data-test="awaiting-fresh"]').text()).toBe(
+    // changed by FIX DM-344: said in the note of the machine's fold
+    expect(updated.wrapper.get('[data-test="note-server"]').text()).toContain(
       BUILT_IN.en?.fleet.awaiting_fresh,
     )
   })
@@ -753,7 +791,7 @@ describe('a server’s card', () => {
         install: null,
       },
     })
-    expect(wrapper.get('.head .pill').text()).toBe(BUILT_IN.en?.connect.waits)
+    expect(wrapper.get('[data-test="server-state"]').text()).toContain(BUILT_IN.en?.connect.waits)
     expect(wrapper.find('[data-test="connect-box"]').exists()).toBe(true)
     for (const gone of ['installed', 'buttons', 'facts', 'runs', 'put-instance']) {
       expect(wrapper.find(`[data-test="${gone}"]`).exists(), gone).toBe(false)
@@ -1032,8 +1070,11 @@ describe('a server’s card', () => {
       ],
     })
     const [backup, dump, brand] = wrapper.findAll('[data-test^="run-"]')
-    expect(backup?.get('[data-test="says"]').text()).toBe(BUILT_IN.en?.outcome.backup_off.title)
-    expect(backup?.find('.st').classes()).toContain('half')
+    expect(backup?.get('[data-test="says"]').text()).toContain(
+      BUILT_IN.en?.outcome.backup_off.title,
+    )
+    // changed by FIX DM-344: the dot of the history's line
+    expect(backup?.find('.d').classes()).toContain('half')
     expect(dump?.text()).toContain('Database copy of shop')
     expect(brand?.text()).toContain(BUILT_IN.en?.hist.update_brand)
   })
@@ -1151,7 +1192,8 @@ describe('a server’s card', () => {
     expect(runs).toContain(BUILT_IN.en?.w.verb.ssl_renew.done)
     expect(runs).toContain(BUILT_IN.en?.w.verb.agent_install.done)
     expect(runs).toContain('“migrate-legacy”')
-    const stands = wrapper.get('[data-test="stands"]').text()
+    // changed by FIX DM-344: the stack's fold of "Inside"
+    const stands = wrapper.get('[data-test="comp-shop"]').text()
     expect(stands).toContain('97634c4')
     expect(stands).not.toContain(HASH)
   })

@@ -184,6 +184,6 @@ onBeforeUnmount(() => {
   flex: 0 0 12px;
 }
 .small {
-  font-size: 12px;
+  font-size: 14px;
 }
 </style>

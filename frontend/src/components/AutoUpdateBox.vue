@@ -1,4 +1,7 @@
 <script setup lang="ts">
+// Changed by FIX DM-344: the card of the approved mock-up -- the branch and
+// the hour in one phrase, how the last one went, "Update now", and the
+// address with its token behind one link.
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, useApi } from '../api/client'
@@ -40,6 +43,10 @@ const error = ref<unknown>(null)
 const editing = ref(false)
 const form = ref({ branch: '', daily: true, at: '06:00' })
 const asking = ref<'new' | 'revoke' | null>(null)
+// FIX DM-344 (the mock-up): the address, the token and a call -- for
+// developers, in a window of their own
+const forDevelopers = ref(false)
+const emit = defineEmits<{ now: [] }>()
 
 const base = () => apiPath`/api/v1/servers/${props.serverId}/auto-update`
 
@@ -133,66 +140,87 @@ async function revoke(): Promise<boolean> {
 <template>
   <section v-if="loaded && (block || editable)" class="box auto" data-test="auto-update">
     <h2>{{ t('auto.title') }}</h2>
-    <p class="mu">{{ t('auto.lead') }}</p>
     <template v-if="block">
-      <div class="f">
-        <span class="k">{{ t('auto.token') }}</span>
+      <p class="quiet" data-test="auto-follows">
+        <i18n-t :keypath="block.daily_at ? 'auto.follows_daily' : 'auto.follows'" scope="global">
+          <template #branch
+            ><b data-test="auto-branch">{{ block.branch }}</b></template
+          >
+          <template #at
+            ><span data-test="auto-daily">{{
+              block.daily_at ? toLocal(block.daily_at) : ''
+            }}</span></template
+          >
+        </i18n-t>
+      </p>
+      <p
+        :class="block.last.state === 'failed' ? 'say-bad' : 'say-ok'"
+        class="last"
+        data-test="auto-last"
+      >
+        {{ t('auto.last_is', { state: t(`auto.state.${block.last.state}`) }) }}
+        <code v-if="block.last.commit"> · {{ block.last.commit.slice(0, 7) }}</code>
+        <template v-if="block.last.run_url">
+          · <a :href="block.last.run_url">{{ t('auto.open') }}</a></template
+        >
+      </p>
+      <p v-if="block.last.reason" class="txt" data-test="auto-reason">
+        {{ block.last.reason.words }}
+      </p>
+      <button
+        v-if="editable"
+        type="button"
+        class="btn md main"
+        data-test="auto-now"
+        @click="emit('now')"
+      >
+        {{ t('auto.now') }}
+      </button>
+      <button type="button" class="lk" data-test="auto-developers" @click="forDevelopers = true">
+        {{ t('auto.developers') }}
+      </button>
+    </template>
+    <template v-else>
+      <p class="txt">{{ t('auto.lead') }}</p>
+      <button type="button" class="btn md main" data-test="auto-setup" @click="edit">
+        {{ t('auto.setup') }}
+      </button>
+    </template>
+    <ApiErrorNote v-if="error && !editing" :error="error" />
+
+    <ModalWindow
+      v-if="forDevelopers && block"
+      :title="t('auto.developers')"
+      test-id="auto-developers-window"
+      @close="forDevelopers = false"
+    >
+      <div class="mb">
+        <p class="fine">{{ t('auto.lead') }}</p>
+        <span class="lab">{{ t('auto.address') }}</span>
+        <code data-test="auto-address">POST {{ block.address }}</code>
+        <span class="lab">{{ t('auto.token') }}</span>
         <span class="sec">
-          <code class="val" data-test="auto-token">{{ block.token }}</code>
+          <code data-test="auto-token">{{ block.token }}</code>
           <CopyButton :text="block.token" test-id="auto-copy" />
-          <template v-if="editable">
-            <button type="button" class="btn" data-test="auto-new" @click="asking = 'new'">
-              {{ t('auto.new') }}
-            </button>
-            <button
-              type="button"
-              class="btn danger"
-              data-test="auto-revoke"
-              @click="asking = 'revoke'"
-            >
-              {{ t('auto.revoke') }}
-            </button>
-          </template>
         </span>
-      </div>
-      <div class="f">
-        <span class="k">{{ t('auto.branch') }}</span>
-        <code class="sec" data-test="auto-branch">{{ block.branch }}</code>
-      </div>
-      <div class="f">
-        <span class="k">{{ t('auto.daily') }}</span>
-        <span class="sec" data-test="auto-daily">{{
-          block.daily_at ? t('auto.daily_at', { at: toLocal(block.daily_at) }) : t('auto.daily_off')
-        }}</span>
-      </div>
-      <div class="f">
-        <span class="k">{{ t('auto.address') }}</span>
-        <code class="sec" data-test="auto-address">POST {{ block.address }}</code>
-      </div>
-      <div class="f">
-        <span class="k">{{ t('auto.example') }}</span>
+        <span class="lab">{{ t('auto.example') }}</span>
         <span class="sec">
-          <code class="val example" data-test="auto-example">{{ example }}</code>
+          <code class="example" data-test="auto-example">{{ example }}</code>
           <CopyButton :text="example" test-id="auto-copy-example" />
         </span>
       </div>
-      <div class="f">
-        <span class="k">{{ t('auto.last') }}</span>
-        <span class="sec" data-test="auto-last">
-          {{ t(`auto.state.${block.last.state}`) }}
-          <code v-if="block.last.commit">{{ block.last.commit.slice(0, 12) }}</code>
-          <span v-if="block.last.reason" class="err">{{ block.last.reason.words }}</span>
-          <a v-if="block.last.run_url" :href="block.last.run_url">{{ t('auto.open') }}</a>
-        </span>
+      <div v-if="editable" class="mf">
+        <button type="button" class="btn danger" data-test="auto-revoke" @click="asking = 'revoke'">
+          {{ t('auto.revoke') }}
+        </button>
+        <button type="button" class="btn" data-test="auto-new" @click="asking = 'new'">
+          {{ t('auto.new') }}
+        </button>
+        <button type="button" class="btn" data-test="auto-edit" @click="edit">
+          {{ t('auto.change') }}
+        </button>
       </div>
-      <button v-if="editable" type="button" class="btn" data-test="auto-edit" @click="edit">
-        {{ t('auto.change') }}
-      </button>
-    </template>
-    <button v-else type="button" class="btn main" data-test="auto-setup" @click="edit">
-      {{ t('auto.setup') }}
-    </button>
-    <ApiErrorNote v-if="error && !editing" :error="error" />
+    </ModalWindow>
 
     <ModalWindow
       v-if="editing"
@@ -210,7 +238,7 @@ async function revoke(): Promise<boolean> {
             spellcheck="false"
             data-test="auto-branch-field"
           />
-          <label class="opt">
+          <label class="chk">
             <input v-model="form.daily" type="checkbox" data-test="auto-daily-on" />
             {{ t('auto.daily_on') }}
           </label>
@@ -224,6 +252,9 @@ async function revoke(): Promise<boolean> {
           <ApiErrorNote v-if="error" :error="error" />
         </div>
         <div class="mf">
+          <button type="button" class="btn" @click="editing = false">
+            {{ t('common.cancel') }}
+          </button>
           <LiveButton
             look="main"
             :act="save"
@@ -232,9 +263,6 @@ async function revoke(): Promise<boolean> {
           >
             {{ t('common.save') }}
           </LiveButton>
-          <button type="button" class="btn" @click="editing = false">
-            {{ t('common.cancel') }}
-          </button>
         </div>
       </form>
     </ModalWindow>
@@ -256,11 +284,11 @@ async function revoke(): Promise<boolean> {
 </template>
 
 <style scoped>
-.auto {
-  padding: 14px 16px;
-}
 .example {
   white-space: pre-wrap;
   word-break: break-all;
+}
+.auto .last code {
+  font-size: 14px;
 }
 </style>

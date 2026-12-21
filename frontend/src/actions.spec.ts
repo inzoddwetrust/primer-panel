@@ -38,10 +38,12 @@ describe('the actions of a server', () => {
     })
     expect(ids(known({ server: server({ role: 'preview' }) })).product).toEqual(['seed'])
     expect(ids(known({ server: server({ role: 'prod' }) })).product).toEqual(['rollback'])
+    // changed by FIX DM-344: no note of where the update is -- the product's
+    // card and the parts' tiles hold it (the mock-up)
     const notes = (role: string) =>
       serverBoard(known({ server: server({ role }) })).groups[0]?.notes.map((n) => n.key)
-    expect(notes('test')).toEqual(['act.note.update_where_test'])
-    expect(notes('prod')).toEqual(['act.note.update_where_prod'])
+    expect(notes('test')).toEqual([])
+    expect(notes('prod')).toEqual([])
   })
 
   it('offer "Install" alone when nothing stands, and nothing of data or danger', () => {
@@ -61,10 +63,10 @@ describe('the actions of a server', () => {
 
   it('are only those the person has the right for', () => {
     const k = known({ buttons: [button('doctor'), button('restart')] })
-    expect(ids(k)).toEqual({ product: [], server: ['doctor'] })
+    // changed by FIX DM-344: the product's group had a note alone -- gone
+    expect(ids(k)).toEqual({ server: ['doctor'] })
     const board = serverBoard(k).groups.map((g) => g.group)
-    expect(board).toEqual(['product', 'server']) // the product's note stays
-    expect(serverBoard(k).groups[0]?.acts).toEqual([])
+    expect(board).toEqual(['server'])
   })
 
   it('send each its arguments', () => {

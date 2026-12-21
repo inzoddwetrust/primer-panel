@@ -29,19 +29,18 @@ const section = computed(() => SECTION[String(route.name ?? '')] ?? '')
 
 <template>
   <div class="menu">
-    <nav class="tabs" :aria-label="t('menu.sections')" data-test="menu">
-      <RouterLink class="tab" :class="{ on: section === 'fleet' }" :to="{ name: 'fleet' }">{{
+    <nav class="nav" :aria-label="t('menu.sections')" data-test="menu">
+      <RouterLink :class="{ on: section === 'fleet' }" :to="{ name: 'fleet' }">{{
         t('menu.fleet')
       }}</RouterLink>
-      <RouterLink class="tab" :class="{ on: section === 'projects' }" :to="{ name: 'projects' }">{{
+      <RouterLink :class="{ on: section === 'projects' }" :to="{ name: 'projects' }">{{
         t('menu.projects')
       }}</RouterLink>
-      <RouterLink class="tab" :class="{ on: section === 'people' }" :to="{ name: 'people' }">{{
+      <RouterLink :class="{ on: section === 'people' }" :to="{ name: 'people' }">{{
         t('menu.people')
       }}</RouterLink>
       <RouterLink
         v-if="me?.is_superadmin"
-        class="tab"
         :class="{ on: section === 'admins' }"
         :to="{ name: 'admins' }"
         data-test="menu-admins"
@@ -58,7 +57,7 @@ const section = computed(() => SECTION[String(route.name ?? '')] ?? '')
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 20px;
+  gap: 28px;
   min-width: 0;
 }
 </style>

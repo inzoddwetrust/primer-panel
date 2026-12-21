@@ -30,6 +30,9 @@ export class ApiError extends Error {
     public errorClass: string,
     message: string,
     public requestId: string | null,
+    // FIX DM-344: what the answer says beside `error` -- a refused second
+    // apply names the command that goes (`id`, `run_url`)
+    public beside: Record<string, unknown> = {},
   ) {
     super(message)
     this.name = 'ApiError'
@@ -83,7 +86,9 @@ function errorOf(status: number, data: unknown, requestId: string | null): ApiEr
     if (typeof error === 'object' && error !== null) {
       const { class: errorClass, message } = error as Record<string, unknown>
       if (typeof errorClass === 'string' && typeof message === 'string') {
-        return new ApiError(status, errorClass, message, requestId)
+        const beside = { ...(data as Record<string, unknown>) }
+        delete beside['error']
+        return new ApiError(status, errorClass, message, requestId, beside)
       }
     }
   }

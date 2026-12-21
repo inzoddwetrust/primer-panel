@@ -4,8 +4,9 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import MainMenu from './components/MainMenu.vue'
 
-// The page's frame (changed by DM-221): the canvas' top bar -- the mark and
-// the name, the tabs, the person -- over the route's page.
+// The page's frame: the top bar -- the name, the sections, the person -- over
+// the route's page. Changed by FIX DM-344: the bar of the approved mock-up,
+// the name alone, no mark.
 defineProps<{ error: string | null }>()
 const { t } = useI18n()
 // The sign-in has no tabs and no person: the canvas' board "Вход".
@@ -17,10 +18,7 @@ const bare = computed(() => route?.name === 'login')
 <template>
   <div class="app p">
     <header class="top" :class="{ bare }">
-      <div class="logo">
-        <span class="dot" role="img" :aria-label="t('title')" data-test="logo"></span>
-        <span data-test="title">{{ t('title') }}</span>
-      </div>
+      <span class="logo" data-test="title">{{ t('title') }}</span>
       <MainMenu v-if="!error && !bare" />
     </header>
     <div v-if="error" class="wrap">
@@ -43,12 +41,6 @@ const bare = computed(() => route?.name === 'login')
   padding-top: 72px;
 }
 .bare .logo {
-  font-size: 20px;
-}
-/* Colors, fonts and the logo come only from the theme's custom properties
-   (src/theme.css): no literal here. */
-.app :focus-visible {
-  outline: 2px solid var(--color-brand-primary);
-  outline-offset: 2px;
+  font-size: 26px;
 }
 </style>

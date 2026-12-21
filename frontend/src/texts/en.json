@@ -141,7 +141,7 @@
     "admins": "Admins",
     "me": "My profile",
     "sections": "Sections",
-    "people": "People and rights"
+    "people": "People"
   },
   "fleet": {
     "heading": "Servers",
@@ -184,8 +184,7 @@
     "ip": "IP"
   },
   "server": {
-    "stands": "What is installed",
-    "actions": "Actions",
+    "actions": "Do something",
     "no_actions": "Nothing here for you to run.",
     "runs": "History",
     "no_runs": "Nothing has been done here yet.",
@@ -193,8 +192,8 @@
     "of_project": "project {project}",
     "latest": "the latest",
     "newer": "{release} is out",
-    "ssl": "Certificate",
-    "until": "until {date}",
+    "ssl": "HTTPS certificate",
+    "until": "Until {date}",
     "disk": "Disk",
     "memory": "Memory",
     "free_of": "{free} GB free of {total}",
@@ -209,7 +208,7 @@
       "details": "details",
       "stood": "The machine was already on {to}"
     },
-    "renews_itself": "renews itself",
+    "renews_itself": "Renews itself",
     "behind_branch": "the server is behind its branch",
     "ip": "IP",
     "checks_off": "Checks of the machine turned off in the passport: {list}.",
@@ -221,7 +220,15 @@
       "overview": "Overview",
       "passport": "Passport"
     },
-    "product_commands_lead": "Commands {product} gives this server. The answer shows on screen."
+    "product_commands_lead": "Commands {product} gives this server. The answer shows on screen.",
+    "role_server": "{role} server",
+    "copy_ip": "Copy the address",
+    "room_fine": "Plenty",
+    "room_low": "Running low",
+    "command": "Command",
+    "command_run": "Run…",
+    "memory_fine": "Fine",
+    "memory_low": "Low"
   },
   "run": {
     "status": {
@@ -293,7 +300,7 @@
       "switched_off": "switched off",
       "empty": "not set"
     },
-    "edit": "Change",
+    "edit": "Edit",
     "new_secret": "A new secret",
     "stack": "stack",
     "key": "key",
@@ -310,7 +317,7 @@
       "keep_releases": "1 removes the directory of the previous release: a rollback fetches its sources again."
     },
     "heading": "The passport of {name}",
-    "lead": "Everything this server is set up with. Change a value — the Panel asks once to apply it on the server.",
+    "lead": "Everything this server is set up with. Change a value, then apply it on the server: the strip at the top of the page has the button.",
     "on": "on",
     "off": "off",
     "editing": "The new value:",
@@ -395,7 +402,8 @@
       "value": "Value"
     },
     "block_server": "Name, role, addresses, languages",
-    "block_product": "The product"
+    "block_product": "The product",
+    "block_title": "Server"
   },
   "key": {
     "state": {
@@ -794,7 +802,7 @@
       "restart_of": "Restart {name}",
       "stop_of": "Stop {name}",
       "start_of": "Start {name}",
-      "logs": "Logs",
+      "logs": "Last lines",
       "test": "Run tests"
     },
     "why": {
@@ -824,9 +832,7 @@
     },
     "note": {
       "ssl_auto": "HTTPS renews itself. A renewal button appears here only when it is time or a renewal failed.",
-      "ssl_passport": "The certificate comes with the server's passport.",
-      "update_where_test": "Update — an icon at each component in “What is installed”. On a test server a service can be tried at another version; on production the product's release gives it.",
-      "update_where_prod": "Update — an icon at each component in “What is installed”. A service's version is given by the product's release."
+      "ssl_passport": "The certificate comes with the server's passport."
     },
     "dialog": {
       "cancel": "Cancel",
@@ -1087,7 +1093,7 @@
       "name": "Machine",
       "latest": "the latest",
       "newer": "a newer one: {tag}",
-      "latest_title": "Update the machine — it is the latest",
+      "latest_title": "It is the latest",
       "update_title": "Update the machine to its newest release",
       "what": "The server puts the new machine and restarts its agent. The brand, the product and the services stay.",
       "parts": "parts: {n}",
@@ -1334,23 +1340,18 @@
   "apply": {
     "title": "Apply on the server",
     "lead": "The server takes its passport (version {n}). What changes:",
-    "component": "Component",
-    "now": "Now",
-    "will": "Will be",
     "unknown": "not known",
     "nothing": "Nothing differs from what the server runs: applying makes it take the passport again.",
     "go": "Apply on the server",
-    "later": "Later",
-    "saved": "Apply on the server →",
     "no_passport": "The server has no passport in the Panel yet.",
-    "running": "The server is applying its passport.",
-    "applying": "Applying…",
+    "running": "Applying on the server",
     "by_lock": "the lock of the new version",
     "lower": "Applying puts these below the version that runs now: {list}.",
     "also": "Applying takes the whole passport: {n} more change(s) go with it.",
     "apply": "Apply",
     "not_applied_one": "1 change not applied",
-    "not_applied_many": "{n} changes not applied"
+    "not_applied_many": "{n} changes not applied",
+    "waits": "Saved in the passport. The server takes them when you apply."
   },
   "restart": {
     "note": "The Panel is restarting — back in a minute."
@@ -1358,17 +1359,18 @@
   "logs": {
     "search": {
       "title": "Search the logs",
-      "text": "Pattern",
+      "text": "What to find",
       "since": "Since",
       "since_hint": "2h, 24h, 168h",
       "lines": "Lines at most",
       "lines_hint": "200",
       "go": "Search",
-      "open": "Search…",
-      "text_hint": "as grep -E takes it, e.g. {example}",
-      "containers": "Containers",
-      "all": "None chosen: every container of the server.",
-      "some": "{count} chosen."
+      "where": "Where",
+      "everywhere": "Everywhere",
+      "going": "Searching on the server…",
+      "count": "{n} found in the last {since}",
+      "refused": "The server did not take the search.",
+      "no_answer": "The search ended without an answer: see it in the history."
     },
     "found": {
       "title": "“{text}” in the logs",
@@ -1385,7 +1387,8 @@
     "copy": "Copy for AI",
     "busy": "Gathering…",
     "done": "Copied",
-    "by_hand": "The browser did not copy it: the text is selected — copy it by hand."
+    "by_hand": "The browser did not copy it: the text is selected — copy it by hand.",
+    "why": "All about this server, as text"
   },
   "auto": {
     "title": "Auto-update",
@@ -1396,13 +1399,9 @@
     "new_sure": "Make a new token? The old one stops working at once.",
     "revoke_sure": "Revoke the token? The address and the daily update stop until a new one is set up.",
     "branch": "Branch",
-    "daily": "Daily",
-    "daily_at": "every day at {at}, your time",
-    "daily_off": "off",
     "daily_on": "Every day at (your time)",
     "address": "Address",
     "example": "A call",
-    "last": "The last update",
     "state": {
       "none": "none yet",
       "running": "going",
@@ -1411,13 +1410,19 @@
     },
     "open": "open",
     "change": "Change",
-    "setup": "Set up the auto-update"
+    "setup": "Set up the auto-update",
+    "follows_daily": "Follows the branch {branch}, every day at {at}.",
+    "follows": "Follows the branch {branch}. No daily update.",
+    "last_is": "Last: {state}",
+    "now": "Update now",
+    "developers": "Address and token for developers"
   },
   "warned": {
-    "title": "The service warns:",
     "unknown": "The service did not answer: its warnings are not known.",
     "window": "New warnings of the server's services",
-    "seen": "Seen"
+    "seen": "Seen",
+    "says": "{stack} says",
+    "open": "Open secrets"
   },
   "update": {
     "open": "Update",
@@ -1433,7 +1438,7 @@
     "back": "{name} would go back from {from} to {to}",
     "back_why": "You updated {name} by itself. {version} comes with an older one, and its data can't go back.",
     "keep": "Keep {name} {version}",
-    "part_only": "Only {name} changes. {product} and every other part stay as they are. On a test server a part can go ahead of the product. When a {product} release brings this version or a newer one, {name} simply follows {product} again.",
+    "part_only": "Only {name} changes. {product} and every other part stay as they are.",
     "go": "Update to {version}",
     "go_part": "Update {name} to {version}",
     "hide": "Hide",
@@ -1455,6 +1460,28 @@
     "up_to_date": "Up to date",
     "follows": "comes with {product} releases",
     "newer_code": "Newer code is out",
-    "add_setting": "Add the setting"
+    "add_setting": "Add the setting",
+    "open_more": "Update…",
+    "installed": "installed {when}",
+    "part_ahead": "On a test server a part can go ahead of the product.",
+    "part_follows": "When a release of {product} brings this version or a newer one, {name} simply follows {product} again.",
+    "going_plain": "Updating {name}",
+    "took": "took {length}",
+    "stopped_plain": "The update stopped",
+    "card_step_of": "step {n} of {of}",
+    "no_versions": "No version to choose: the server named none."
+  },
+  "inside": {
+    "title": "Inside",
+    "parts": "{n} part | {n} parts",
+    "all_working": "All working",
+    "working": "Working",
+    "ill": "{n} not well",
+    "coming_up": "Coming up",
+    "whole": "the whole of it · {n} part | the whole of it · {n} parts",
+    "details": "Details",
+    "change": "Change",
+    "copy_commit": "Copy the commit hash",
+    "no_rows": "Nothing inside it yet."
   }
 }

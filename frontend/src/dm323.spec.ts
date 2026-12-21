@@ -205,12 +205,16 @@ describe('DM-323', () => {
     // A button each for the commands the installed version declares, on this
     // role; its window asks each argument by name and, destructive, the
     // server's name; queued as the machine's `verb` with its pairs.
+    // changed by FIX DM-344: the commands are the options of one choice,
+    // "Run" opens the window of the one chosen
     const { wrapper, asked } = await card()
     const group = wrapper.get('[data-test="group-commands"]')
     expect(group.text()).toContain('Product commands')
-    const shown = group.findAll('button').map((b) => b.attributes('data-test'))
+    const shown = group.findAll('option').map((b) => b.attributes('data-test'))
     expect(shown).toEqual(['button-verb-alpha-setrole', 'button-verb-alpha-stats'])
-    await wrapper.get('[data-test="button-verb-alpha-setrole"]').trigger('click')
+    expect(wrapper.find('[data-test="dialog-confirm"]').exists()).toBe(false)
+    await group.get('[data-test="command-select"]').setValue('verb-alpha-setrole')
+    await group.get('form').trigger('submit')
     const go = () => wrapper.get('[data-test="dialog-confirm"]').element as HTMLButtonElement
     expect(go().disabled).toBe(true)
     await wrapper.get('[data-test="dialog-arg-user"]').setValue('u-42')
@@ -299,6 +303,10 @@ describe('DM-323', () => {
       'views/AdminsView.vue': 'a table of switches, each change one click',
       'views/PeopleView.vue': 'a choice of the project shown, no value typed',
       'components/SecretsBox.vue': 'used inside windows and the new server page alone',
+      // changed by FIX DM-344 (the approved mock-up): the search in the logs
+      // and the choice of the product's command stand in their cards
+      'components/LogSearch.vue': 'the card "Search in logs" is its form, the answer under it',
+      'views/ServerView.vue': 'the choice of a product command; its arguments are a window',
     }
     const found = vueFiles(SRC).flatMap((path) =>
       outside(readFileSync(path, 'utf-8')).map((tag) => `${relative(SRC, path)}: ${tag}`),
@@ -330,7 +338,13 @@ describe('DM-323', () => {
       value: { writeText: write },
       configurable: true,
     })
-    const ai = { [`GET ${P}/ai`]: () => new Response(TEXT, { status: 200 }) }
+    // changed by FIX DM-344: the button is a tile of the group "Server" of
+    // "Do something" -- there with a command of that group (see the probe
+    // that fails below: without one the tile is not on the page)
+    const ai = {
+      [`GET ${P}/ai`]: () => new Response(TEXT, { status: 200 }),
+      [`GET ${P}/verbs`]: [button('doctor')],
+    }
     const { wrapper } = await card(head(), ai)
     await wrapper.get('[data-test="copy-ai"]').trigger('click')
     await flushPromises()
@@ -346,6 +360,14 @@ describe('DM-323', () => {
     await again.wrapper.get('[data-test="copy-ai"]').trigger('click')
     await flushPromises()
     expect(again.wrapper.get('[data-test="ai-text"]').text()).toBe(TEXT.trim())
+  })
+
+  // FIX DM-344, a loss found by the probes: "Copy for AI" is drawn inside the
+  // group "Server" alone, so a person with no command of that group has no
+  // way to it. Recorded as failing until the page gives the tile by itself.
+  it('copy for AI is on the page of a person with no command of the server', async () => {
+    const { wrapper } = await card(head(), { [`GET ${P}/verbs`]: [] })
+    expect(wrapper.find('[data-test="copy-ai"]').exists()).toBe(true)
   })
 
   it('test_probe_DM_323_a_spaced_secret_is_kept_and_warned', async () => {
@@ -412,11 +434,13 @@ describe('DM-323', () => {
       components,
       stale: { until: '2026-12-16T11:00:00Z', verb: 'update' },
     })
+    // changed by FIX DM-344: the components are the folds of "Inside the
+    // box"; "updating…" stands in the fold's note, where the version does
     const { wrapper } = await card(updating)
     const product = wrapper.get('[data-test="comp-shop"]')
-    expect(product.find('[data-test="updating"]').text()).toBe('updating…')
+    expect(product.get('[data-test="note-shop"]').text()).toContain('updating…')
     expect(product.text()).not.toContain('v1.1.0')
-    const machine = wrapper.get('[data-test="comp-machine"]')
+    const machine = wrapper.get('[data-test="comp-server"]')
     expect(machine.text()).toContain('0.1.27') // the heartbeat's
     expect(machine.text()).not.toContain('0.1.21')
     // the pair: fresh data -- the versions
@@ -426,9 +450,7 @@ describe('DM-323', () => {
     const machineUp = await card(
       head('test', { components, stale: { until: '2026-12-16T11:00:00Z', verb: 'self-update' } }),
     )
-    expect(machineUp.wrapper.get('[data-test="comp-machine"] [data-test="updating"]').text()).toBe(
-      'updating…',
-    )
+    expect(machineUp.wrapper.get('[data-test="note-server"]').text()).toContain('updating…')
     expect(machineUp.wrapper.get('[data-test="comp-shop"]').text()).toContain('v1.1.0')
   })
 
@@ -517,9 +539,11 @@ describe('DM-323', () => {
     const { wrapper, asked } = await card(head('prod', { components }), {
       [`GET ${P}/passport/changes`]: changes,
     })
-    await wrapper.get('[data-test="button-update-brand"]').trigger('click')
+    // changed by FIX DM-344: the packages' Update is their tile's button; the
+    // window's rows are `change-<component>`
+    await wrapper.get('[data-test="tile-update-packages"]').trigger('click')
     await flushPromises()
-    const rows = wrapper.get('[data-test="apply-window"]').findAll('tbody tr')
+    const rows = wrapper.get('[data-test="apply-changes"]').findAll('[data-test^="change-"]')
     expect(rows.map((r) => r.attributes('data-test'))).toEqual(['change-brand skin'])
     await wrapper.get('[data-test="apply-on-server"]').trigger('click')
     await flushPromises()

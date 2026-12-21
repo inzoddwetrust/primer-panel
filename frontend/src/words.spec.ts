@@ -155,13 +155,13 @@ describe('moments and lengths as the canvas says them', () => {
 
   it('today, yesterday, a date; ago; a length -- in English (DM-323)', () => {
     expect(dayAndTime(new Date(2026, 10, 29, 2, 19).toISOString(), t, 'en', now)).toBe(
-      'today 02:19 AM',
+      'today 02:19',
     )
     expect(dayAndTime(new Date(2026, 10, 29, 2, 18).toISOString(), t, 'en', now, true)).toBe(
-      'today at 02:18 AM',
+      'today at 02:18',
     )
     expect(dayAndTime(new Date(2026, 10, 28, 4, 15).toISOString(), t, 'en', now)).toBe(
-      'yesterday 04:15 AM',
+      'yesterday 04:15',
     )
     expect(dayAndTime(new Date(2026, 10, 26, 10, 0).toISOString(), t, 'en', now)).toBe(
       'November 26',
@@ -235,7 +235,8 @@ describe('the theme', () => {
       expect(style, file).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
     }
     const theme = readFileSync(join(root, 'theme.css'), 'utf-8')
-    for (const token of ['--bg: #22272e', '--sf: #2d333b', '--ac: #539bf5', '--ok: #57ab5a']) {
+    // changed by FIX DM-344: the tokens of the approved mock-up
+    for (const token of ['--bg: #000000', '--sf: #1c1c1e', '--ac: #0a84ff', '--ok: #30d158']) {
       expect(theme).toContain(token)
     }
   })

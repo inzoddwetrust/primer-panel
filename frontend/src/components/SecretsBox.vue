@@ -126,7 +126,7 @@ function stackOf(path: string): string {
   flex-direction: column;
   gap: 8px;
   border: 1px solid var(--bd);
-  border-radius: 8px;
+  border-radius: 12px;
   padding: 12px 14px;
   margin-top: 12px;
 }
@@ -148,11 +148,11 @@ function stackOf(path: string): string {
   color: var(--hi);
   background: var(--sf);
   border: 1px solid var(--bd);
-  border-radius: 6px;
+  border-radius: 12px;
   padding: 6px 10px;
 }
 .small {
-  font-size: 12px;
+  font-size: 14px;
 }
 .offer {
   flex: 1 1 100%;

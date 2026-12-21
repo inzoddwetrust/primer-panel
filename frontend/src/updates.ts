@@ -115,14 +115,32 @@ export interface StepRow {
   // done -- finished ok or skipped; now -- running; failed -- it failed
   state: 'done' | 'now' | 'failed'
   reason: Record<string, unknown> | null
+  // "step N of M" of the main phase, where the machine says it (its DM-250)
+  index?: number
+  total?: number
+  // how long it took, in seconds, where the machine said it
+  took?: number
 }
 
 // The steps of the run as its journal goes (mock-up "Update 3"): each in its
 // word, by its `step:<name>` code.
 export function stepsOf(lines: readonly Line[]): StepRow[] {
+  const said = new Map<string, { index?: number; total?: number }>()
+  for (const line of lines) {
+    if (line.event !== 'step_started') continue
+    const key = `${String(line['phase'])}/${String(line['stack'])}/${String(line['name'])}/${String(line['order'])}`
+    const index = line['index']
+    const total = line['total']
+    said.set(key, {
+      ...(typeof index === 'number' ? { index } : {}),
+      ...(typeof total === 'number' ? { total } : {}),
+    })
+  }
   return ladder(lines).map((step) => ({
+    ...(said.get(step.key) ?? {}),
     key: step.key,
     name: step.name,
+    ...(typeof step.duration_s === 'number' ? { took: step.duration_s } : {}),
     state: step.status === 'running' ? 'now' : step.status === 'failed' ? 'failed' : 'done',
     reason:
       typeof step.reason === 'object' && step.reason !== null
@@ -131,11 +149,24 @@ export function stepsOf(lines: readonly Line[]): StepRow[] {
   }))
 }
 
-// The step that runs now, its number among the steps so far.
-export function stepNow(steps: readonly StepRow[]): { at: number; name: string } | null {
+// The step that runs now: its number -- the machine's, or among the steps so
+// far -- and of how many, where the machine says the total.
+export function stepNow(
+  steps: readonly StepRow[],
+): { at: number; of: number | null; name: string } | null {
   const at = steps.findIndex((step) => step.state === 'now')
   const step = steps[at]
-  return step === undefined ? null : { at: at + 1, name: step.name }
+  if (step === undefined) return null
+  return { at: step.index ?? at + 1, of: step.total ?? null, name: step.name }
+}
+
+// How far the update is, 0..1, by the machine's "step N of M": the steps
+// before the one that runs, and half of it. Null -- the machine named no
+// total: the bar says only that it goes.
+export function progressOf(steps: readonly StepRow[]): number | null {
+  const now = stepNow(steps)
+  if (now === null || now.of === null || now.of <= 0) return null
+  return Math.min(1, Math.max(0, (now.at - 0.5) / now.of))
 }
 
 // --- the result ---------------------------------------------------------------
@@ -182,13 +213,6 @@ export function resultOf(result: string, steps: readonly StepFact[]): Result {
     return { look: 'nothing', code: NOTHING_NEW, params: {} }
   }
   return { look: 'done', code: null, params: {} }
-}
-
-// --- "Later" of the window "Apply on the server" (Р2) ---------------------------
-// This browser's: the passport's version the person put off -- the window does
-// not open by itself for it again.
-export function laterKey(serverId: string): string {
-  return `panel.apply.later.${serverId}`
 }
 
 // An update the page follows: of what, from and to which version, its run
