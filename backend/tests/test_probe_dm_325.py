@@ -15,7 +15,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import httpx
 
-from app.agent.autoupdate import RefusedError, daily_round, update_now
+from app.agent.autoupdate import busy_round, daily_round, update_now
 from app.agent.models import AutoUpdate
 from app.core.state import Core
 from tests.conftest import execute, query_scalar
@@ -94,7 +94,8 @@ def test_probe_DM_325_a_token_queues_an_update(
     """The token, made with the block, queues ``update`` of its server -- the
     command of "Apply" -- with its branch in the passport first, on behalf of
     its maker; the pair: the block and the address of another server are its
-    own."""
+    own. Changed by DM-325's fix (the dispatcher's word 21.12): the answer
+    names the update's command, ``id``."""
     sid = server(ops_world, age=ops_side.box_public)
     other = server(ops_world, "alpha-test-2", age=ops_side.box_public)
     made = _block(ops_world, sid)
@@ -103,6 +104,7 @@ def test_probe_DM_325_a_token_queues_an_update(
     assert made["branch"] == BRANCH and made["daily_at"] is None
     assert str(made["address"]).endswith(HOOK)
     assert made["last"] == {
+        "id": None,
         "state": "none",
         "reason": None,
         "commit": None,
@@ -115,6 +117,10 @@ def test_probe_DM_325_a_token_queues_an_update(
     assert answer.status_code == 202, answer.text
     said = answer.json()
     assert said["state"] == "running"
+    queued_id = query_scalar(
+        ops_world.url, f"SELECT id::text FROM commands WHERE server_id = '{sid}'"
+    )
+    assert said["id"] == queued_id
     assert (
         said["run_url"].startswith("https://")
         and f"/servers/{sid}/commands/" in said["run_url"]
@@ -183,9 +189,11 @@ def test_probe_DM_325_test_role_alone(ops_world: World, ops_side: OpsSide) -> No
 
 
 def test_probe_DM_325_one_at_a_time(ops_world: World, ops_side: OpsSide) -> None:
-    """A second call while the first is queued, taken or its run holds the box
-    -- "already running", nothing more queued; three writers at once (two
-    calls and the daily round) -- one command, no deadlock."""
+    """A second call while the first is queued or taken -- "already running",
+    nothing more queued; three writers at once (two calls and the daily
+    round) -- one command, no deadlock. Changed by DM-325's fix (the
+    dispatcher's word 21.12): the box's lock held by another verb is no
+    refusal -- the update is queued."""
     sid = server(ops_world, age=ops_side.box_public)
     token = str(_block(ops_world, sid, daily="00:00")["token"])
     execute(
@@ -212,10 +220,11 @@ def test_probe_DM_325_one_at_a_time(ops_world: World, ops_side: OpsSide) -> None
         "machine_version, protocol_version, lock_open_by, journals_without_verdict) "
         f"VALUES ('{sid}', now(), now(), '0.1.28', 1, '[\"r-console\"]', '[]')",
     )
-    assert _hook(ops_world, token).status_code == 409  # the box's lock
+    assert _hook(ops_world, token).status_code == 202  # another verb's lock
     execute(
         ops_world.url,
         f"UPDATE server_states SET lock_open_by = '[]' WHERE server_id = '{sid}'",
+        f"UPDATE commands SET state = 'done' WHERE server_id = '{sid}'",
     )
     execute(
         ops_world.url,
@@ -228,12 +237,11 @@ def test_probe_DM_325_one_at_a_time(ops_world: World, ops_side: OpsSide) -> None
         async with core.sessions() as session, session.begin():
             row = await session.get(AutoUpdate, sid)
             assert row is not None
-            try:
-                await update_now(session, core, row, "token")
-            except RefusedError as refused:
-                assert refused.answer.reason is not None
-                return refused.answer.reason.code
-            return "queued"
+            made = await update_now(session, core, row, "token")
+            if made.queued:
+                return "queued"
+            assert made.answer.reason is not None
+            return made.answer.reason.code
 
     async def race() -> list[object]:
         return list(await asyncio.gather(one(), one(), daily_round(core)))
@@ -296,7 +304,8 @@ def test_probe_DM_325_the_answer_says_state_and_commit(
 ) -> None:
     """``GET`` with the token: running while queued; done with the commit the
     run stood up (nothing new -- the same, green); failed with the machine's
-    code and words of the refused passport, whole."""
+    code and words of the refused passport, whole. Changed by DM-325's fix:
+    ``run_url`` is the command's page, before the run and after."""
     sid = server(ops_world, age=ops_side.box_public)
     token = str(_block(ops_world, sid)["token"])
     assert _hook(ops_world, token, "GET").json()["state"] == "none"
@@ -326,7 +335,7 @@ def test_probe_DM_325_the_answer_says_state_and_commit(
     )
     done = _hook(ops_world, token, "GET").json()
     assert done["state"] == "done" and done["commit"] == commit
-    assert f"/servers/{sid}/runs/" in done["run_url"]
+    assert f"/servers/{sid}/commands/" in done["run_url"]
     assert done["reason"] is None
     _hook(ops_world, token)
     _verdict(
@@ -366,12 +375,22 @@ def test_probe_DM_325_the_answer_says_state_and_commit(
         f"refusal_reason = '{json.dumps(busy)}'::jsonb "
         f"WHERE server_id = '{sid}' AND state = 'queued'",
     )
+    # changed by DM-325's fix (item 5, the dispatcher's word 21.12): the box
+    # busy is no failure -- running while the Panel queues it again; failed
+    # after 30 minutes, in the Panel's words
+    waiting = _hook(ops_world, token, "GET").json()
+    assert waiting["state"] == "running" and waiting["reason"] is None
+    execute(
+        ops_world.url,
+        "UPDATE commands SET requested_at = now() - interval '31 minutes' "
+        f"WHERE server_id = '{sid}' AND state = 'refused'",
+    )
     refused = _hook(ops_world, token, "GET").json()
     assert refused["state"] == "failed"
     assert refused["reason"] == {
         "code": "box-busy",
         "step": None,
-        "words": "the box is busy: starting",
+        "words": "the server was busy for 30 minutes",
     }
     # the agent's own refusal, nothing said by the machine: its code
     _hook(ops_world, token)
@@ -507,3 +526,189 @@ def test_probe_DM_325_declared_lives_on_v0_1_28(
     assert isinstance(card, dict) and card["state"] == "read"
     assert card["fact"] == fact
     assert [verb["name"] for verb in card["fact"]["verbs"]] == ["setrole"]
+
+
+# --- DM-325's fix (21.12): one answer to one update ---------------------------
+
+
+def test_probe_DM_325_fix_one_address_from_queue_to_verdict(
+    ops_world: World, ops_side: OpsSide
+) -> None:
+    """``202`` -> its run begun -> its verdict come: ``id`` and ``run_url``
+    the same in every answer -- the command's page. The pair: a done command
+    whose verdict has not come is ``running``, not ``failed``."""
+    sid = server(ops_world, age=ops_side.box_public)
+    token = str(_block(ops_world, sid)["token"])
+    made = _hook(ops_world, token)
+    assert made.status_code == 202
+    first = made.json()
+    seen = [first]
+    run_id = "2026-12-21T06:00:00Z-ab12"
+    execute(
+        ops_world.url,
+        f"INSERT INTO runs (run_id, server_id, command_id) VALUES "
+        f"('{run_id}', '{sid}', '{first['id']}')",
+        f"UPDATE commands SET state = 'taken', taken_at = now(), run_id = '{run_id}' "
+        f"WHERE id = '{first['id']}'",
+    )
+    seen.append(_hook(ops_world, token, "GET").json())
+    execute(
+        ops_world.url, f"UPDATE commands SET state = 'done' WHERE id = '{first['id']}'"
+    )
+    pending = _hook(ops_world, token, "GET").json()
+    assert pending["state"] == "running" and pending["reason"] is None
+    seen.append(pending)
+    body = {
+        "run_id": run_id,
+        "verb": "update",
+        "result": "green",
+        "finished": "2026-12-21T06:03:00Z",
+        "steps": [],
+    }
+    execute(
+        ops_world.url,
+        "INSERT INTO verdicts (run_id, server_id, body, envelope_signature, "
+        f"verified, signed_on_send, report_llm) VALUES ('{run_id}', '{sid}', "
+        f"$${json.dumps(body)}$$::jsonb, 'sig', true, false, '')",
+    )
+    done = _hook(ops_world, token, "GET").json()
+    assert done["state"] == "done"
+    seen.append(done)
+    assert {(said["id"], said["run_url"]) for said in seen} == {
+        (
+            first["id"],
+            f"https://panel.example.test/servers/{sid}/commands/{first['id']}",
+        )
+    }
+
+
+def test_probe_DM_325_fix_another_command_is_no_refusal(
+    ops_world: World, ops_side: OpsSide
+) -> None:
+    """A ``declared`` going (the server's page read) and the box's lock held
+    by it -- the update is queued, ``202``. The pair: an update going --
+    ``409`` with its ``id``, and ``GET`` says it running, the same ``id``."""
+    sid = server(ops_world, age=ops_side.box_public)
+    token = str(_block(ops_world, sid)["token"])
+    execute(
+        ops_world.url,
+        "INSERT INTO server_states (server_id, last_heartbeat_at, measured_at, "
+        "machine_version, protocol_version, lock_open_by, journals_without_verdict) "
+        f"VALUES ('{sid}', now(), now(), '0.1.30', 1, '[\"r-declared\"]', '[]')",
+    )
+    reading = ops_world.call("super", "POST", f"{API}/{sid}/declared", {"ref": "main"})
+    assert isinstance(reading, dict) and reading["state"] == "reading"
+    execute(
+        ops_world.url,
+        "UPDATE commands SET state = 'taken', taken_at = now() "
+        f"WHERE server_id = '{sid}' AND verb = 'declared'",
+    )
+    queued = _hook(ops_world, token)
+    assert queued.status_code == 202, queued.text
+    going = queued.json()
+    again = _hook(ops_world, token)
+    assert again.status_code == 409
+    said = again.json()
+    assert (said["id"], said["state"], said["run_url"]) == (
+        going["id"],
+        "running",
+        going["run_url"],
+    )
+    assert said["reason"]["code"] == "already-running"
+    read = _hook(ops_world, token, "GET").json()
+    assert (read["id"], read["state"]) == (going["id"], "running")
+
+
+def test_probe_DM_325_fix_a_person_s_update_is_the_answer(
+    ops_world: World, ops_side: OpsSide
+) -> None:
+    """An update a person queued ("Apply") going: the token's call is ``409``
+    with that update, and the token's ``GET`` follows it to its verdict. The
+    pair: once it is done, a call queues anew -- ``202``, another ``id``."""
+    sid = server(ops_world, age=ops_side.box_public)
+    token = str(_block(ops_world, sid)["token"])
+    applied = ops_world.call(
+        "super",
+        "POST",
+        f"{API}/{sid}/passport/apply",
+        {"confirmed": True},
+        expect=201,
+    )
+    assert isinstance(applied, dict)
+    refused = _hook(ops_world, token)
+    assert refused.status_code == 409
+    assert refused.json()["id"] == applied["id"]
+    assert _hook(ops_world, token, "GET").json()["id"] == applied["id"]
+    execute(
+        ops_world.url,
+        f"UPDATE commands SET state = 'expired' WHERE id = '{applied['id']}'",
+    )
+    expired = _hook(ops_world, token, "GET").json()
+    assert (expired["id"], expired["state"]) == (applied["id"], "failed")
+    anew = _hook(ops_world, token)
+    assert anew.status_code == 202 and anew.json()["id"] != applied["id"]
+
+
+def test_probe_DM_325_fix_the_box_busy_is_tried_again(
+    ops_world: World, ops_side: OpsSide
+) -> None:
+    """The box refused the update ``box-busy``: ``running``, the same ``id``;
+    a minute after, the Panel queues the same command again; its run green --
+    ``done``, the same ``id``. The pairs: before the minute -- not yet; 30
+    minutes from the call -- no more, ``failed``; another update queued
+    meanwhile -- it waits."""
+    sid = server(ops_world, age=ops_side.box_public)
+    token = str(_block(ops_world, sid)["token"])
+    first = _hook(ops_world, token).json()
+    busy = {"refused": "box-busy", "holder_unread": "starting", "processes": []}
+
+    def refuse(command_id: str, minutes_ago: int) -> None:
+        execute(
+            ops_world.url,
+            "UPDATE commands SET state = 'refused', refusal = 'refused-before-run', "
+            f"refusal_reason = '{json.dumps(busy)}'::jsonb, "
+            f"taken_at = now() - interval '{minutes_ago} minutes' "
+            f"WHERE id = '{command_id}'",
+        )
+
+    core = _core(ops_world)
+    portal = ops_world.client.portal
+    assert portal is not None
+    refuse(first["id"], 0)
+    said = _hook(ops_world, token, "GET").json()
+    assert (said["id"], said["state"]) == (first["id"], "running")
+    assert portal.call(busy_round, core) == []  # not a minute yet
+    refuse(first["id"], 2)
+    again = portal.call(busy_round, core)
+    assert [str(found) for found in again] == [first["id"]]
+    assert _commands(ops_world, sid) == [
+        {"verb": "update", "args": {}, "state": "queued"}
+    ]
+    _verdict(ops_world, sid, "green", [])
+    done = _hook(ops_world, token, "GET").json()
+    assert (done["id"], done["state"], done["run_url"]) == (
+        first["id"],
+        "done",
+        first["run_url"],
+    )
+    # 30 minutes from the call: no more
+    second = _hook(ops_world, token).json()
+    assert second["id"] != first["id"]
+    refuse(second["id"], 2)
+    execute(
+        ops_world.url,
+        "UPDATE commands SET requested_at = now() - interval '30 minutes' "
+        f"WHERE id = '{second['id']}'",
+    )
+    assert portal.call(busy_round, core) == []
+    said = _hook(ops_world, token, "GET").json()
+    assert said["state"] == "failed" and said["id"] == second["id"]
+    # another update queued meanwhile: the refused one waits
+    third = _hook(ops_world, token).json()
+    refuse(third["id"], 2)
+    ops_world.call(
+        "super", "POST", f"{API}/{sid}/passport/apply", {"confirmed": True}, expect=201
+    )
+    assert portal.call(busy_round, core) == []
+    waits = _hook(ops_world, token, "GET").json()
+    assert (waits["id"], waits["state"]) == (third["id"], "running")

@@ -314,9 +314,10 @@ async def worker(core: Core, wake: asyncio.Event) -> None:
             )
         # DM-325: the daily updates of test servers whose time has come
         try:
-            from app.agent.autoupdate import daily_round
+            from app.agent.autoupdate import busy_round, daily_round
 
             await daily_round(core)
+            await busy_round(core)  # DM-325's fix: the box busy -- again
         except asyncio.CancelledError:
             raise
         except Exception as error:

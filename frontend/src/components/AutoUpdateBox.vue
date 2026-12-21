@@ -23,6 +23,8 @@ interface Answer {
   reason: { code: string; step: string | null; words: string } | null
   commit: string | null
   run_url: string | null
+  // DM-325's fix: the update's command -- one address from queue to verdict
+  id?: string | null
 }
 interface Block {
   token: string
