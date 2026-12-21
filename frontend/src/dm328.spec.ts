@@ -142,25 +142,36 @@ function changes(extra: Record<string, unknown> = {}) {
   return { version: 7, applied: 7, state: 'applied', changes: [], running: null, ...extra }
 }
 
-async function card(answers: Record<string, unknown> = {}, server: unknown = head()) {
-  return page(ServerView, { serverId: 's1' }, me(), {
-    [`GET ${P}`]: server,
-    [`GET ${P}/runs`]: [],
-    [`GET ${P}/commands`]: [],
-    [`GET ${P}/verbs`]: [],
-    [`GET ${P}/passport`]: passport(),
-    [`GET ${P}/passport/changes`]: changes(),
-    [`POST ${P}/declared`]: { ref: 'v1.0.0', state: 'read', fact: FACT, run_id: 'r1' },
-    [`PUT ${P}/passport/field`]: { version: 8 },
-    [`PUT ${P}/passport/secret`]: { version: 8 },
-    ...answers,
-  })
+async function card(
+  answers: Record<string, unknown> = {},
+  server: unknown = head(),
+  at = '/projects',
+) {
+  return page(
+    ServerView,
+    { serverId: 's1' },
+    me(),
+    {
+      [`GET ${P}`]: server,
+      [`GET ${P}/runs`]: [],
+      [`GET ${P}/commands`]: [],
+      [`GET ${P}/verbs`]: [],
+      [`GET ${P}/passport`]: passport(),
+      [`GET ${P}/passport/changes`]: changes(),
+      [`POST ${P}/declared`]: { ref: 'v1.0.0', state: 'read', fact: FACT, run_id: 'r1' },
+      [`PUT ${P}/passport/field`]: { version: 8 },
+      [`PUT ${P}/passport/secret`]: { version: 8 },
+      ...answers,
+    },
+    at,
+  )
 }
 
-// the server's page with its card "Server" opened: `declared` is read then
+// the server's page with its card "Server" opened: `declared` is read then.
+// Changed by DM-344 (Р1, п.3, Р4): the keys are the passport's tab -- the
+// page opened on it, `declared` read as the tab opens
 async function opened(answers: Record<string, unknown> = {}) {
-  const found = await card(answers)
-  await found.wrapper.get('[data-test="fold-server"]').trigger('click')
+  const found = await card(answers, head(), '/servers/s1?tab=passport')
   await flushPromises()
   return found
 }
@@ -173,6 +184,7 @@ afterEach(() => window.localStorage.clear())
 
 describe('DM-328', () => {
   it('test_probe_DM_328_key_in_its_card', async () => {
+    // changed by DM-344 (Р1, п.3): the keys are the passport's tab (opened)
     // Each key in the card of its stack: a parameter and a secret of the
     // product's and of the service's, the product's version; a domain by the
     // stack `declared` gives it; the brand's package; the server's own. The
@@ -196,11 +208,13 @@ describe('DM-328', () => {
     expect(keysOf('server')).toEqual(['field-domains.frontend'])
     expect(keysOf('brand')).toEqual(['field-packages.skin'])
     // each card is the component's own
-    expect(wrapper.find('[data-test="comp-pay"] [data-test="keys-pay"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="comp-brand"] [data-test="keys-brand"]').exists()).toBe(true)
+    // changed by DM-344 (Р1, п.3): each in the block of its part on the tab
+    expect(wrapper.find('[data-test="block-pay"] [data-test="keys-pay"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="block-brand"] [data-test="keys-brand"]').exists()).toBe(true)
   })
 
   it('test_probe_DM_328_one_option_two_cards', async () => {
+    // changed by DM-344 (Р1, п.3): the keys are the passport's tab (opened)
     // An option whose every key is of one stack, not the product's, is a
     // switch in that stack's card and in "Server" -- one field: a switch in
     // either sends `options` whole. The pair: an option of the product's keys
@@ -245,6 +259,7 @@ describe('DM-328', () => {
   })
 
   it('test_probe_DM_328_dict_row_alone', async () => {
+    // changed by DM-344 (Р1, п.3): the keys are the passport's tab (opened)
     // A secret whose value is a JSON object: its rows; a row replaced,
     // removed or added alone -- each save carries every other key as it was,
     // in its order. The pair: a key that is there is no new one.
@@ -285,6 +300,7 @@ describe('DM-328', () => {
   })
 
   it('test_probe_DM_328_not_an_object_warned', async () => {
+    // changed by DM-344 (Р1, п.3): the keys are the passport's tab (opened)
     // The whole text of a dictionary typed as no JSON object: warned large,
     // saved all the same. The pairs: a JSON object -- no warning; a plain
     // secret -- no rows, no warning.
@@ -310,6 +326,7 @@ describe('DM-328', () => {
 
 describe('DM-328 fix', () => {
   it('test_probe_DM_328_param_dict_row_alone', async () => {
+    // changed by DM-344 (Р1, п.3): the keys are the passport's tab (opened)
     // A parameter whose value is a JSON object: the same rows as a secret's --
     // a row replaced or removed alone, every other key as it was; the whole
     // text, no object -- warned large, saved all the same. The pair: a plain
@@ -428,6 +445,11 @@ describe('DM-326', () => {
     // a service the passport holds says so; the lock that reached the
     // passport's version -- the card says it is removed. The pair: no "↑" for
     // a person without `update`.
+    // changed by DM-344 (п.4, Р3): the part's Update is its tile's -- its
+    // window offers the newest and the one that runs, the newest chosen;
+    // pressed, the version goes into the passport and the passport is applied,
+    // one command, the window saying only this part changes; the field on the
+    // passport's tab
     const update: Button = {
       verb: 'update',
       preset: {},
@@ -440,44 +462,37 @@ describe('DM-326', () => {
     }
     const held = head()
     held.components.services = [
-      { stack: 'pay', release: 'v0.9.0', locked: 'v0.8.0', tried: true, by_passport: true },
+      {
+        stack: 'pay',
+        release: 'v0.9.0',
+        locked: 'v0.8.0',
+        tried: true,
+        by_passport: true,
+        newest: '0.9.1',
+      },
     ] as unknown as typeof held.components.services
-    const pending = changes({
-      applied: 6,
-      state: 'pending',
-      changes: [
-        { component: 'service pay', now: 'v0.8.0', will: 'v0.9.0' },
-        { component: 'product', now: 'v1.0.0', will: 'v1.1.0' },
-      ],
-      reached: { shop: '2.0.0' },
-    })
-    // what applying changes: nothing before the save, the two lines after it
-    let saved = false
     const { wrapper, asked } = await card(
       {
         [`GET ${P}/verbs`]: [update],
-        [`GET ${P}/passport/changes`]: () =>
-          new Response(JSON.stringify(saved ? pending : changes({ reached: {} }))),
-        [`PUT ${P}/passport/field`]: () => {
-          saved = true
-          return new Response(JSON.stringify({ version: 8 }))
-        },
+        [`GET ${P}/passport/changes`]: changes({ reached: {} }),
+        [`POST ${P}/passport/apply`]: { id: 'c1', verb: 'update', state: 'queued', run_id: null },
       },
       held,
     )
     expect(wrapper.get('[data-test="comp-pay"]').text()).toContain('held by the passport')
     await wrapper.get('[data-test="button-update-pay"]').trigger('click')
-    await wrapper.get('[data-test="dialog-field"]').setValue('0.9.0')
-    const answers = asked
-    await wrapper.get('[data-test="dialog-confirm"]').trigger('click')
     await flushPromises()
-    expect(puts(answers, `${P}/passport/field`)).toEqual([
-      { base: 7, path: ['services', 'pay', 'version'], value: '0.9.0' },
+    expect(wrapper.get('[data-test="version-newest"]').text()).toContain('0.9.1')
+    expect(wrapper.get('[data-test="version-current"]').text()).toContain('v0.9.0')
+    expect(wrapper.get('[data-test="update-part-only"]').text()).toContain('Only pay changes')
+    await wrapper.get('[data-test="update-go"]').trigger('click')
+    await flushPromises()
+    expect(puts(asked, `${P}/passport/field`)).toEqual([
+      { base: 7, path: ['services', 'pay', 'version'], value: '0.9.1' },
     ])
-    expect(wrapper.find('[data-test="apply-window"]').exists()).toBe(true)
-    const rows = wrapper.findAll('[data-test^="change-"]').map((r) => r.attributes('data-test'))
-    expect(rows).toEqual(['change-service pay'])
-    expect(wrapper.get('[data-test="apply-also"]').text()).toContain('1 more')
+    expect(
+      asked.filter((a) => a.method === 'POST' && a.path === `${P}/passport/apply`),
+    ).toHaveLength(1)
     const fresh = await card(
       {
         [`GET ${P}/passport`]: passport({
@@ -487,13 +502,20 @@ describe('DM-326', () => {
       },
       held,
     )
-    expect(
-      fresh.wrapper
-        .find('[data-test="keys-pay"] [data-test="field-services.pay.version"]')
-        .exists(),
-    ).toBe(true)
     expect(fresh.wrapper.get('[data-test="pin-dropped-shop"]').text()).toContain('2.0.0')
     expect(fresh.wrapper.find('[data-test="pin-dropped-pay"]').exists()).toBe(false)
     expect(fresh.wrapper.find('[data-test="button-update-pay"]').exists()).toBe(false)
+    const tab = await card(
+      {
+        [`GET ${P}/passport`]: passport({
+          fields: [...passport().fields, { path: ['services', 'pay', 'version'], value: '0.9.0' }],
+        }),
+      },
+      held,
+      '/servers/s1?tab=passport',
+    )
+    expect(
+      tab.wrapper.find('[data-test="keys-pay"] [data-test="field-services.pay.version"]').exists(),
+    ).toBe(true)
   })
 })

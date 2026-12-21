@@ -7,7 +7,7 @@ import { wanted, type Shown } from './passport'
 import type { Button } from './server'
 import type { Me } from './stores/me'
 import { page } from './testing'
-import PassportView from './views/PassportView.vue'
+import PassportView from './components/PassportTab.vue'
 import ServerView from './views/ServerView.vue'
 
 // Probes of DM-325, DM-312 (reopened) and the rest of DM-323, the page's

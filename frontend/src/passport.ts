@@ -170,6 +170,10 @@ export interface DeclaredFact {
   asked: { stack: string; key: string; when: string | null }[]
   params: { stack: string; key: string; when: string | null }[]
   verbs: ProductVerb[]
+  // DM-344 (the machine v0.1.32): each service of the ref's lock the box
+  // installs -- the version the lock pins, the one the box runs (null --
+  // none), without `v`; a box before it says nothing (absent or null)
+  services?: { stack: string; locked: string; installed: string | null }[] | null
 }
 
 export interface Declared {

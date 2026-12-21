@@ -6,7 +6,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
 import AddServerView from '../views/AddServerView.vue'
-import PassportView from '../views/PassportView.vue'
+import PassportView from '../components/PassportTab.vue'
 import ProjectView from '../views/ProjectView.vue'
 import RunView from '../views/RunView.vue'
 import ServerView from '../views/ServerView.vue'
@@ -119,11 +119,23 @@ const OFF_FORM: [string, string][] = [
 
 // The same screens at a path of the form: the first request of each is its
 // own -- the pair that says the list above is not green by asking nothing.
-const OF_THE_FORM: [string, string, string][] = [
-  ['server', `/servers/${U}`, `${API}/api/v1/servers/${U}`],
-  ['passport', `/servers/${U}/passport`, `${API}/api/v1/servers/${U}`],
-  ['run', `/servers/${U}/runs/${RUN}`, `${API}/api/v1/servers/${U}/runs/${RUN}`],
-  ['project', `/projects/${P}`, `${API}/api/v1/projects/${P}`],
+// changed by DM-344 (Р1): the old address of the passport leads to its tab,
+// `/servers/<id>?tab=passport` -- the passport asks its own as before
+const OF_THE_FORM: [string, string, string, string][] = [
+  ['server', `/servers/${U}`, `${API}/api/v1/servers/${U}`, `/servers/${U}`],
+  [
+    'passport',
+    `/servers/${U}/passport`,
+    `${API}/api/v1/servers/${U}`,
+    `/servers/${U}?tab=passport`,
+  ],
+  [
+    'run',
+    `/servers/${U}/runs/${RUN}`,
+    `${API}/api/v1/servers/${U}/runs/${RUN}`,
+    `/servers/${U}/runs/${RUN}`,
+  ],
+  ['project', `/projects/${P}`, `${API}/api/v1/projects/${P}`, `/projects/${P}`],
 ]
 
 describe('probe DM-210: a path off its form reaches no API', () => {
@@ -133,11 +145,11 @@ describe('probe DM-210: a path off its form reaches no API', () => {
     expect(window.location.pathname).toBe('/')
   })
 
-  it.each(OF_THE_FORM)('the pair: %s asks its own', async (_name, path, first) => {
+  it.each(OF_THE_FORM)('the pair: %s asks its own', async (_name, path, first, at) => {
     const { asked } = await started(path)
     expect(asked.slice(0, 2)).toEqual(['/config.json', `${API}/api/v1/me`])
     expect(asked).toContain(first)
-    expect(window.location.pathname).toBe(path)
+    expect(window.location.pathname + window.location.search).toBe(at)
   })
 
   it('the pair: a run opens its stream at its own address', async () => {

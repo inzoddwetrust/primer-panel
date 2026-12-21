@@ -1,8 +1,8 @@
 // The pages of the Panel: the sign-in and the person (DM-151); the projects,
 // a project and the superadmin's admins (DM-152); the fleet (DM-154); a
 // server's card (DM-155); a run (DM-156); a new server (DM-157); a server's
-// passport (DM-158). The screens of the fleet,
-// the server, the run and the passport come with their cards.
+// passport (DM-158) -- a tab of the server's page since DM-344. The screens
+// of the fleet, the server and the run come with their cards.
 //
 // The guard (src/main.ts, `guard`) loads the person for every page but the
 // sign-in; no session (401) -- the sign-in; the superadmin's page to anybody
@@ -25,7 +25,6 @@ import CommandView from './views/CommandView.vue'
 import FleetView from './views/FleetView.vue'
 import LoginView from './views/LoginView.vue'
 import MeView from './views/MeView.vue'
-import PassportView from './views/PassportView.vue'
 import ProjectView from './views/ProjectView.vue'
 import PeopleView from './views/PeopleView.vue'
 import ProjectsView from './views/ProjectsView.vue'
@@ -49,12 +48,16 @@ export function createPanelRouter(history: RouterHistory) {
       { path: '/me', name: 'me', component: MeView },
       // A server's card (DM-155)
       { path: SERVER, name: 'server', component: ServerView, props: true },
-      // A server's passport (DM-158)
+      // A server's passport (DM-158) -- changed by DM-344 (Р1): a tab of the
+      // server's page; its old address leads there, the name stays
       {
         path: `${SERVER}/passport`,
         name: 'passport',
-        component: PassportView,
-        props: true,
+        redirect: (to) => ({
+          name: 'server',
+          params: to.params,
+          query: { ...to.query, tab: 'passport' },
+        }),
       },
       // A run (DM-156)
       {

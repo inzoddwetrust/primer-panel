@@ -7,11 +7,11 @@
 // with "Remove". "Server" holds the server's fields, the domains of the
 // product, the options, the TLS and the checks of the machine; an option that
 // switches a stack on is a switch in that stack's card too -- the same field.
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CopyButton from './CopyButton.vue'
 import LiveButton from './LiveButton.vue'
-import { usePassportEdit } from '../passportEdit'
+import { ROLE_OPEN, usePassportEdit } from '../passportEdit'
 import { BRAND, SERVER, cardOfField, cardOfWanted, optionStacks } from '../cards'
 import { dotted, ruleOf, shown, spaced, textOf, type Field } from '../passport'
 
@@ -72,15 +72,9 @@ function toggleOption(name: string, on: boolean): Promise<boolean> {
   return edit.putOptions(on ? now.filter((o) => o !== name) : [...now, name])
 }
 
-function word(field: Field): string {
-  const key = `passport.f.${field.path.join('_')}`
-  return te(key) ? t(key) : dotted(field.path)
-}
-
-function hint(field: Field): string {
-  const key = `passport.h.${field.path.join('_')}`
-  return te(key) ? t(key) : ''
-}
+// changed by DM-344 (the owner's word 21.12): a key is named as the passport
+// names it -- no word of the Panel's in its place
+const roleOpen = inject(ROLE_OPEN, null)
 
 // a field's key as the card says it: a parameter without `params.<stack>`
 function keyOf(field: Field): string {
@@ -127,10 +121,7 @@ function changeable(field: Field): boolean {
       :data-test="`field-${dotted(field.path)}`"
     >
       <span class="k"
-        ><code>{{ keyOf(field) }}</code
-        ><span v-if="word(field) !== dotted(field.path)" class="mu">
-          · {{ word(field) }}</span
-        ></span
+        ><code>{{ keyOf(field) }}</code></span
       >
       <span class="sec">
         <span class="val mono">{{ valueText(field) }}</span>
@@ -147,6 +138,16 @@ function changeable(field: Field): boolean {
         >
           {{ t('passport.edit') }}
         </button>
+        <!-- DM-344: the role -- "Edit" for the owner alone -->
+        <button
+          v-if="roleOpen?.may.value && dotted(field.path) === 'server.role'"
+          type="button"
+          class="btn"
+          data-test="role-open"
+          @click="roleOpen?.open()"
+        >
+          {{ t('passport.edit') }}
+        </button>
         <button
           v-if="edit.editable.value && notRead.has(dotted(field.path))"
           type="button"
@@ -160,7 +161,6 @@ function changeable(field: Field): boolean {
           t(`passport.rule.${ruleOf(passport, field.path)}`)
         }}</span>
       </span>
-      <small v-if="hint(field)">{{ hint(field) }}</small>
     </div>
 
     <!-- the options: one field, a switch each -->

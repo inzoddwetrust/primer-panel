@@ -8,7 +8,7 @@ import { spaced, unread, wanted, type DeclaredFact, type Shown } from './passpor
 import type { Button } from './server'
 import type { Me } from './stores/me'
 import { page } from './testing'
-import PassportView from './views/PassportView.vue'
+import PassportView from './components/PassportTab.vue'
 import ProjectsView from './views/ProjectsView.vue'
 import ServerView from './views/ServerView.vue'
 
@@ -145,40 +145,55 @@ async function passportPage(answers: Record<string, unknown> = {}, who: Me = me(
 // Changed by DM-328 (Р1, the dispatcher's answer 20.12): the keys of the
 // passport are edited on the server's page, each in the card of its
 // component -- the probes of the keys read that page, its "Server" opened
-// (what the version declares is read then).
+// (what the version declares is read then). Changed by DM-344 (п.3, Р1,
+// Р4): the keys are the passport's tab -- the page opened on it, what the
+// version declares read as the tab opens.
 async function keysPage(answers: Record<string, unknown> = {}) {
-  const found = await card(head(), {
-    [`GET ${P}/passport`]: passport(),
-    [`POST ${P}/declared`]: { ref: 'main', state: 'read', fact: FACT, run_id: 'r1' },
-    [`PUT ${P}/passport/field`]: { version: 8 },
-    [`PUT ${P}/passport/secret`]: { version: 8 },
-    [`POST ${P}/passport/remove`]: { version: 8 },
-    [`GET ${P}/passport/changes`]: {
-      version: 7,
-      applied: 7,
-      state: 'applied',
-      changes: [],
-      running: null,
+  const found = await card(
+    head(),
+    {
+      [`GET ${P}/passport`]: passport(),
+      [`POST ${P}/declared`]: { ref: 'main', state: 'read', fact: FACT, run_id: 'r1' },
+      [`PUT ${P}/passport/field`]: { version: 8 },
+      [`PUT ${P}/passport/secret`]: { version: 8 },
+      [`POST ${P}/passport/remove`]: { version: 8 },
+      [`GET ${P}/passport/changes`]: {
+        version: 7,
+        applied: 7,
+        state: 'applied',
+        changes: [],
+        running: null,
+      },
+      ...answers,
     },
-    ...answers,
-  })
-  await found.wrapper.get('[data-test="fold-server"]').trigger('click')
+    '/servers/s1?tab=passport',
+  )
   await flushPromises()
   return found
 }
 
-async function card(server: unknown = head(), answers: Record<string, unknown> = {}) {
-  return page(ServerView, { serverId: 's1' }, me(), {
-    [`GET ${P}`]: server,
-    [`GET ${P}/runs`]: [],
-    [`GET ${P}/commands`]: [],
-    [`GET ${P}/verbs`]: [button('verb', 'ask'), button('update')],
-    [`GET ${P}/key-wait`]: null,
-    [`GET ${P}/backups`]: { store: true, own: [], others: [] },
-    [`GET ${P}/declared`]: { ref: 'v1.2.0', state: 'read', fact: FACT, run_id: 'r1' },
-    [`POST ${P}/commands`]: { id: COMMAND, state: 'queued', run_id: null },
-    ...answers,
-  })
+async function card(
+  server: unknown = head(),
+  answers: Record<string, unknown> = {},
+  at = '/projects',
+) {
+  return page(
+    ServerView,
+    { serverId: 's1' },
+    me(),
+    {
+      [`GET ${P}`]: server,
+      [`GET ${P}/runs`]: [],
+      [`GET ${P}/commands`]: [],
+      [`GET ${P}/verbs`]: [button('verb', 'ask'), button('update')],
+      [`GET ${P}/key-wait`]: null,
+      [`GET ${P}/backups`]: { store: true, own: [], others: [] },
+      [`GET ${P}/declared`]: { ref: 'v1.2.0', state: 'read', fact: FACT, run_id: 'r1' },
+      [`POST ${P}/commands`]: { id: COMMAND, state: 'queued', run_id: null },
+      ...answers,
+    },
+    at,
+  )
 }
 
 function posts(asked: { method: string; path: string; body: unknown }[], path: string) {
@@ -228,6 +243,7 @@ describe('DM-323', () => {
   })
 
   it('test_probe_DM_323_the_fields_of_the_version_in_the_passport', async () => {
+    // changed by DM-344 (Р1, п.3): the keys are the passport's tab (keysPage)
     // What the version declares and the passport lacks: empty, "Set"; what it
     // does not read: marked, "Remove" (asked in a window). Changed by DM-328
     // (Р1): in the cards of the server's page.
@@ -333,6 +349,7 @@ describe('DM-323', () => {
   })
 
   it('test_probe_DM_323_a_spaced_secret_is_kept_and_warned', async () => {
+    // changed by DM-344 (Р1, п.3): the keys are the passport's tab (keysPage)
     // A value with a space, a tab or a line break: warned in its window and on
     // the page, sent as typed -- never refused. Changed by DM-328 (Р1): the
     // secret in the card of its stack.
@@ -444,6 +461,7 @@ describe('DM-323', () => {
   })
 
   it('test_probe_DM_323_checks_switch_policies', async () => {
+    // changed by DM-344 (Р1, п.3): the keys are the passport's tab (keysPage)
     // changed by DM-328 (Р1): the checks are switches of the card "Server"
     const { wrapper, asked } = await keysPage()
     const checks = wrapper.get('[data-test="checks"]')
@@ -512,6 +530,7 @@ describe('DM-323', () => {
   })
 
   it('test_probe_DM_323_the_rest_of_the_list', async () => {
+    // changed by DM-344 (Р1, п.3, п.4): the keys -- the passport's tab; the update -- its window
     // Keys as they are; "needs attention" says what; "Back up now"; the Panel
     // restarting is a line, not a broken page; the product's "↑" offers the
     // repository's tags now.
@@ -569,10 +588,12 @@ describe('DM-323', () => {
     })
     await prod.wrapper.get('[data-test="button-update-shop"]').trigger('click')
     await flushPromises()
+    // changed by DM-344 (п.4): the window of the update -- the newest of the
+    // repository's tags now chosen, the one that runs said so
     const choices = prod.wrapper
-      .findAll('[data-test^="choice-"]')
-      .map((c) => c.attributes('data-test'))
-    expect(choices).toEqual(['choice-v1.2.1', 'choice-v1.1.0'])
+      .findAll('[data-test^="version-"]')
+      .map((c) => `${c.attributes('data-test')} ${c.find('b').text()}`)
+    expect(choices).toEqual(['version-newest v1.2.1', 'version-current v1.1.0'])
   })
 })
 

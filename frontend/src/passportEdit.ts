@@ -106,6 +106,10 @@ export const PASSPORT_EDIT: InjectionKey<PassportEdit> = Symbol('passport-edit')
 // DM-328: a card opened -- what the version declares is read then, not with
 // every visit of the page
 export const CARD_OPENED: InjectionKey<() => void> = Symbol('card-opened')
+// DM-344: "Edit" of the role -- the owner's alone (DM-158, DM-221): given by
+// the passport's tab when the person may change it
+export const ROLE_OPEN: InjectionKey<{ may: ComputedRef<boolean>; open: () => void }> =
+  Symbol('role-open')
 
 export function usePassportEdit(): PassportEdit {
   const found = inject(PASSPORT_EDIT)

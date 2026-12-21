@@ -216,7 +216,12 @@
     "commands_unread": "The product commands of {ref} are not read yet.",
     "commands_read": "Read them",
     "commands_reading": "Reading the product commands of {ref}…",
-    "commands_unavailable": "The product commands of {ref} cannot be read: the machine of this server has no “declared” yet."
+    "commands_unavailable": "The product commands of {ref} cannot be read: the machine of this server has no “declared” yet.",
+    "tab": {
+      "overview": "Overview",
+      "passport": "Passport"
+    },
+    "product_commands_lead": "Commands {product} gives this server. The answer shows on screen."
   },
   "run": {
     "status": {
@@ -305,7 +310,7 @@
       "keep_releases": "1 removes the directory of the previous release: a rollback fetches its sources again."
     },
     "heading": "The passport of {name}",
-    "lead": "All the server knows of itself: what stands on it, its addresses, settings and keys.",
+    "lead": "Everything this server is set up with. Change a value — the Panel asks once to apply it on the server.",
     "on": "on",
     "off": "off",
     "editing": "The new value:",
@@ -317,20 +322,6 @@
       "params": "Parameters",
       "packages": "Packages",
       "checks": "Checks of the machine"
-    },
-    "f": {
-      "server_name": "Name",
-      "server_role": "Purpose",
-      "product_ref": "Product version",
-      "domains_frontend": "Site",
-      "domains_api": "API",
-      "options": "Turned on",
-      "policies_backup_enabled": "Backups every day"
-    },
-    "h": {
-      "server_role": "Only people with the right \"Roll-out: prod\" roll out to production. The owner changes the purpose, by the passport's file.",
-      "product_ref": "What to install at the next roll-out.",
-      "domains_api": "The certificates of the addresses are issued and renewed by themselves."
     },
     "tls": {
       "cert": "Certificate",
@@ -403,8 +394,8 @@
       "not_object": "This text is not a JSON object. The product may not read it — save it only if it is meant so.",
       "value": "Value"
     },
-    "keys_on_server": "The keys of the passport are edited on the server's page, each in the card of its component.",
-    "to_keys": "To the keys →"
+    "block_server": "Name, role, addresses, languages",
+    "block_product": "The product"
   },
   "key": {
     "state": {
@@ -1083,6 +1074,10 @@
     "stood": {
       "title": "It stands already, nothing changed",
       "text": "The server already stood as asked: the machine changed nothing."
+    },
+    "nothing_new": {
+      "title": "Nothing new",
+      "text": "The version asked for already runs on the server: nothing was changed."
     }
   },
   "config_details": "Technical details",
@@ -1346,14 +1341,16 @@
     "nothing": "Nothing differs from what the server runs: applying makes it take the passport again.",
     "go": "Apply on the server",
     "later": "Later",
-    "pending": "The passport (version {n}) is saved and not applied on the server.",
     "saved": "Apply on the server →",
     "no_passport": "The server has no passport in the Panel yet.",
     "running": "The server is applying its passport.",
     "applying": "Applying…",
     "by_lock": "the lock of the new version",
     "lower": "Applying puts these below the version that runs now: {list}.",
-    "also": "Applying takes the whole passport: {n} more change(s) go with it."
+    "also": "Applying takes the whole passport: {n} more change(s) go with it.",
+    "apply": "Apply",
+    "not_applied_one": "1 change not applied",
+    "not_applied_many": "{n} changes not applied"
   },
   "restart": {
     "note": "The Panel is restarting — back in a minute."
@@ -1421,5 +1418,43 @@
     "unknown": "The service did not answer: its warnings are not known.",
     "window": "New warnings of the server's services",
     "seen": "Seen"
+  },
+  "update": {
+    "open": "Update",
+    "title": "Update {name}",
+    "going_title": "Updating {name} to {to}",
+    "newest": "the newest",
+    "now": "on the server now",
+    "part_now": "On the server now · comes with {product}",
+    "branch": "Newest on {branch}",
+    "branch_note": "Test servers only · what developers merged",
+    "comes": "Comes with it",
+    "stays": "stays as it is",
+    "back": "{name} would go back from {from} to {to}",
+    "back_why": "You updated {name} by itself. {version} comes with an older one, and its data can't go back.",
+    "keep": "Keep {name} {version}",
+    "part_only": "Only {name} changes. {product} and every other part stay as they are. On a test server a part can go ahead of the product. When a {product} release brings this version or a newer one, {name} simply follows {product} again.",
+    "go": "Update to {version}",
+    "go_part": "Update {name} to {version}",
+    "hide": "Hide",
+    "step_now": "now",
+    "waits": "waiting for the server",
+    "may_hide": "You can close this window: the update goes on, and the card shows how far it is.",
+    "card_going": "Updating",
+    "card_step": "step {n}",
+    "watch": "Watch",
+    "roll_back": "Roll back",
+    "again": "Try again",
+    "stopped": "The update to {to} stopped",
+    "nothing_changed": "Nothing changed — {version} still works.",
+    "no_reason": "The server did not say why.",
+    "done": "Updated",
+    "nothing_new": "Nothing new — {version} already runs.",
+    "is_out": "{version} is out",
+    "is_out_part": "{version} is out",
+    "up_to_date": "Up to date",
+    "follows": "comes with {product} releases",
+    "newer_code": "Newer code is out",
+    "add_setting": "Add the setting"
   }
 }

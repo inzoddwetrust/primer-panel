@@ -20,13 +20,12 @@ import { spaced, type Field } from '../passport'
 import { dictOf } from '../secretDict'
 
 const edit = usePassportEdit()
-const { t, te } = useI18n()
+const { t } = useI18n()
 const { editing, secret, param, removing, busy } = edit
 
-// A path as a key of the texts: vue-i18n reads a dot as a level.
+// changed by DM-344 (the owner's word 21.12): a key as the passport names it
 function word(field: Field): string {
-  const key = `passport.f.${field.path.join('_')}`
-  return te(key) ? t(key) : field.path.join('.')
+  return field.path.join('.')
 }
 
 const secretTitle = computed(() => {

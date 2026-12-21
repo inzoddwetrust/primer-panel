@@ -39,7 +39,7 @@ from fastapi import APIRouter, Depends
 from pridem.report.schema import RUN_ID
 from pridem.verbs import VERBS
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.access.permissions import Permission
@@ -52,6 +52,7 @@ from app.access.rules import (
     ServerWrite,
 )
 from app.agent.again import KEY_CHECK
+from app.agent.declared import DECLARED
 from app.agent.kept import Copy, Releases, copies, releases
 from app.agent.models import (
     Command,
@@ -336,11 +337,13 @@ class RunOut(BaseModel):
 @router.get("/servers/{server_id}/runs")
 async def list_runs(found: AboutServer) -> list[RunOut]:
     """The server's last runs, the last first; a run with no end and no
-    verdict is running."""
+    verdict is running. Changed by DM-344 (Б6): the Panel's own reading of
+    what a version declares is no line of the history."""
     rows = await found.scope.session.execute(
         select(Run, Verdict.body, Verdict.verified)
         .outerjoin(Verdict, Verdict.run_id == Run.run_id)
         .where(Run.server_id == found.server.id)
+        .where(or_(Run.verb.is_(None), Run.verb != DECLARED))
         .order_by(Run.started_at.desc().nulls_last(), Run.run_id.desc())
         .limit(RUNS_SHOWN)
     )

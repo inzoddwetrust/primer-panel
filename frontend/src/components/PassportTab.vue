@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, inject, nextTick, onMounted, provide, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
-import ApiErrorNote from '../components/ApiErrorNote.vue'
-import LiveButton from '../components/LiveButton.vue'
-import ModalWindow from '../components/ModalWindow.vue'
-import RoleChange from '../components/RoleChange.vue'
-import SecretsBox from '../components/SecretsBox.vue'
+import ApiErrorNote from './ApiErrorNote.vue'
+import LiveButton from './LiveButton.vue'
+import ModalWindow from './ModalWindow.vue'
+import RoleChange from './RoleChange.vue'
+import SecretsBox from './SecretsBox.vue'
 import { codeText } from '../codes'
 import type { FleetServer } from '../fleet'
 import { mayEdit, shown, type Edited, type Passport } from '../passport'
 import { useMeStore } from '../stores/me'
+import CardKeys from './CardKeys.vue'
+import { PASSPORT_EDIT, ROLE_OPEN } from '../passportEdit'
+import { BRAND, SERVER } from '../cards'
 
 // A server's passport (DM-158): read from primer-ops, the secrets by name and
 // state only. With the permission `passport` a field is changed, a secret
@@ -28,7 +32,51 @@ import { useMeStore } from '../stores/me'
 // in the card of its component (`src/passportEdit.ts`); here -- the passport
 // whole: its copy in GitHub, a new file or text, the secrets the machine
 // found missing, the role, what the machine refuses.
-const props = defineProps<{ serverId: string }>()
+// Changed by DM-344 (the mock-up "Passport"): a tab of the server's page --
+// every key of the passport here again, by part, a block each (its name as the
+// passport and the snapshot say it), with its value and "Edit"; what the
+// version declares is read here (Р4).
+const props = defineProps<{
+  serverId: string
+  // the blocks: the product's stack, each part's, the stacks only the passport
+  // names; "server" and the packages besides
+  cards?: string[]
+  product?: string | null
+  versions?: Record<string, string>
+}>()
+// the keys' edits are the server's page's (alone, the tab shows no blocks)
+const edit = inject(PASSPORT_EDIT, null)
+const blocks = computed(() => {
+  const found = edit?.passport.value ?? null
+  if (!edit || !shown(found)) return []
+  const packages = found.fields.some((field) => field.path[0] === 'packages')
+  return [SERVER, ...(props.cards ?? []), ...(packages ? [BRAND] : [])]
+})
+const keysWindow = computed(
+  () =>
+    edit !== null &&
+    (edit.editing.value !== null ||
+      edit.secret.value !== null ||
+      edit.param.value !== null ||
+      edit.removing.value !== null),
+)
+onMounted(() => edit?.wantDeclared())
+// DM-344: "Add the setting" leads here with the part (`?part=`): its block
+// in sight, open
+const route = useRoute()
+const root = ref<HTMLElement | null>(null)
+watch(
+  [blocks, () => route.query['part']],
+  async ([found, part]) => {
+    if (typeof part !== 'string' || !found.includes(part)) return
+    await nextTick()
+    const element = root.value?.querySelector<HTMLDetailsElement>(`[data-test="block-${part}"]`)
+    if (!element) return
+    element.open = true
+    element.scrollIntoView?.({ block: 'start' })
+  },
+  { immediate: true },
+)
 
 const { t, te, locale } = useI18n()
 const api = useApi()
@@ -60,6 +108,15 @@ async function act(run: () => Promise<unknown>): Promise<boolean> {
 
 // --- DM-252: the role --------------------------------------------------------
 const roleOpen = ref(false)
+// DM-344: the role's "Edit" in its row, the owner's alone (the dispatcher)
+const mayRole = computed(
+  () =>
+    me.me?.is_superadmin === true &&
+    shown(passport.value) &&
+    head.value !== null &&
+    head.value.role !== 'preview',
+)
+provide(ROLE_OPEN, { may: mayRole, open: () => (roleOpen.value = true) })
 
 async function roleChanged(): Promise<void> {
   roleOpen.value = false
@@ -309,21 +366,13 @@ onMounted(() => void load())
 </script>
 
 <template>
-  <main class="wrap mid passport">
+  <section ref="root" class="passport" data-test="passport-tab">
     <p v-if="missingServer" class="note" data-test="not-found">{{ t('common.not_found') }}</p>
     <template v-else>
-      <div class="crumb">
-        <RouterLink :to="{ name: 'fleet' }">{{ t('menu.fleet') }}</RouterLink> /
-        <RouterLink :to="{ name: 'server', params: { serverId } }" data-test="to-server">{{
-          head?.name ?? t('passport.to_server')
-        }}</RouterLink>
-        / {{ t('passport.title') }}
-      </div>
       <div class="head">
-        <h1>{{ t('passport.heading', { name: head?.name ?? '' }) }}</h1>
         <!-- DM-252: the role, the owner's alone -->
         <button
-          v-if="me.me?.is_superadmin && shown(passport) && head && head.role !== 'preview'"
+          v-if="mayRole && blocks.length === 0"
           type="button"
           class="btn right"
           data-test="role-open"
@@ -354,7 +403,7 @@ onMounted(() => void load())
           {{ t('passport.reread') }}
         </LiveButton>
       </div>
-      <p class="lead">{{ t('passport.lead') }}</p>
+      <p class="lead" data-test="passport-lead">{{ t('passport.lead') }}</p>
       <ApiErrorNote v-if="error" :error="error" />
       <p v-if="saved" class="hint-note ok" data-test="saved">
         {{ t('passport.saved') }} {{ saved.version }} ·
@@ -676,33 +725,31 @@ onMounted(() => void load())
             </div>
           </div>
 
-          <!-- DM-328: the keys are edited on the server's page, each in the card
-               of its component -->
-          <p class="hint-note" data-test="keys-on-server">
-            {{ t('passport.keys_on_server') }}
-            <RouterLink :to="{ name: 'server', params: { serverId } }" data-test="to-keys">{{
-              t('passport.to_keys')
-            }}</RouterLink>
-          </p>
-
-          <div class="actions">
-            <span class="mu" data-test="apply-state"
-              >{{ t(`passport.apply_state.${passport.apply.state}`) }}
-              <template v-if="passport.apply.version !== null">
-                · {{ t('passport.version_n', { n: passport.apply.version }) }}</template
-              >
-            </span>
-            <RouterLink
-              v-if="passport.apply.state !== 'applied'"
-              :to="{ name: 'server', params: { serverId }, query: { apply: '1' } }"
-              data-test="to-apply"
-              >{{ t('apply.saved') }}</RouterLink
-            >
-          </div>
+          <!-- DM-344: every key, by part -- a block each (the mock-up) -->
+          <ApiErrorNote v-if="edit?.error.value && !keysWindow" :error="edit.error.value" />
+          <details
+            v-for="card in blocks"
+            :key="card"
+            class="box block"
+            open
+            :data-test="`block-${card}`"
+          >
+            <summary>
+              <b>{{ card === BRAND ? 'packages' : card }}</b>
+              <span class="mu">{{
+                card === SERVER
+                  ? t('passport.block_server')
+                  : card === product
+                    ? t('passport.block_product')
+                    : (versions?.[card] ?? '')
+              }}</span>
+            </summary>
+            <CardKeys :card="card" :product="product ?? null" />
+          </details>
         </template>
       </template>
     </template>
-  </main>
+  </section>
 </template>
 
 <style scoped>

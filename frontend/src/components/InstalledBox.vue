@@ -33,16 +33,14 @@ import {
   newerMachines,
   partsOf,
   partWell,
-  productAct,
   productOf,
   releaseOf,
-  serviceUpdateAct,
   servicesOf,
   stacksOf,
   PASSPORT,
   type Brand,
 } from '../components'
-import { measured, warnedOf, type MachinePart } from '../fleet'
+import { awaitingFresh, measured, warnedOf, type MachinePart } from '../fleet'
 import { ago, dayAndTime } from '../when'
 
 // DM-246, the board "Установка": during the first installation the machine's
@@ -102,7 +100,6 @@ const brandBehind = computed(() =>
 )
 
 const product = computed(() => productOf(props.known))
-const productUpdate = computed(() => productAct(props.known))
 const productBehind = computed(() =>
   product.value === null
     ? false
@@ -206,19 +203,16 @@ function acts(entry: Entry, service: Service): Act[] {
 }
 
 const productButtons = computed((): Act[] => {
-  const found = productUpdate.value
-  // DM-312: "Run tests" at the product, where the API gives it (a test server)
+  // changed by DM-344: the product's Update is its card's (the mock-up) --
+  // here what runs inside it. DM-312: "Run tests" at the product, where the
+  // API gives it (a test server)
   const tests = testAct(props.known)
-  return [
-    ...(found ? [found] : []),
-    ...(tests ? [tests] : []),
-    ...stackActs(stacksOf(props.known, 'product')),
-  ]
+  return [...(tests ? [tests] : []), ...stackActs(stacksOf(props.known, 'product'))]
 })
 
 function serviceButtons(service: (typeof services.value)[number]): Act[] {
-  const found = serviceUpdateAct(props.known, service)
-  return [...(found ? [found] : []), ...stackActs(stacksOf(props.known, service.stack))]
+  // changed by DM-344: a part's Update is its tile's (the mock-up)
+  return stackActs(stacksOf(props.known, service.stack))
 }
 
 function title(act: Act, service?: string): string {
@@ -258,6 +252,10 @@ function serviceRelease(release: string | { unmeasured: string }): string {
           <span class="st" :class="machineRing"></span>
           <span class="n">{{ t('comp.machine.name') }}</span>
           <span v-if="machineStale" class="mu" data-test="updating">{{ t('comp.updating') }}</span>
+          <!-- changed by DM-344: the machine's fact of the page's head, here -->
+          <span v-else-if="awaitingFresh(known.server)" class="mu" data-test="awaiting-fresh">{{
+            t('fleet.awaiting_fresh')
+          }}</span>
           <span v-else class="mono mu">{{ machineVersion ?? t('fleet.no_data') }}</span>
           <span class="m" data-test="machine-line"
             >{{

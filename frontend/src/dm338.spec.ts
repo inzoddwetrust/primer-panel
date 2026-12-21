@@ -117,7 +117,10 @@ describe('DM-338', () => {
     const { wrapper } = await card(
       head({ warnings: [EXTRA], warnings_read: true }, { warnings: [], warnings_read: true }),
     )
-    const shop = wrapper.get('[data-test="comp-shop"] [data-test="warnings-shop"]')
+    // changed by DM-344 (п.2): in the strip at the top of the page, not
+    // under the card's line -- the same words
+    const shop = wrapper.get('[data-test="warnings-shop"]')
+    expect(wrapper.find('[data-test="comp-shop"] [data-test="warnings-shop"]').exists()).toBe(false)
     expect(shop.findAll('[data-test="warning"]').map((p) => p.text())).toEqual([EXTRA])
     expect(wrapper.get('[data-test="body-shop"]').attributes('style')).toContain('display: none')
     expect(wrapper.find('[data-test="warnings-pay"]').exists()).toBe(false)
@@ -175,16 +178,23 @@ describe('DM-326', () => {
     // The newest version in the product's range in the field of "↑", the
     // person may type another. The pairs: it is what runs, or not of the form
     // -- the field empty; unknown -- empty.
+    // changed by DM-344 (п.4): the part's tile offers Update when a newer one
+    // is out; its window has the newest chosen -- no field to type. The
+    // pairs: what runs, not of the form, unknown -- no Update ("Up to date")
     const value = async (newest: string | null) => {
       const { wrapper } = await card(head({}, {}, newest))
-      await wrapper.get('[data-test="button-update-pay"]').trigger('click')
+      const button = wrapper.find('[data-test="button-update-pay"]')
+      if (!button.exists()) return null
+      await button.trigger('click')
       await flushPromises()
-      const field = wrapper.get('[data-test="dialog-field"]')
-      return (field.element as HTMLInputElement).value
+      const chosen = wrapper.get('[data-test="version-newest"] input')
+      return (chosen.element as HTMLInputElement).checked
+        ? (chosen.element as HTMLInputElement).value
+        : null
     }
     expect(await value('0.9.2')).toBe('0.9.2')
-    expect(await value('0.9.0')).toBe('')
-    expect(await value('v0.9.2')).toBe('')
-    expect(await value(null)).toBe('')
+    expect(await value('0.9.0')).toBeNull()
+    expect(await value('v0.9.2')).toBeNull()
+    expect(await value(null)).toBeNull()
   })
 })

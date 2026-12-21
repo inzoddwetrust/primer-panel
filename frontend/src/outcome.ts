@@ -106,6 +106,22 @@ export function outcomeOf(
 ): Outcome | null {
   if (findings === null || verb === null || result === null) return null
   if (result === 'red') return stopped(findings, say)
+  // DM-344 (the machine v0.1.31): an update with nothing new -- its steps
+  // skipped `nothing-new`, said in words, not as a run that did nothing
+  if (
+    result === 'green' &&
+    verb === 'update' &&
+    findings.steps.some(
+      (step) => step.status === 'skipped' && step.reason?.['code'] === 'nothing-new',
+    )
+  ) {
+    return {
+      look: 'ok',
+      title: text('outcome.nothing_new.title'),
+      text: text('outcome.nothing_new.text'),
+      link: null,
+    }
+  }
   // DM-252 (the machine's DM-250): a green install, update or deploy that
   // changed nothing -- "it stands already"; no `acted` -- a machine before it
   if (

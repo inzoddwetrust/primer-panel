@@ -132,7 +132,10 @@ function components(role: string) {
           remote: { head: { commit: HEAD, committed_at: '2026-11-29T10:00:00Z' }, tags: [] },
         },
       ],
-      services: [{ stack: 'store', release: 'v4.2.0', locked: 'v4.2.0', tried: false }],
+      // changed by DM-344 (п.4): a newer version out -- the tile's Update
+      services: [
+        { stack: 'store', release: 'v4.2.0', locked: 'v4.2.0', tried: false, newest: '4.2.1' },
+      ],
     },
     machine_parts: [
       { part: 'agent', state: 'active' },
@@ -276,6 +279,14 @@ async function card(server: unknown = standing('test'), extra: Record<string, un
 async function press(wrapper: VueWrapper, id: string, typed?: string): Promise<void> {
   await wrapper.get(`[data-test="button-${id}"]`).trigger('click')
   await flushPromises()
+  // changed by DM-344 (п.4): the update of the product or of a part -- its
+  // window, the newest chosen, its button
+  const update = wrapper.find('[data-test="update-go"]')
+  if (update.exists()) {
+    await update.trigger('click')
+    await flushPromises()
+    return
+  }
   // DM-326: a version typed in its window (a service's)
   if (typed !== undefined) await wrapper.get('[data-test="dialog-field"]').setValue(typed)
   const tick = wrapper.find('[data-test="understand"] input')
@@ -320,6 +331,12 @@ describe('a server’s card', () => {
     // service's update on test puts the version typed into the passport
     // (`services.<stack>.version`, the machine v0.1.29), then the window
     // "Apply on the server"; written out the same way, the claim is the same.
+    // Changed by DM-344, by the dispatcher's word (п.4, Р3, Р4): the
+    // product's and a part's Update -- one window, the newest chosen; pressed,
+    // the version into the passport when it differs and one POST
+    // .../passport/apply; the window reads what the version declares
+    // (`declared`, a reading, no command) -- written out the same way, the
+    // claim is the same.
     type Sent = { verb: string; args: Record<string, unknown> } | { put?: unknown; apply: true }
     const expected: Record<string, Record<string, Sent>> = {
       test: {
@@ -336,7 +353,10 @@ describe('a server’s card', () => {
         destroy: { verb: 'destroy', args: { confirm: 'alpha-test' } },
         'update-machine': { verb: 'self-update', args: { tag: 'v0.1.13' } },
         'update-brand': { verb: 'update', args: { component: 'brand' } },
-        'update-shop': { apply: true },
+        'update-shop': {
+          put: { base: 4, path: ['product', 'ref'], value: 'v1.2.0' },
+          apply: true,
+        },
         rollback: { verb: 'rollback', args: {} },
         'update-store': {
           put: { base: 4, path: ['services', 'store', 'version'], value: '4.2.1' },
@@ -370,7 +390,9 @@ describe('a server’s card', () => {
         expect(shown).toContain(id)
         const { wrapper: fresh, asked } = await card(components(role))
         await press(fresh, id, id === 'update-store' ? '4.2.1' : undefined)
-        const posts = asked.filter((a) => a.method === 'POST').map((a) => [a.path, a.body])
+        const posts = asked
+          .filter((a) => a.method === 'POST' && a.path !== '/api/v1/servers/s1/declared')
+          .map((a) => [a.path, a.body])
         const puts = asked.filter((a) => a.method === 'PUT').map((a) => a.body)
         if ('apply' in body) {
           expect(posts, id).toEqual([['/api/v1/servers/s1/passport/apply', { confirmed: true }]])
@@ -398,6 +420,8 @@ describe('a server’s card', () => {
       ],
     }
     for (const role of ['test', 'prod']) {
+      // changed by DM-344 (Р2): "Later" is kept by the browser -- a new one
+      globalThis.localStorage.clear()
       const { wrapper, asked, router } = await card(components(role), {
         'GET /api/v1/servers/s1/passport/changes': PENDING,
       })
@@ -408,7 +432,8 @@ describe('a server’s card', () => {
       await wrapper.get('[data-test="apply-later"]').trigger('click')
       expect(wrapper.find('[data-test="apply-window"]').exists()).toBe(false)
       const bar = wrapper.get('[data-test="apply-bar"]')
-      expect(bar.text()).toContain('version 5')
+      // changed by DM-344 (Р2): "N changes not applied" -- 5 less 4
+      expect(bar.text()).toContain('1 change not applied')
       await bar.get('[data-test="apply-open"]').trigger('click')
       await wrapper.get('[data-test="apply-on-server"]').trigger('click')
       await flushPromises()
@@ -469,11 +494,17 @@ describe('a server’s card', () => {
     // changed by DM-238: no update, deploy or machine update in the actions
     const test = await card(components('test'))
     // changed by DM-252 (the machine's DM-248): a test box rolls back anywhere
-    expect(ids(test.wrapper, 'product')).toEqual(['rollback', 'seed'])
+    // changed by DM-344 (the mock-up): "Roll back" is the product card's
+    expect(ids(test.wrapper, 'product')).toEqual(['seed'])
+    expect(
+      test.wrapper.find('[data-test="product-card"] [data-test="button-rollback"]').exists(),
+    ).toBe(true)
     expect(ids(test.wrapper, 'server')).toEqual(['doctor', 'gc'])
     const prod = await card(components('prod'))
-    expect(ids(prod.wrapper, 'product')).toEqual(['rollback'])
-    expect(prod.wrapper.get('[data-test="button-rollback"]').text()).toBe('Roll back to v1.0.0')
+    expect(prod.wrapper.find('[data-test="group-product"] button').exists()).toBe(false)
+    expect(
+      prod.wrapper.get('[data-test="product-card"] [data-test="button-rollback"]').text(),
+    ).toBe('Roll back')
     // a service on prod has no update: the product's release gives its version
     expect(test.wrapper.find('[data-test="button-update-store"]').exists()).toBe(true)
     expect(prod.wrapper.find('[data-test="button-update-store"]').exists()).toBe(false)
@@ -583,8 +614,10 @@ describe('a server’s card', () => {
     // changed by DM-238: the window of the product's update says the branch has
     // newer by what the box's mirror holds, not by the last check
     const mirror = await card(components('test'))
+    // changed by DM-344 (п.4): the window's row of the branch says it
     await mirror.wrapper.get('[data-test="button-update-shop"]').trigger('click')
-    expect(mirror.wrapper.findAll('[data-test="dialog-line"]').map((l) => l.text())).toContain(
+    await flushPromises()
+    expect(mirror.wrapper.get('[data-test="version-branch"]').text()).toContain(
       BUILT_IN.en?.comp.product.behind,
     )
     const clean = await card(standing('test'), found([]))
@@ -732,15 +765,22 @@ describe('a server’s card', () => {
   })
 
   it('puts the version typed on test, the passport ref at first, none without it (DM-252)', async () => {
+    // changed by DM-344 (п.4): no field -- the window's rows on test: the
+    // newest out chosen, the one that runs, and the newest of the passport's
+    // branch (`dev`); the one that runs is no update
     const { wrapper } = await card(components('test'))
     await wrapper.get('[data-test="button-update-shop"]').trigger('click')
-    const field = wrapper.get('[data-test="dialog-field"]')
-    expect((field.element as HTMLInputElement).value).toBe('dev')
-    const go = () => wrapper.get('[data-test="dialog-confirm"]').element as HTMLButtonElement
+    await flushPromises()
+    const rows = wrapper
+      .findAll('[data-test^="version-"]')
+      .map((row) => String(row.attributes('data-test')))
+    expect(rows).toEqual(['version-newest', 'version-current', 'version-branch'])
+    expect(wrapper.get('[data-test="version-branch"]').text()).toContain('dev')
+    const go = () => wrapper.get('[data-test="update-go"]').element as HTMLButtonElement
     expect(go().disabled).toBe(false)
-    await field.setValue('')
-    expect(go().disabled).toBe(true) // the version is needed
-    await field.setValue('a1b2c3d')
+    await wrapper.get('[data-test="version-current"] input').setValue(true)
+    expect(go().disabled).toBe(true) // what runs is no update
+    await wrapper.get('[data-test="version-branch"] input').setValue(true)
     expect(go().disabled).toBe(false)
   })
 
@@ -931,20 +971,24 @@ describe('a server’s card', () => {
       },
       'PUT /api/v1/servers/s1/passport/field': { version: 8 },
     })
+    // changed by DM-344 (п.4, Р3): the part's window -- the newest compatible
+    // and the one that runs, the newest chosen, nothing typed; the one that
+    // runs chosen -- no update; pressed -- into the passport, then one apply
     await typed.wrapper.get('[data-test="button-update-store"]').trigger('click')
-    const field = typed.wrapper.get('[data-test="dialog-field"]')
-    await field.setValue('4.2')
-    expect(
-      (typed.wrapper.get('[data-test="dialog-confirm"]').element as HTMLButtonElement).disabled,
-    ).toBe(true)
-    await field.setValue('4.2.1')
-    await typed.wrapper.get('[data-test="dialog-confirm"]').trigger('click')
+    await flushPromises()
+    const go = () => typed.wrapper.get('[data-test="update-go"]').element as HTMLButtonElement
+    await typed.wrapper.get('[data-test="version-current"] input').setValue(true)
+    expect(go().disabled).toBe(true)
+    await typed.wrapper.get('[data-test="version-newest"] input').setValue(true)
+    expect(go().disabled).toBe(false)
+    await typed.wrapper.get('[data-test="update-go"]').trigger('click')
     await flushPromises()
     expect(typed.asked.filter((a) => a.method === 'PUT').map((a) => a.body)).toEqual([
       { base: 7, path: ['services', 'store', 'version'], value: '4.2.1' },
     ])
-    expect(typed.asked.filter((a) => a.method === 'POST')).toEqual([])
-    expect(typed.wrapper.find('[data-test="apply-window"]').exists()).toBe(true)
+    expect(typed.asked.filter((a) => a.method === 'POST').map((a) => a.path)).toEqual([
+      '/api/v1/servers/s1/passport/apply',
+    ])
   })
 
   it('titles a run by its action and says its outcome; an empty one yellow (DM-238)', async () => {
