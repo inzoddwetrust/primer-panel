@@ -110,7 +110,9 @@ def test_probe_DM_323_the_fields_of_the_version_in_the_passport(
     v0.1.28; its green verdict -- the fact, for the passport's
     page and for the card's commands (the release the box measured). A field
     the version does not read is removed by a person, one version up; the
-    pair -- a path the passport has not, a root no removal reaches."""
+    pair -- a path the passport has not, a root no removal reaches. Changed by
+    DM-344 (Б7), by the dispatcher's word: the pin v0.1.32 -- ``services``,
+    null of a box that says nothing of it."""
     sid = server(ops_world, age=ops_side.box_public)
     _state(ops_world, sid, "0.1.27", {"components": {"product": {"release": "main"}}})
     assert declared_module.FIRST_DECLARED == "v0.1.28"
@@ -129,9 +131,9 @@ def test_probe_DM_323_the_fields_of_the_version_in_the_passport(
     run_id = _declared_verdict(ops_world, sid, FACT)
     found = _ask(ops_world, sid)
     assert found["state"] == "read" and found["run_id"] == run_id
-    assert found["fact"] == FACT
+    assert found["fact"] == {**FACT, "services": None}
     card = ops_world.call("super", "GET", f"{API}/{sid}/declared", expect=200)
-    assert isinstance(card, dict) and card["fact"] == FACT
+    assert isinstance(card, dict) and card["fact"] == {**FACT, "services": None}
     # another ref: its own reading, the fact of "main" is not its
     assert _ask(ops_world, sid, "v1.2.0")["state"] == "reading"
     # a box below the first release with the verb is asked nothing
