@@ -1,4 +1,4 @@
-import { type Json, type World } from '../api'
+import { type Json, type World } from '../answers'
 import {
   COMMAND,
   after,

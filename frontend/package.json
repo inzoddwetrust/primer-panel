@@ -12,7 +12,8 @@
     "visual": "playwright test --trace off",
     "visual:update": "playwright test --trace off --update-snapshots",
     "visual:shoot": "playwright test --trace off",
-    "visual:ru": "PANEL_LANGUAGE=ru playwright test --trace off"
+    "visual:ru": "PANEL_LANGUAGE=ru playwright test --trace off",
+    "review:build": "vite build --config review/vite.config.ts"
   },
   "dependencies": {
     "@fontsource/inter": "5.3.2",

@@ -1,4 +1,4 @@
-import { NOW, SERVER_ID, type Json, type World } from '../api'
+import { NOW, SERVER_ID, type Json, type World } from '../answers'
 
 // What the fixtures are built of (FIX DM-344): a world -- every answer of the
 // API the server's page asks -- from a few words of a set: its stacks, their

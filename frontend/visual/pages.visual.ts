@@ -1,8 +1,8 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { SERVER_ID, mount, type World, SPOKEN, shotName, spills } from './api'
-import { COMMAND_ID, PROJECT_ID, RUN_BAD, RUN_OK, pages } from './fixtures/pages'
+import { SPOKEN, mount, shotName, spills } from './api'
+import { PAGE_SCREENS } from './screens'
 
 // The probe of the look of the Panel's other pages (FIX DM-344): the fleet,
 // the projects, a project, the people, the admins, the person, the sign-in,
@@ -12,54 +12,7 @@ import { COMMAND_ID, PROJECT_ID, RUN_BAD, RUN_OK, pages } from './fixtures/pages
 
 const SHOTS = process.env['SHOTS']
 
-interface Screen {
-  name: string
-  world: () => World
-  path: string
-  ready: string
-}
-
-const SCREENS: Screen[] = [
-  { name: 'page-fleet', world: pages.plain, path: '/', ready: '[data-test^="server-"]' },
-  {
-    name: 'page-projects',
-    world: pages.plain,
-    path: '/projects',
-    ready: 'main a[href*="/projects/"]',
-  },
-  { name: 'page-project', world: pages.plain, path: `/projects/${PROJECT_ID}`, ready: 'main h1' },
-  { name: 'page-people', world: pages.plain, path: '/people', ready: 'main h1' },
-  { name: 'page-admins', world: pages.plain, path: '/superadmin/admins', ready: 'main h1' },
-  { name: 'page-me', world: pages.plain, path: '/me', ready: 'main' },
-  { name: 'page-login', world: pages.guest, path: '/login', ready: '[data-test="login-heading"]' },
-  { name: 'page-add-server', world: pages.plain, path: '/servers/new', ready: 'main' },
-  {
-    name: 'page-add-server-project',
-    world: pages.plain,
-    path: `/projects/${PROJECT_ID}/servers/new`,
-    ready: 'main',
-  },
-  {
-    name: 'page-run-done',
-    world: pages.runOk,
-    path: `/servers/${SERVER_ID}/runs/${RUN_OK}`,
-    ready: '[data-test="summary"]',
-  },
-  {
-    name: 'page-run-failed',
-    world: pages.runBad,
-    path: `/servers/${SERVER_ID}/runs/${RUN_BAD}`,
-    ready: '[data-test="summary"]',
-  },
-  {
-    name: 'page-command',
-    world: pages.command,
-    path: `/servers/${SERVER_ID}/commands/${COMMAND_ID}`,
-    ready: '[data-test="command-state"]',
-  },
-]
-
-for (const screen of SCREENS) {
+for (const screen of PAGE_SCREENS) {
   test(screen.name, async ({ page }) => {
     const mounted = await mount(page, screen.world())
     await page.goto(screen.path)
