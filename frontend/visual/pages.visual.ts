@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { SPOKEN, mount, shotName, spills } from './api'
+import { COMPARED, mount, shotName, spills } from './api'
 import { PAGE_SCREENS } from './screens'
 
 // The probe of the look of the Panel's other pages (FIX DM-344): the fleet,
@@ -26,7 +26,7 @@ for (const screen of PAGE_SCREENS) {
         fullPage: true,
         animations: 'disabled',
       })
-    } else if (SPOKEN === 'en') {
+    } else if (COMPARED) {
       // the approved pictures are English; another language is held to
       // "nothing spills" alone
       await expect(page).toHaveScreenshot(`${screen.name}.png`, { fullPage: true })

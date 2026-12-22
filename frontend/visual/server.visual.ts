@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { SPOKEN, mount, shotName, spills } from './api'
+import { COMPARED, mount, shotName, spills } from './api'
 import { HOME, SERVER_SCREENS } from './screens'
 
 // The probe of the look of the server's page and of the update's windows
@@ -23,7 +23,7 @@ async function picture(target: Page | Locator, name: string, whole: boolean): Pr
   }
   // the approved pictures are English: another language is held to "nothing
   // spills" alone
-  if (SPOKEN !== 'en') return
+  if (!COMPARED) return
   if ('goto' in target) await expect(target).toHaveScreenshot(`${name}.png`, { fullPage: whole })
   else await expect(target).toHaveScreenshot(`${name}.png`)
 }

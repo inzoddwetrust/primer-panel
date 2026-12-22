@@ -13,6 +13,7 @@
     "visual:update": "playwright test --trace off --update-snapshots",
     "visual:shoot": "playwright test --trace off",
     "visual:ru": "PANEL_LANGUAGE=ru playwright test --trace off",
+    "visual:widths": "PANEL_WIDTH=360 PANEL_LANGUAGE=ru playwright test --trace off && PANEL_WIDTH=768 PANEL_LANGUAGE=ru playwright test --trace off && PANEL_WIDTH=1920 playwright test --trace off",
     "review:build": "vite build --config review/vite.config.ts"
   },
   "dependencies": {

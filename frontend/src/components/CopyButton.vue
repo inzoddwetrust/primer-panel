@@ -78,7 +78,7 @@ onBeforeUnmount(() => clearTimeout(timer))
   align-items: center;
 }
 .failed {
-  font-size: 14px;
+  font-size: 12px;
 }
 .copy pre {
   flex-basis: 100%;

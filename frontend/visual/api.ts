@@ -36,6 +36,11 @@ const MONO = `${face(400)}${face(700)}:root,body,#app,.p{--mono:ProbeMono,monosp
 // with PANEL_LANGUAGE=ru the same screens are shown in Russian -- written
 // under `ru-` with SHOTS, and held to "nothing spills" either way.
 export const SPOKEN = process.env['PANEL_LANGUAGE'] === 'ru' ? 'ru' : 'en'
+// The width of the window: the approved pictures are 1440 wide; at another
+// width (PANEL_WIDTH) the same screens are held to "nothing spills" alone --
+// the page stretches and narrows with the window.
+export const WIDTH = Number(process.env['PANEL_WIDTH'] ?? 1440)
+export const COMPARED = SPOKEN === 'en' && WIDTH === 1440
 export const shotName = (name: string): string => (SPOKEN === 'en' ? name : `${SPOKEN}-${name}`)
 
 // What spills on the page: a text wider than the window, a line of a button,

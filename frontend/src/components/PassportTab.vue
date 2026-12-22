@@ -756,7 +756,7 @@ onMounted(() => void load())
 }
 .replace .drop {
   border: 1px dashed var(--bd2);
-  border-radius: 14px;
+  border-radius: 9px;
   padding: 24px 16px;
   display: flex;
   flex-direction: column;
@@ -785,7 +785,7 @@ onMounted(() => void load())
 .replace table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 15px;
+  font-size: 13px;
 }
 .store td,
 .store th,
@@ -808,7 +808,7 @@ onMounted(() => void load())
   gap: 8px;
   flex-wrap: wrap;
   color: var(--mu);
-  font-size: 15px;
+  font-size: 13px;
 }
 .hint-note.copy-line {
   flex-direction: row;

@@ -62,8 +62,8 @@
   --color-text: var(--tx);
   --color-link: var(--ac);
   --font-family-base: var(--font);
-  --font-size-base: 16px;
-  --font-size-heading: 40px;
+  --font-size-base: 14px;
+  --font-size-heading: 28px;
   --font-weight-heading: 700;
 }
 
@@ -72,6 +72,7 @@ body {
   background: var(--bg);
   color: var(--tx);
   font-family: var(--font);
-  font-size: 16px;
+  font-size: 14px;
+  line-height: 1.45;
   color-scheme: dark;
 }

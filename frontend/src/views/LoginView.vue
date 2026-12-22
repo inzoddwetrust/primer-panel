@@ -82,7 +82,7 @@ const refusal = computed(() => parseRefusal(route.hash))
   flex: 0 1 360px;
   min-width: 0;
   flex-basis: 440px;
-  border-radius: 20px;
+  border-radius: 12px;
   background: var(--sf);
   padding: 32px;
   display: flex;
@@ -93,29 +93,29 @@ const refusal = computed(() => parseRefusal(route.hash))
 .card h1,
 .card h2 {
   margin: 0;
-  font-size: 26px;
+  font-size: 20px;
   font-weight: 700;
   color: var(--hi);
 }
 .card p {
   margin: 0;
-  font-size: 16px;
+  font-size: 14px;
   color: var(--light);
   line-height: 1.5;
 }
 .label {
   color: var(--mu);
-  font-size: 14px;
+  font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 .go,
 .other {
   font: inherit;
-  font-size: 17px;
+  font-size: 14px;
   font-weight: 600;
   min-height: 56px;
-  border-radius: 14px;
+  border-radius: 9px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -143,11 +143,11 @@ const refusal = computed(() => parseRefusal(route.hash))
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--sf2);
 }
 .id code {
-  font: 14px var(--mono);
+  font: 12px var(--mono);
   color: var(--hi);
 }
 .push {
@@ -155,16 +155,16 @@ const refusal = computed(() => parseRefusal(route.hash))
 }
 .id :deep(button) {
   font: inherit;
-  font-size: 14px;
+  font-size: 12px;
   padding: 4px 10px;
-  border-radius: 12px;
+  border-radius: 8px;
   border: 1px solid var(--bd2);
   background: var(--sf);
   color: var(--hi);
   cursor: pointer;
 }
 .hint {
-  font-size: 14px;
+  font-size: 12px;
   color: var(--mu);
   line-height: 1.5;
 }

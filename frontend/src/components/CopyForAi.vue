@@ -88,6 +88,6 @@ async function copy(): Promise<boolean> {
   overflow: auto;
   white-space: pre-wrap;
   margin: 0;
-  font-size: 14px;
+  font-size: 12px;
 }
 </style>

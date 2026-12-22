@@ -126,7 +126,7 @@ const keys = computed(() => {
 .lines {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: 12px;
 }
 .lines td {
   padding: 2px 8px 2px 0;

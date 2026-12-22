@@ -131,7 +131,7 @@ const minutesLeft = computed(() => {
 }
 .kw-title {
   margin: 0;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--hi);
 }

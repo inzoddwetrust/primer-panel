@@ -127,6 +127,9 @@ jobs:
       - run: npm run visual
       # The same screens in Russian: nothing spills out of its place
       - run: npm run visual:ru
+      # The same screens in a phone's, a tablet's and a wide window: the
+      # page stretches and narrows, nothing spills out of its place
+      - run: npm run visual:widths
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:

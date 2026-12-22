@@ -262,7 +262,7 @@ const commands = computed(() => [
   white-space: pre;
 }
 .small {
-  font-size: 14px;
+  font-size: 12px;
 }
 .backups .link-btn {
   background: none;
@@ -270,12 +270,12 @@ const commands = computed(() => [
   padding: 0;
   color: var(--ac);
   font: inherit;
-  font-size: 15px;
+  font-size: 13px;
   text-align: left;
   width: fit-content;
 }
 .backups .link-btn h2 {
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 400;
   color: var(--ac);
 }

@@ -112,11 +112,11 @@ function rightsOf(permissions: string[]): string {
   gap: 4px;
 }
 .big-name {
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 600;
 }
 .hint {
   margin: 8px 0 0;
-  font-size: 14px;
+  font-size: 12px;
 }
 </style>

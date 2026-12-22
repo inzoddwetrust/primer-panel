@@ -383,11 +383,11 @@ function changeable(field: Field): boolean {
   flex: 0 0 300px;
   max-width: 100%;
   font-family: var(--mono);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 500;
 }
 .keys .f > .k code {
-  font-size: 15px;
+  font-size: 13px;
 }
 .keys .f > .sec {
   flex: 1 1 260px;
@@ -399,7 +399,7 @@ function changeable(field: Field): boolean {
   flex: 1 1 200px;
   min-width: 0;
   font-family: var(--font);
-  font-size: 16px;
+  font-size: 14px;
   color: var(--hi);
   overflow-wrap: anywhere;
 }
@@ -412,7 +412,7 @@ function changeable(field: Field): boolean {
 .keys :deep(.btn) {
   height: 40px;
   padding: 0 16px;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 500;
 }
 .keys :deep(.btn:not(.main):not(.danger)) {
