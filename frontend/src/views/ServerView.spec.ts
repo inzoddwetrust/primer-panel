@@ -529,7 +529,16 @@ describe('a server’s card', () => {
     ).toBe(true)
     // changed by FIX DM-344 (the mock-up): the machine's update and "Copy for
     // AI" are tiles of the server's group
-    expect(ids(test.wrapper, 'server')).toEqual(['doctor', 'gc', 'update-machine', 'copy-ai'])
+    // changed by the owner's word 22.12: the machine's update is in the
+    // machine's line of "Inside", "Copy for AI" in the corner of the page
+    expect(ids(test.wrapper, 'server')).toEqual(['doctor', 'gc'])
+    expect(
+      test.wrapper.find('[data-test="fold-server"] [data-test="button-update-machine"]').exists(),
+    ).toBe(true)
+    expect(test.wrapper.find('.sv-head [data-test="copy-ai"]').exists()).toBe(true)
+    expect(test.wrapper.find('[data-test="do-something"] [data-test="copy-ai"]').exists()).toBe(
+      false,
+    )
     const prod = await card(components('prod'))
     // changed by FIX DM-344: on prod the group holds the restart and stop of
     // the product's entry alone -- no sample data
@@ -564,6 +573,8 @@ describe('a server’s card', () => {
   it('keeps "update the machine" inactive, with a phrase, when it is the latest', async () => {
     // changed by DM-238: the machine's update is at the machine's line
     // changed by FIX DM-344: a tile of "Do something", its phrase under it
+    // changed by the owner's word 22.12: back at the machine's line, the
+    // phrase its title
     const server = components('test')
     const latest = await card({
       ...server,
@@ -571,9 +582,8 @@ describe('a server’s card', () => {
     })
     const button = latest.wrapper.get('[data-test="button-update-machine"]')
     expect((button.element as HTMLButtonElement).disabled).toBe(true)
-    expect(latest.wrapper.get('[data-test="why-update-machine"]').text()).toBe(
-      BUILT_IN.en?.comp.machine.latest_title,
-    )
+    expect(button.attributes('title')).toBe(BUILT_IN.en?.comp.machine.latest_title)
+    expect(button.element.closest('[data-test="fold-server"]')).not.toBeNull()
     const behind = await card(components('test'))
     expect(
       (behind.wrapper.get('[data-test="button-update-machine"]').element as HTMLButtonElement)

@@ -186,12 +186,23 @@ describe('a run', () => {
         .split('\n')
         .map((row) => row.trim())
         .filter((row) => row !== '')
+    // changed by the owner's word 22.12: the newest line is the first on the
+    // page; the copy of the journal is in the order the lines came
     expect(shown().length).toBe(1000)
-    expect(shown()[0]).toBe('a s/n L3')
-    expect(shown().at(-1)).toBe('a s/n L1002')
+    expect(shown()[0]).toBe('a s/n L1002')
+    expect(shown().at(-1)).toBe('a s/n L3')
+    const copied = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve())
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: copied },
+      configurable: true,
+    })
+    await wrapper.get('[data-test="copy-log"]').trigger('click')
+    const text = String(copied.mock.calls[0]?.[0]).trim().split('\n')
+    expect(text[0]).toBe('a s/n L3')
+    expect(text.at(-1)).toBe('a s/n L1002')
     await wrapper.get('[data-test="show-all"]').trigger('click')
     expect(shown().length).toBe(1002)
-    expect(shown()[0]).toBe('a s/n L1')
+    expect(shown().at(-1)).toBe('a s/n L1')
   })
 
   it('tells an abandoned run from a finished one, and closes the stream', async () => {

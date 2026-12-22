@@ -8,7 +8,6 @@ import {
   commandActs,
   entryActs,
   testAct,
-  text,
   serverBoard,
   commitOf,
   shortRelease,
@@ -47,7 +46,6 @@ import ModalWindow from '../components/ModalWindow.vue'
 import {
   PASSPORT,
   brandAct,
-  machineAct,
   productAct,
   productOf,
   releaseOf,
@@ -1233,7 +1231,6 @@ const since = computed(() => {
 })
 
 // --- "Do something": the groups of the board, the product's under its stack ----
-const machine = computed(() => (known.value ? machineAct(known.value) : null))
 // the product as a whole: its tests, and the restart and stop of its one entry
 const productWhole = computed((): Act[] => {
   const found = known.value
@@ -1253,10 +1250,6 @@ const doGroups = computed(() => {
   if (productWhole.value.length > 0 && !groups.some((g) => g.group === 'product')) {
     groups.unshift({ group: 'product', acts: [], notes: [], title: '' })
   }
-  // "Copy for AI" is the server's, whatever else the person may do here
-  if (!groups.some((g) => g.group === 'server')) {
-    groups.push({ group: 'server', acts: [], notes: [], title: t('w.group.server') })
-  }
   // the mock-up's order: the product's, the data's, the server's; the rest after
   const place = (group: string): number => {
     const at = ['product', 'data', 'server'].indexOf(group)
@@ -1266,12 +1259,7 @@ const doGroups = computed(() => {
   return groups.map((g) => ({
     ...g,
     title: g.group === 'product' && productName.value ? productName.value : g.title,
-    acts:
-      g.group === 'product'
-        ? [...productWhole.value, ...g.acts]
-        : g.group === 'server' && machine.value
-          ? [...g.acts, { ...machine.value, label: text('w.verb.self-update.do') }]
-          : g.acts,
+    acts: g.group === 'product' ? [...productWhole.value, ...g.acts] : g.acts,
   }))
 })
 const dangerActs = computed(() => board.value.groups.find((g) => g.group === 'danger')?.acts ?? [])
@@ -1356,6 +1344,9 @@ function watchApply(): void {
               </template>
             </p>
           </div>
+          <!-- DM-323 (Р4): the server in one text for an AI; the owner's word
+               22.12 -- it is of the whole page, so in the page's corner -->
+          <span v-if="known" class="sv-ai"><CopyForAi :load="textForAi" /></span>
         </div>
       </div>
       <ApiErrorNote v-if="error" :error="error" />
@@ -1665,8 +1656,6 @@ function watchApply(): void {
                         }}<template v-if="act.tag"> · {{ say(act.tag) }}</template></span
                       >
                     </button>
-                    <!-- DM-323 (Р4): the server in one text for an AI -->
-                    <CopyForAi v-if="g.group === 'server'" :load="textForAi" tile />
                     <!-- what is not a button now, and why: a tile that does nothing -->
                     <div v-for="note in g.notes" :key="note.key" class="atile off" data-test="note">
                       <span>{{ say(note) }}</span>

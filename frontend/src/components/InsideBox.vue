@@ -37,6 +37,7 @@ import {
   servicesOf,
   stacksOf,
   type Brand,
+  machineAct,
 } from '../components'
 import { awaitingFresh, measured, type MachinePart } from '../fleet'
 import { cardKey, remember, remembered } from '../remembered'
@@ -74,6 +75,8 @@ interface Fold {
   state: string
   hash: string | null
   link: 'details' | 'change' | null
+  // the fold's own deed, a button in its line (the machine's update)
+  act: Act | null
   open: boolean
   rows: Row[]
   foot: string | null
@@ -197,6 +200,7 @@ function stackFold(
         : t('inside.all_working'),
     hash: null,
     link,
+    act: null,
     open: shownOpen(card, open),
     rows: rowsOf(stacks, whole),
     foot: props.reached?.[card]
@@ -247,6 +251,8 @@ const machineFold = computed((): Fold => {
           : t('inside.all_working'),
     hash: null,
     link: 'details',
+    // the owner's word 22.12: the machine's update stands with the machine
+    act: machineAct(props.known),
     open: shownOpen(MACHINE, false),
     rows: (parts ?? []).map((part) => ({
       key: part.part,
@@ -291,6 +297,7 @@ const packagesFold = computed((): Fold | null => {
     state: restStale.value ? t('comp.updating') : t('inside.working'),
     hash: restStale.value ? null : shortRelease(commitOf(releaseOf(first.release) ?? '')),
     link: 'change',
+    act: null,
     open: shownOpen(PACKAGES, false),
     rows: brand.map((slot) => ({
       key: slot.slot,
@@ -357,6 +364,7 @@ const folds = computed((): Fold[] => {
       state: '',
       hash: null,
       link: 'details',
+      act: null,
       open: false,
       rows: [],
       foot: null,
@@ -408,6 +416,17 @@ function toggled(fold: Fold, event: Event): void {
           mono
           :test-id="`hash-${fold.card}`"
         />
+        <button
+          v-if="fold.act"
+          type="button"
+          class="btn sm act"
+          :disabled="fold.act.off !== null"
+          :title="fold.act.off ? say(fold.act.off) : fold.act.why ? say(fold.act.why) : undefined"
+          :data-test="`button-${fold.act.id}`"
+          @click.prevent="emit('open', fold.act)"
+        >
+          {{ t('inside.update') }}
+        </button>
         <RouterLink
           v-if="fold.link"
           class="go"

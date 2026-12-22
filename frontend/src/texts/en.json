@@ -283,7 +283,13 @@
       "go": "Stop now",
       "cancel": "Cancel",
       "asked": "Stopping — the run ends red by itself in a moment."
-    }
+    },
+    "end": {
+      "done": "Done",
+      "over": "The run is over"
+    },
+    "log_order": "Newest first",
+    "copy_log": "Copy the journal"
   },
   "add_server": {
     "link": "Connect a server"
@@ -1478,7 +1484,8 @@
     "details": "Details",
     "change": "Change",
     "copy_commit": "Copy the commit hash",
-    "no_rows": "Nothing inside it yet."
+    "no_rows": "Nothing inside it yet.",
+    "update": "Update"
   },
   "lang": {
     "choose": "Language",
