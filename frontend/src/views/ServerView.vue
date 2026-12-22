@@ -1164,10 +1164,10 @@ function byMe(command: CommandRow): boolean {
   return command.requested_by === me.value?.user.id
 }
 
-// The server's own facts, in the head of its page on either tab (the
-// owner's word 22.12: beside the name, where the room is): the link, the
-// machine, the certificate, the disk, the memory, when the box measured
-// itself -- a value and a word under it.
+// The server's own facts beside the version (the mock-up's three, and by the
+// owner's word 22.12 the rest the server says of itself): the link, the
+// machine, the certificate and from when it renews, the disk, the memory,
+// when the box measured itself -- a value and a word under it.
 const LOW_SHARE = 0.1
 function roomWord(free: number, total: number): string {
   return total > 0 && free / total < LOW_SHARE ? t('server.room_low') : t('server.room_fine')
@@ -1356,13 +1356,6 @@ function watchApply(): void {
               </template>
             </p>
           </div>
-          <dl v-if="head.connected !== false" class="stats sv-facts" data-test="facts">
-            <div v-for="s in stats" :key="s.id" class="stat" :data-test="s.id">
-              <dt>{{ s.label }}</dt>
-              <dd>{{ s.value }}</dd>
-              <small v-if="s.note">{{ s.note }}</small>
-            </div>
-          </dl>
         </div>
       </div>
       <ApiErrorNote v-if="error" :error="error" />
@@ -1543,7 +1536,24 @@ function watchApply(): void {
             @again="openUpdate('product', productName)"
             @rollback="rollbackAct && (open = rollbackAct)"
             @setting="toSetting"
-          />
+          >
+            <dl class="stats" data-test="facts">
+              <div v-for="s in stats" :key="s.id" class="stat" :data-test="s.id">
+                <dt>{{ s.label }}</dt>
+                <dd>{{ s.value }}</dd>
+                <small v-if="s.note">{{ s.note }}</small>
+              </div>
+            </dl>
+          </ProductCard>
+          <section v-else class="pcard" data-test="facts-card">
+            <dl class="stats" data-test="facts">
+              <div v-for="s in stats" :key="s.id" class="stat" :data-test="s.id">
+                <dt>{{ s.label }}</dt>
+                <dd>{{ s.value }}</dd>
+                <small v-if="s.note">{{ s.note }}</small>
+              </div>
+            </dl>
+          </section>
           <!-- the parts, a tile each -- a newer version and its Update -->
           <div v-if="parts.length || brandTile" class="ptiles" data-test="tiles">
             <div
