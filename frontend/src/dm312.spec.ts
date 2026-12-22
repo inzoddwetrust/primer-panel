@@ -166,9 +166,18 @@ describe('the logs on the page', () => {
         confirmed: true,
       },
     ])
-    expect(wrapper.findAll('[data-test="log-row"]').map((r) => r.text())).toEqual([
-      'thenshop:app · x b08799b2',
+    // changed by the owner's word 22.12: what was found opens in a wide
+    // window -- when, where and the line apart; the card keeps the count
+    expect(wrapper.get('[data-test="log-window"]').classes()).toContain('wide')
+    expect(wrapper.findAll('[data-test="log-row"] span').map((part) => part.text())).toEqual([
+      'then',
+      'shop:app',
+      'x b08799b2',
     ])
+    await wrapper.get('[data-test="log-close"]').trigger('click')
+    expect(wrapper.find('[data-test="log-row"]').exists()).toBe(false)
+    await wrapper.get('[data-test="log-open"]').trigger('click')
+    expect(wrapper.findAll('[data-test="log-row"]')).toHaveLength(1)
     expect(wrapper.get('[data-test="log-count"]').text()).toContain('1')
     expect(wrapper.get('[data-test="log-missing"]').text()).toContain('shop:gone')
     expect(wrapper.find('[data-test="log-more"]').exists()).toBe(false)

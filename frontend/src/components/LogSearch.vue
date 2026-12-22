@@ -4,6 +4,8 @@ import { useI18n } from 'vue-i18n'
 import { useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ApiErrorNote from './ApiErrorNote.vue'
+import CopyButton from './CopyButton.vue'
+import ModalWindow from './ModalWindow.vue'
 import LiveButton from './LiveButton.vue'
 import { LINES, LOG_LINES, LOG_SINCE, SINCE, remember, remembered } from '../remembered'
 import type { RunPage } from '../run'
@@ -42,12 +44,19 @@ const error = ref<unknown>(null)
 interface Found {
   text: string
   since: string
-  rows: { when: string; line: string }[]
+  rows: { when: string; where: string; line: string }[]
   missing: string[]
   truncated: boolean
 }
 const going = ref(false)
 const found = ref<Found | null>(null)
+// The owner's word 22.12: what was found is long lines -- they open in a wide
+// window, not in the narrow card of the form; the card keeps the count and
+// the way back to the window.
+const shown = ref(false)
+const foundText = computed(() =>
+  (found.value?.rows ?? []).map((row) => [row.when, row.where, row.line].join(' ')).join('\n'),
+)
 const failed = ref<string | null>(null)
 let timer: ReturnType<typeof setTimeout> | undefined
 let stopped = false
@@ -79,7 +88,8 @@ function answerOf(page: RunPage, asked: { text: string; since: string }): Found 
     ...asked,
     rows: rows.map((row) => ({
       when: whenOf(String(row['time'] ?? '')),
-      line: `${[row['stack'], row['service']].filter(Boolean).map(String).join(':')} · ${String(row['line'] ?? '')}`,
+      where: [row['stack'], row['service']].filter(Boolean).map(String).join(':'),
+      line: String(row['line'] ?? ''),
     })),
     missing: Array.isArray(fact['missing']) ? (fact['missing'] as unknown[]).map(String) : [],
     truncated: fact['truncated'] === true,
@@ -125,6 +135,7 @@ async function search(): Promise<boolean | null> {
       const page = await api.get<RunPage>(apiPath`${base()}/runs/${run}`)
       if (page.verdict !== null || page.status !== 'running') {
         found.value = answerOf(page, asked)
+        shown.value = found.value !== null && found.value.rows.length > 0
         if (found.value === null) failed.value = t('logs.search.no_answer')
         return found.value !== null
       }
@@ -191,12 +202,6 @@ async function search(): Promise<boolean | null> {
     <ApiErrorNote v-if="error" :error="error" />
     <p v-if="failed" class="say-bad" data-test="log-failed">{{ failed }}</p>
     <template v-if="found">
-      <div v-if="found.rows.length" class="found" data-test="log-found">
-        <div v-for="(row, i) in found.rows" :key="i" data-test="log-row">
-          <span class="wh">{{ row.when }}</span>
-          <span class="ln">{{ row.line }}</span>
-        </div>
-      </div>
       <span class="txt" data-test="log-count">{{
         found.rows.length
           ? t('logs.search.count', { n: found.rows.length, since: found.since })
@@ -208,6 +213,43 @@ async function search(): Promise<boolean | null> {
       <span v-if="found.missing.length" class="txt" data-test="log-missing">{{
         t('logs.found.missing', { list: found.missing.join(', ') })
       }}</span>
+      <button
+        v-if="found.rows.length"
+        type="button"
+        class="btn"
+        data-test="log-open"
+        @click="shown = true"
+      >
+        {{ t('logs.search.open') }}
+      </button>
+      <ModalWindow
+        v-if="shown && found.rows.length"
+        wide
+        :title="t('logs.found.title', { text: found.text })"
+        test-id="log-window"
+        @close="shown = false"
+      >
+        <div class="mb">
+          <p class="found-head">
+            <span class="mu">{{
+              t('logs.search.count', { n: found.rows.length, since: found.since })
+            }}</span>
+            <CopyButton :text="foundText" :label="t('logs.search.copy')" test-id="log-copy" />
+          </p>
+          <div class="found" data-test="log-found">
+            <div v-for="(row, i) in found.rows" :key="i" class="frow-log" data-test="log-row">
+              <span class="wh">{{ row.when }}</span>
+              <span class="wr">{{ row.where }}</span>
+              <span class="ln">{{ row.line }}</span>
+            </div>
+          </div>
+        </div>
+        <div class="mf">
+          <button type="button" class="btn" data-test="log-close" @click="shown = false">
+            {{ t('common.close') }}
+          </button>
+        </div>
+      </ModalWindow>
     </template>
   </section>
 </template>

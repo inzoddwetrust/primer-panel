@@ -1372,7 +1372,9 @@
       "going": "Searching on the server…",
       "count": "{n} found in the last {since}",
       "refused": "The server did not take the search.",
-      "no_answer": "The search ended without an answer: see it in the history."
+      "no_answer": "The search ended without an answer: see it in the history.",
+      "open": "Show what was found",
+      "copy": "Copy the lines"
     },
     "found": {
       "title": "“{text}” in the logs",
