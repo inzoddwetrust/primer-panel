@@ -55,7 +55,8 @@ PROJECT = "panel-probe-dm148"
 ENTRY = "primer-panel"
 
 # Stand-ins for every key of env in primer.yaml; no value has the form of a
-# real secret. Changed by DM-149: SUPERADMIN_TELEGRAM_ID; by DM-150: DOMAIN_*.
+# real secret. Changed by DM-149: SUPERADMIN_TELEGRAM_ID; by DM-150: DOMAIN_*;
+# by DM-249 fix: DOMAIN_AUTH (comms' door of the AI clients).
 STACK_ENV = {
     "POSTGRES_PASSWORD": "probe-stand-in-postgres",
     "REDIS_PASSWORD": "probe-stand-in-redis",
@@ -64,6 +65,7 @@ STACK_ENV = {
     "SUPERADMIN_TELEGRAM_ID": "7000000001",
     "DOMAIN_FRONTEND": "panel.probe.test",
     "DOMAIN_API": "api.panel.probe.test",
+    "DOMAIN_AUTH": "auth.panel.probe.test",
     "OPS_REPO": "file:///nonexistent/primer-ops-of-the-probe",
     "OPS_OWNER_AGE": "age1uw5krlxxh9tyjsqd3tgyj929s5uj8jpuf3acthefty3n9ltlgsnsxqegkz",
     "COMMS_API_URL": "http://comms-comms-app:8000",

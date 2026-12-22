@@ -10,6 +10,8 @@ Changed by DM-228 fix: ``BACKUP_HOST``, ``BACKUP_USER``, ``BACKUP_PORT``,
 ``BACKUP_HOST_KEY`` (params of the passport, asked of the stack).
 Changed by DM-160: ``COMMS_API_URL`` and ``COMMS_SERVICE_TOKEN`` (seams of
 comms).
+Changed by DM-249 fix: ``DOMAIN_AUTH`` (comms' door of the AI clients, under
+the option ``oauth``).
 """
 
 from pathlib import Path
@@ -24,6 +26,7 @@ STACK_ENV = {
     "SUPERADMIN_TELEGRAM_ID": "7000000001",
     "DOMAIN_FRONTEND": "panel.probe.test",
     "DOMAIN_API": "api.panel.probe.test",
+    "DOMAIN_AUTH": "auth.panel.probe.test",
     "OPS_REPO": "file:///nonexistent/primer-ops-of-the-probe",
     # DM-241: the owner's public age key -- a public key of no one
     "OPS_OWNER_AGE": "age1uw5krlxxh9tyjsqd3tgyj929s5uj8jpuf3acthefty3n9ltlgsnsxqegkz",
