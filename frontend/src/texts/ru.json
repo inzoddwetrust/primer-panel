@@ -208,7 +208,6 @@
       "details": "подробности",
       "stood": "Машина уже стояла: {to}"
     },
-    "renews_itself": "Продлевается сам",
     "behind_branch": "сервер отстал от ветки",
     "ip": "IP",
     "checks_off": "Проверки машины, выключенные в паспорте: {list}.",
@@ -228,7 +227,9 @@
     "command": "Команда",
     "command_run": "Выполнить…",
     "memory_fine": "В порядке",
-    "memory_low": "Мало"
+    "memory_low": "Мало",
+    "renews_from": "Обновится с {date}",
+    "measured": "Замер"
   },
   "run": {
     "status": {

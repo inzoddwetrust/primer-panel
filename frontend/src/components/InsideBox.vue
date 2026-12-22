@@ -8,6 +8,7 @@
 // acts the server gives this person (src/actions.ts), by the row's state. A
 // machine that does not say its components: the stacks as the box measured
 // them. `extra` -- the stacks of the passport no component names.
+import ActIcon from './ActIcon.vue'
 import { computed } from 'vue'
 import { PACKAGES } from '../history'
 import { useI18n } from 'vue-i18n'
@@ -432,13 +433,14 @@ function toggled(fold: Fold, event: Event): void {
               v-for="act in row.acts"
               :key="act.id"
               type="button"
-              class="btn sm"
+              class="btn sm ico"
               :disabled="act.off !== null"
-              :title="act.off ? say(act.off) : undefined"
+              :title="act.off ? `${say(act.label)} — ${say(act.off)}` : say(act.label)"
+              :aria-label="say(act.label)"
               :data-test="`button-${act.id}`"
               @click="emit('open', act)"
             >
-              {{ say(act.label) }}
+              <ActIcon :verb="act.verb" />
             </button>
           </span>
         </div>

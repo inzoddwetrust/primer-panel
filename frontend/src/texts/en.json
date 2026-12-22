@@ -208,7 +208,6 @@
       "details": "details",
       "stood": "The machine was already on {to}"
     },
-    "renews_itself": "Renews itself",
     "behind_branch": "the server is behind its branch",
     "ip": "IP",
     "checks_off": "Checks of the machine turned off in the passport: {list}.",
@@ -228,7 +227,9 @@
     "command": "Command",
     "command_run": "Run…",
     "memory_fine": "Fine",
-    "memory_low": "Low"
+    "memory_low": "Low",
+    "renews_from": "Renews from {date}",
+    "measured": "Measured"
   },
   "run": {
     "status": {

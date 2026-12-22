@@ -88,9 +88,14 @@ describe('the logs on the page', () => {
     // ≡ at every container where the API gives the button; its count of lines
     // is the person's, the last they typed (this browser's), none at first
     const all = known({ buttons: [...EVERY, button('logs-tail')] })
-    // changed by FIX DM-344: the button is a word in the container's row
+    // changed by FIX DM-344: the button is a word in the container's row;
+    // by the owner's word 22.12 -- a mark, the word its name and its title
     const wrapper = inside(all)
-    expect(wrapper.get('[data-test="button-logs-shop-app"]').text()).toBe('Last lines')
+    const logs = wrapper.get('[data-test="button-logs-shop-app"]')
+    expect(logs.attributes('aria-label')).toBe('Last lines')
+    expect(logs.attributes('title')).toBe('Last lines')
+    expect(logs.get('svg').attributes('data-icon')).toBe('logs-tail')
+    expect(logs.findAll('svg path')).toHaveLength(3)
     expect(inside(known()).find('[data-test="button-logs-shop-app"]').exists()).toBe(false)
     const act = logsAct(all, ENTRY, AUTH)
     expect(act?.dialog.field?.initial).toBe('')

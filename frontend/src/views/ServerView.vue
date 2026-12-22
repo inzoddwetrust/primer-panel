@@ -133,6 +133,16 @@ const buttons = ref<Button[]>([])
 const releases = ref<Releases | null>(null)
 const copies = ref<Copy[] | null>(null)
 const branch = ref<string | null>(null)
+// the server's addresses, as its passport names them: `domains.<name>`
+const domains = ref<{ name: string; host: string; href: string | null }[]>([])
+// where an address of the passport leads; null -- it reads as no host
+function siteOf(host: string): string | null {
+  try {
+    return new URL('https://' + host).href
+  } catch {
+    return null
+  }
+}
 const behind = ref<string | null>(null)
 // the check that found it: its line of the history says so
 const behindRun = ref<string | null>(null)
@@ -245,13 +255,21 @@ async function loadKept(): Promise<void> {
   }
 }
 
-// The branch of a test server: the passport's `product.ref`. Read once -- the
-// passport is read under the lock of primer-ops; not readable -- the branch
-// the last check named stands in.
+// What the head takes from the passport: the server's addresses
+// (`domains.<name>`, by the names the passport gives them) and the branch of
+// a test server (`product.ref`). Read once -- the passport is read under the
+// lock of primer-ops; not readable -- the head stands without the addresses,
+// the branch the last check named stands in.
 async function loadBranch(): Promise<void> {
   try {
     const passport = await api.get<Passport>(apiPath`${base()}/passport`)
     if (!shown(passport)) return
+    domains.value = passport.fields.flatMap((f) =>
+      f.path.length === 2 && f.path[0] === 'domains' && typeof f.value === 'string' && f.value
+        ? [{ name: String(f.path[1]), host: f.value, href: siteOf(f.value) }]
+        : [],
+    )
+    if (head.value?.role === 'prod') return
     const ref = passport.fields.find((f) => f.path.join('.') === 'product.ref')?.value
     if (typeof ref === 'string') branch.value = ref
   } catch {
@@ -587,7 +605,7 @@ onMounted(async () => {
   await load()
   if (head.value && head.value.connected !== false) void passportEdit.load()
   if (mayVerb('verb')) void loadVerbs()
-  if (head.value && head.value.role !== 'prod') void loadBranch()
+  if (head.value) void loadBranch()
   // changed by FIX DM-344: the window "Apply on the server" never opens by
   // itself -- a passport saved and not applied is the strip's to say; an
   // apply or an update the database holds as queued or going is followed
@@ -1146,8 +1164,10 @@ function byMe(command: CommandRow): boolean {
   return command.requested_by === me.value?.user.id
 }
 
-// The three facts beside the version (the mock-up): the certificate, the
-// disk, the memory -- a value and a word under it.
+// The server's own facts, in the head of its page on either tab (the
+// owner's word 22.12: beside the name, where the room is): the link, the
+// machine, the certificate, the disk, the memory, when the box measured
+// itself -- a value and a word under it.
 const LOW_SHARE = 0.1
 function roomWord(free: number, total: number): string {
   return total > 0 && free / total < LOW_SHARE ? t('server.room_low') : t('server.room_fine')
@@ -1157,12 +1177,27 @@ const stats = computed(() => {
   if (!found) return []
   return [
     {
+      id: 'link',
+      label: t('fleet.heartbeat'),
+      value: found.heartbeat_at ? ago(found.heartbeat_at, t) : t('fleet.no_data'),
+      note: '',
+    },
+    {
+      id: 'machine',
+      label: t('fleet.machine'),
+      value: found.machine_version ? `v${found.machine_version}` : t('fleet.no_data'),
+      note: '',
+    },
+    {
       id: 'ssl',
       label: t('server.ssl'),
       value: found.ssl
         ? t('server.until', { date: date(found.ssl.expires, locale.value) })
         : t('fleet.no_data'),
-      note: found.ssl && found.ssl.renews_from !== null ? t('server.renews_itself') : '',
+      note:
+        found.ssl && found.ssl.renews_from !== null
+          ? t('server.renews_from', { date: date(found.ssl.renews_from, locale.value) })
+          : '',
     },
     {
       id: 'disk',
@@ -1180,6 +1215,12 @@ const stats = computed(() => {
           ? t('server.memory_low')
           : t('server.memory_fine')
         : '',
+    },
+    {
+      id: 'measured',
+      label: t('server.measured'),
+      value: found.measured_at ? ago(found.measured_at, t) : t('fleet.no_data'),
+      note: '',
     },
   ]
 })
@@ -1274,32 +1315,55 @@ function watchApply(): void {
     <template v-else>
       <div class="sv-head">
         <RouterLink class="back" :to="{ name: 'fleet' }">‹ {{ t('menu.fleet') }}</RouterLink>
-        <template v-if="head">
-          <div class="sv-title">
-            <h1 data-test="server-name">{{ head.name }}</h1>
-            <span class="pill" :class="state.look" data-test="server-state"
-              >● {{ t(state.key) }}</span
-            >
+        <div v-if="head" class="sv-top">
+          <div class="sv-id">
+            <div class="sv-title">
+              <h1 data-test="server-name">{{ head.name }}</h1>
+              <span class="pill" :class="state.look" data-test="server-state"
+                >● {{ t(state.key) }}</span
+              >
+            </div>
+            <p class="sv-sub" data-test="head">
+              {{ head.project.name }} ·
+              {{ t('server.role_server', { role: t(`w.role.${head.role}`) })
+              }}<template v-if="instance">
+                · {{ t('comp.instance.now') }} <b data-test="instance">{{ instance }}</b
+                ><span v-if="instanceSet" data-test="instance-set"
+                  >, {{ instanceSet }}</span
+                ></template
+              ><template v-if="head.connected !== false">
+                ·
+                <CopyValue
+                  v-if="head.ip"
+                  :text="head.ip"
+                  :title="t('server.copy_ip')"
+                  test-id="copy-ip"
+                /><span v-else data-test="ip-value">{{ t('fleet.no_data') }}</span></template
+              >
+            </p>
+            <p v-if="domains.length" class="sv-sub sv-domains" data-test="domains">
+              <template v-for="d in domains" :key="d.name">
+                <a
+                  v-if="d.href"
+                  :href="d.href"
+                  :title="d.name"
+                  target="_blank"
+                  rel="noopener"
+                  :data-test="`domain-${d.name}`"
+                  >{{ d.host }}</a
+                >
+                <span v-else :title="d.name" :data-test="`domain-${d.name}`">{{ d.host }}</span>
+              </template>
+            </p>
           </div>
-          <p class="sv-sub" data-test="head">
-            {{ head.project.name }} ·
-            {{ t('server.role_server', { role: t(`w.role.${head.role}`) })
-            }}<template v-if="instance">
-              · {{ t('comp.instance.now') }} <b data-test="instance">{{ instance }}</b
-              ><span v-if="instanceSet" data-test="instance-set"
-                >, {{ instanceSet }}</span
-              ></template
-            ><template v-if="head.connected !== false">
-              ·
-              <CopyValue
-                v-if="head.ip"
-                :text="head.ip"
-                :title="t('server.copy_ip')"
-                test-id="copy-ip"
-              /><span v-else data-test="ip-value">{{ t('fleet.no_data') }}</span></template
-            >
-          </p>
-        </template>
+          <dl v-if="head.connected !== false" class="stats sv-facts" data-test="facts">
+            <div v-for="s in stats" :key="s.id" class="stat" :data-test="s.id">
+              <dt>{{ s.label }}</dt>
+              <dd>{{ s.value }}</dd>
+              <small v-if="s.note">{{ s.note }}</small>
+            </div>
+          </dl>
+        </div>
       </div>
       <ApiErrorNote v-if="error" :error="error" />
       <!-- the page being read: the card's shape, empty -->
@@ -1479,24 +1543,7 @@ function watchApply(): void {
             @again="openUpdate('product', productName)"
             @rollback="rollbackAct && (open = rollbackAct)"
             @setting="toSetting"
-          >
-            <dl class="stats" data-test="facts">
-              <div v-for="s in stats" :key="s.id" class="stat" :data-test="s.id">
-                <dt>{{ s.label }}</dt>
-                <dd>{{ s.value }}</dd>
-                <small v-if="s.note">{{ s.note }}</small>
-              </div>
-            </dl>
-          </ProductCard>
-          <section v-else class="pcard" data-test="facts-card">
-            <dl class="stats" data-test="facts">
-              <div v-for="s in stats" :key="s.id" class="stat" :data-test="s.id">
-                <dt>{{ s.label }}</dt>
-                <dd>{{ s.value }}</dd>
-                <small v-if="s.note">{{ s.note }}</small>
-              </div>
-            </dl>
-          </section>
+          />
           <!-- the parts, a tile each -- a newer version and its Update -->
           <div v-if="parts.length || brandTile" class="ptiles" data-test="tiles">
             <div

@@ -594,9 +594,19 @@ describe('a server’s card', () => {
       const worker = wrapper.get('[data-test="row-shop worker"]')
       expect(worker.text()).toContain('stopped')
       expect(worker.get('code').text()).toBe('shop:worker')
-      expect(worker.findAll('button').map((b) => b.text())).toEqual(['Start'])
+      // by the owner's word 22.12: a button of a row is a mark by its verb,
+      // its word -- the button's name and title
+      const named = (row: typeof worker) =>
+        row
+          .findAll('button')
+          .map((b) => [b.attributes('aria-label'), b.get('svg').attributes('data-icon')])
+      expect(named(worker)).toEqual([['Start', 'start']])
       const app = wrapper.get('[data-test="row-shop app"]')
-      expect(app.findAll('button').map((b) => b.text())).toEqual(['Restart', 'Stop'])
+      expect(named(app)).toEqual([
+        ['Restart', 'restart'],
+        ['Stop', 'stop'],
+      ])
+      expect(app.findAll('button').every((b) => b.attributes('title') !== undefined)).toBe(true)
       expect(wrapper.find('[data-test="row-store s3"]').exists()).toBe(true)
     }
   })
