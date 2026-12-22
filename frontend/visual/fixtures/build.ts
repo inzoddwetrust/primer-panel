@@ -1,4 +1,4 @@
-import { NOW, SERVER_ID, type Json, type World } from '../api'
+import { NOW, SERVER_ID, type Json, type World } from '../answers'
 
 // What the fixtures are built of (FIX DM-344): a world -- every answer of the
 // API the server's page asks -- from a few words of a set: its stacks, their
@@ -196,7 +196,8 @@ export interface RunOf {
   verb: string
   took?: number
   args?: Record<string, Json>
-  by?: 'you' | 'timer'
+  // DM-249: 'assistant' -- the person's command through an AI assistant
+  by?: 'you' | 'timer' | 'assistant'
   result?: string
   running?: boolean
   steps?: Json[]
@@ -211,7 +212,14 @@ export function run(of: RunOf): Json {
     verdict: of.running ? null : { result: of.result ?? 'green', verified: true },
     running: of.running ?? false,
     started_by:
-      of.by === 'timer' ? { kind: 'timer' } : { kind: 'person', user_id: ME_ID, name: 'Dana' },
+      of.by === 'timer'
+        ? { kind: 'timer', via: null }
+        : {
+            kind: 'person',
+            user_id: ME_ID,
+            name: 'Dana',
+            via: of.by === 'assistant' ? 'mcp' : 'panel',
+          },
     args: of.args ?? null,
     findings: of.steps ? { steps: of.steps, doctor_diff: null, incomplete: [] } : null,
   }

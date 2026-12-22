@@ -1,4 +1,4 @@
-import type { Json, World } from '../api'
+import type { Json, World } from '../answers'
 import {
   before,
   declared,

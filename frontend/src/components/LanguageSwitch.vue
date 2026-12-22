@@ -39,7 +39,7 @@ function choose(code: string): void {
   flex: none;
   margin-left: auto;
   border: 1px solid var(--bd);
-  border-radius: 10px;
+  border-radius: 7px;
   overflow: hidden;
 }
 .lang button {
@@ -50,7 +50,7 @@ function choose(code: string): void {
   background: transparent;
   color: var(--mu);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }

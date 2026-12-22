@@ -7,6 +7,7 @@
 // with "Remove". "Server" holds the server's fields, the domains of the
 // product, the options, the TLS and the checks of the machine; an option that
 // switches a stack on is a switch in that stack's card too -- the same field.
+import ActIcon from './ActIcon.vue'
 import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CopyButton from './CopyButton.vue'
@@ -128,34 +129,40 @@ function changeable(field: Field): boolean {
         <span v-if="notRead.has(dotted(field.path))" class="cap warn" data-test="unread-mark">{{
           t('passport.declared.unread', { ref: edit.productRef.value ?? '' })
         }}</span>
-        <CopyButton v-if="field.path[0] === 'params'" :text="valueText(field)" />
+        <CopyButton v-if="field.path[0] === 'params'" :text="valueText(field)" icon />
         <button
           v-if="changeable(field)"
           type="button"
-          class="btn"
+          class="btn sm ico"
           data-test="edit"
           @click="edit.startField(field)"
+          :title="t('passport.edit')"
+          :aria-label="t('passport.edit')"
         >
-          {{ t('passport.edit') }}
+          <ActIcon verb="edit" />
         </button>
         <!-- DM-344: the role -- "Edit" for the owner alone -->
         <button
           v-if="roleOpen?.may.value && dotted(field.path) === 'server.role'"
           type="button"
-          class="btn"
+          class="btn sm ico"
           data-test="role-open"
           @click="roleOpen?.open()"
+          :title="t('passport.edit')"
+          :aria-label="t('passport.edit')"
         >
-          {{ t('passport.edit') }}
+          <ActIcon verb="edit" />
         </button>
         <button
           v-if="edit.editable.value && notRead.has(dotted(field.path))"
           type="button"
-          class="btn danger"
+          class="btn sm ico danger"
           :data-test="`remove-${dotted(field.path)}`"
           @click="edit.removing.value = { path: dotted(field.path) }"
+          :title="t('passport.declared.remove')"
+          :aria-label="t('passport.declared.remove')"
         >
-          {{ t('passport.declared.remove') }}
+          <ActIcon verb="remove" />
         </button>
         <span v-if="ruleOf(passport, field.path)" class="cap" data-test="rule">{{
           t(`passport.rule.${ruleOf(passport, field.path)}`)
@@ -195,11 +202,13 @@ function changeable(field: Field): boolean {
         <button
           v-if="edit.editable.value && notRead.has(`options.${option.name}`)"
           type="button"
-          class="btn danger"
+          class="btn sm ico danger"
           :data-test="`remove-options.${option.name}`"
           @click="edit.removing.value = { path: `options.${option.name}` }"
+          :title="t('passport.declared.remove')"
+          :aria-label="t('passport.declared.remove')"
         >
-          {{ t('passport.declared.remove') }}
+          <ActIcon verb="remove" />
         </button>
       </span>
     </div>
@@ -253,7 +262,7 @@ function changeable(field: Field): boolean {
         <template v-else>
           <template v-if="item.value">
             <span class="val mono" data-test="secret-value-shown">{{ item.value }}</span>
-            <CopyButton :text="item.value" test-id="copy-secret" />
+            <CopyButton :text="item.value" test-id="copy-secret" icon />
             <span v-if="spaced(item.value)" class="cap warn" data-test="spaced">{{
               t('passport.spaced')
             }}</span>
@@ -262,11 +271,13 @@ function changeable(field: Field): boolean {
           <button
             v-if="edit.editable.value && item.state === 'set'"
             type="button"
-            class="btn"
+            class="btn sm ico"
             data-test="replace"
             @click="edit.startSecret(item.stack, item.key, null)"
+            :title="t('passport.replace_secret')"
+            :aria-label="t('passport.replace_secret')"
           >
-            {{ t('passport.replace_secret') }}
+            <ActIcon verb="edit" />
           </button>
         </template>
         <span
@@ -278,11 +289,13 @@ function changeable(field: Field): boolean {
         <button
           v-if="edit.editable.value && notRead.has(`asked.${item.stack}.${item.key}`)"
           type="button"
-          class="btn danger"
+          class="btn sm ico danger"
           :data-test="`remove-asked.${item.stack}.${item.key}`"
           @click="edit.removing.value = { path: `asked.${item.stack}.${item.key}` }"
+          :title="t('passport.declared.remove')"
+          :aria-label="t('passport.declared.remove')"
         >
-          {{ t('passport.declared.remove') }}
+          <ActIcon verb="remove" />
         </button>
       </span>
     </div>
@@ -299,17 +312,19 @@ function changeable(field: Field): boolean {
         <span class="sec">
           <template v-if="part.value">
             <pre class="val mono tls" data-test="tls-value-shown">{{ part.value }}</pre>
-            <CopyButton :text="part.value" test-id="copy-tls" />
+            <CopyButton :text="part.value" test-id="copy-tls" icon />
           </template>
           <span v-else>{{ t(`passport.state.${part.state}`) }}</span>
           <button
             v-if="edit.editable.value"
             type="button"
-            class="btn"
+            class="btn sm ico"
             data-test="replace"
             @click="edit.startSecret('', '', part.key)"
+            :title="t('passport.replace_secret')"
+            :aria-label="t('passport.replace_secret')"
           >
-            {{ t('passport.replace_secret') }}
+            <ActIcon verb="edit" />
           </button>
         </span>
       </div>
@@ -383,11 +398,11 @@ function changeable(field: Field): boolean {
   flex: 0 0 300px;
   max-width: 100%;
   font-family: var(--mono);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 500;
 }
 .keys .f > .k code {
-  font-size: 15px;
+  font-size: 13px;
 }
 .keys .f > .sec {
   flex: 1 1 260px;
@@ -399,7 +414,7 @@ function changeable(field: Field): boolean {
   flex: 1 1 200px;
   min-width: 0;
   font-family: var(--font);
-  font-size: 16px;
+  font-size: 14px;
   color: var(--hi);
   overflow-wrap: anywhere;
 }
@@ -410,13 +425,19 @@ function changeable(field: Field): boolean {
   color: var(--warn);
 }
 .keys :deep(.btn) {
-  height: 40px;
+  height: 32px;
   padding: 0 16px;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 500;
 }
 .keys :deep(.btn:not(.main):not(.danger)) {
   color: var(--ac);
+}
+/* a row's deed is a mark: a square, no room taken by a word */
+.keys :deep(.btn.ico) {
+  width: 32px;
+  height: 32px;
+  padding: 0;
 }
 .keys > .grp {
   flex-direction: row;

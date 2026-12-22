@@ -8,7 +8,6 @@ import {
   commandActs,
   entryActs,
   testAct,
-  text,
   serverBoard,
   commitOf,
   shortRelease,
@@ -41,13 +40,12 @@ import LogSearch from '../components/LogSearch.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
 import LiveButton from '../components/LiveButton.vue'
 import RemoveServer from '../components/RemoveServer.vue'
-import { attentionOf, warnedOf, type FleetServer } from '../fleet'
+import { attentionOf, viaMark, warnedOf, type FleetServer } from '../fleet'
 import { rememberLines, rememberedLines, warningsKey } from '../remembered'
 import ModalWindow from '../components/ModalWindow.vue'
 import {
   PASSPORT,
   brandAct,
-  machineAct,
   productAct,
   productOf,
   releaseOf,
@@ -117,6 +115,8 @@ interface CommandRow {
   verb: string
   state: string
   requested_by: string
+  // DM-249: a button of the Panel, or an AI assistant for the person
+  via: 'panel' | 'mcp'
   requested_at: string
   run_id: string | null
 }
@@ -133,6 +133,16 @@ const buttons = ref<Button[]>([])
 const releases = ref<Releases | null>(null)
 const copies = ref<Copy[] | null>(null)
 const branch = ref<string | null>(null)
+// the server's addresses, as its passport names them: `domains.<name>`
+const domains = ref<{ name: string; host: string; href: string | null }[]>([])
+// where an address of the passport leads; null -- it reads as no host
+function siteOf(host: string): string | null {
+  try {
+    return new URL('https://' + host).href
+  } catch {
+    return null
+  }
+}
 const behind = ref<string | null>(null)
 // the check that found it: its line of the history says so
 const behindRun = ref<string | null>(null)
@@ -245,13 +255,21 @@ async function loadKept(): Promise<void> {
   }
 }
 
-// The branch of a test server: the passport's `product.ref`. Read once -- the
-// passport is read under the lock of primer-ops; not readable -- the branch
-// the last check named stands in.
+// What the head takes from the passport: the server's addresses
+// (`domains.<name>`, by the names the passport gives them) and the branch of
+// a test server (`product.ref`). Read once -- the passport is read under the
+// lock of primer-ops; not readable -- the head stands without the addresses,
+// the branch the last check named stands in.
 async function loadBranch(): Promise<void> {
   try {
     const passport = await api.get<Passport>(apiPath`${base()}/passport`)
     if (!shown(passport)) return
+    domains.value = passport.fields.flatMap((f) =>
+      f.path.length === 2 && f.path[0] === 'domains' && typeof f.value === 'string' && f.value
+        ? [{ name: String(f.path[1]), host: f.value, href: siteOf(f.value) }]
+        : [],
+    )
+    if (head.value?.role === 'prod') return
     const ref = passport.fields.find((f) => f.path.join('.') === 'product.ref')?.value
     if (typeof ref === 'string') branch.value = ref
   } catch {
@@ -587,7 +605,7 @@ onMounted(async () => {
   await load()
   if (head.value && head.value.connected !== false) void passportEdit.load()
   if (mayVerb('verb')) void loadVerbs()
-  if (head.value && head.value.role !== 'prod') void loadBranch()
+  if (head.value) void loadBranch()
   // changed by FIX DM-344: the window "Apply on the server" never opens by
   // itself -- a passport saved and not applied is the strip's to say; an
   // apply or an update the database holds as queued or going is followed
@@ -1096,7 +1114,7 @@ const offline = computed(() => head.value?.reasons.includes('no-heartbeat') ?? f
 function who(run: RunRow): string {
   const by = run.started_by
   if (by.kind === 'person')
-    return by.user_id === me.value?.user.id ? t('w.by.you') : (by.name ?? '')
+    return viaMark(by.user_id === me.value?.user.id ? t('w.by.you') : (by.name ?? ''), by.via, t)
   return t(`w.by.${by.kind}`)
 }
 
@@ -1142,12 +1160,16 @@ function runRing(run: RunRow): string {
   return ringOf(run.verdict?.result ?? null)
 }
 
-function byMe(command: CommandRow): boolean {
-  return command.requested_by === me.value?.user.id
+// Whose a command of the queue is: mine is said, another's is not named by
+// the API; one an AI assistant gave is marked (DM-249).
+function byOf(command: CommandRow): string {
+  return viaMark(command.requested_by === me.value?.user.id ? t('w.by.you') : '', command.via, t)
 }
 
-// The three facts beside the version (the mock-up): the certificate, the
-// disk, the memory -- a value and a word under it.
+// The server's own facts beside the version (the mock-up's three, and by the
+// owner's word 22.12 the rest the server says of itself): the link, the
+// machine, the certificate and from when it renews, the disk, the memory,
+// when the box measured itself -- a value and a word under it.
 const LOW_SHARE = 0.1
 function roomWord(free: number, total: number): string {
   return total > 0 && free / total < LOW_SHARE ? t('server.room_low') : t('server.room_fine')
@@ -1157,12 +1179,27 @@ const stats = computed(() => {
   if (!found) return []
   return [
     {
+      id: 'link',
+      label: t('fleet.heartbeat'),
+      value: found.heartbeat_at ? ago(found.heartbeat_at, t) : t('fleet.no_data'),
+      note: '',
+    },
+    {
+      id: 'machine',
+      label: t('fleet.machine'),
+      value: found.machine_version ? `v${found.machine_version}` : t('fleet.no_data'),
+      note: '',
+    },
+    {
       id: 'ssl',
       label: t('server.ssl'),
       value: found.ssl
         ? t('server.until', { date: date(found.ssl.expires, locale.value) })
         : t('fleet.no_data'),
-      note: found.ssl && found.ssl.renews_from !== null ? t('server.renews_itself') : '',
+      note:
+        found.ssl && found.ssl.renews_from !== null
+          ? t('server.renews_from', { date: date(found.ssl.renews_from, locale.value) })
+          : '',
     },
     {
       id: 'disk',
@@ -1181,6 +1218,12 @@ const stats = computed(() => {
           : t('server.memory_fine')
         : '',
     },
+    {
+      id: 'measured',
+      label: t('server.measured'),
+      value: found.measured_at ? ago(found.measured_at, t) : t('fleet.no_data'),
+      note: '',
+    },
   ]
 })
 // when the version that runs was put: the last update that went well
@@ -1192,7 +1235,6 @@ const since = computed(() => {
 })
 
 // --- "Do something": the groups of the board, the product's under its stack ----
-const machine = computed(() => (known.value ? machineAct(known.value) : null))
 // the product as a whole: its tests, and the restart and stop of its one entry
 const productWhole = computed((): Act[] => {
   const found = known.value
@@ -1212,10 +1254,6 @@ const doGroups = computed(() => {
   if (productWhole.value.length > 0 && !groups.some((g) => g.group === 'product')) {
     groups.unshift({ group: 'product', acts: [], notes: [], title: '' })
   }
-  // "Copy for AI" is the server's, whatever else the person may do here
-  if (!groups.some((g) => g.group === 'server')) {
-    groups.push({ group: 'server', acts: [], notes: [], title: t('w.group.server') })
-  }
   // the mock-up's order: the product's, the data's, the server's; the rest after
   const place = (group: string): number => {
     const at = ['product', 'data', 'server'].indexOf(group)
@@ -1225,12 +1263,7 @@ const doGroups = computed(() => {
   return groups.map((g) => ({
     ...g,
     title: g.group === 'product' && productName.value ? productName.value : g.title,
-    acts:
-      g.group === 'product'
-        ? [...productWhole.value, ...g.acts]
-        : g.group === 'server' && machine.value
-          ? [...g.acts, { ...machine.value, label: text('w.verb.self-update.do') }]
-          : g.acts,
+    acts: g.group === 'product' ? [...productWhole.value, ...g.acts] : g.acts,
   }))
 })
 const dangerActs = computed(() => board.value.groups.find((g) => g.group === 'danger')?.acts ?? [])
@@ -1274,32 +1307,51 @@ function watchApply(): void {
     <template v-else>
       <div class="sv-head">
         <RouterLink class="back" :to="{ name: 'fleet' }">‹ {{ t('menu.fleet') }}</RouterLink>
-        <template v-if="head">
-          <div class="sv-title">
-            <h1 data-test="server-name">{{ head.name }}</h1>
-            <span class="pill" :class="state.look" data-test="server-state"
-              >● {{ t(state.key) }}</span
-            >
+        <div v-if="head" class="sv-top">
+          <div class="sv-id">
+            <div class="sv-title">
+              <h1 data-test="server-name">{{ head.name }}</h1>
+              <span class="pill" :class="state.look" data-test="server-state"
+                >● {{ t(state.key) }}</span
+              >
+            </div>
+            <p class="sv-sub" data-test="head">
+              {{ head.project.name }} ·
+              {{ t('server.role_server', { role: t(`w.role.${head.role}`) })
+              }}<template v-if="instance">
+                · {{ t('comp.instance.now') }} <b data-test="instance">{{ instance }}</b
+                ><span v-if="instanceSet" data-test="instance-set"
+                  >, {{ instanceSet }}</span
+                ></template
+              ><template v-if="head.connected !== false">
+                ·
+                <CopyValue
+                  v-if="head.ip"
+                  :text="head.ip"
+                  :title="t('server.copy_ip')"
+                  test-id="copy-ip"
+                /><span v-else data-test="ip-value">{{ t('fleet.no_data') }}</span></template
+              >
+            </p>
+            <p v-if="domains.length" class="sv-sub sv-domains" data-test="domains">
+              <template v-for="d in domains" :key="d.name">
+                <a
+                  v-if="d.href"
+                  :href="d.href"
+                  :title="d.name"
+                  target="_blank"
+                  rel="noopener"
+                  :data-test="`domain-${d.name}`"
+                  >{{ d.host }}</a
+                >
+                <span v-else :title="d.name" :data-test="`domain-${d.name}`">{{ d.host }}</span>
+              </template>
+            </p>
           </div>
-          <p class="sv-sub" data-test="head">
-            {{ head.project.name }} ·
-            {{ t('server.role_server', { role: t(`w.role.${head.role}`) })
-            }}<template v-if="instance">
-              · {{ t('comp.instance.now') }} <b data-test="instance">{{ instance }}</b
-              ><span v-if="instanceSet" data-test="instance-set"
-                >, {{ instanceSet }}</span
-              ></template
-            ><template v-if="head.connected !== false">
-              ·
-              <CopyValue
-                v-if="head.ip"
-                :text="head.ip"
-                :title="t('server.copy_ip')"
-                test-id="copy-ip"
-              /><span v-else data-test="ip-value">{{ t('fleet.no_data') }}</span></template
-            >
-          </p>
-        </template>
+          <!-- DM-323 (Р4): the server in one text for an AI; the owner's word
+               22.12 -- it is of the whole page, so in the page's corner -->
+          <span v-if="known" class="sv-ai"><CopyForAi :load="textForAi" /></span>
+        </div>
       </div>
       <ApiErrorNote v-if="error" :error="error" />
       <!-- the page being read: the card's shape, empty -->
@@ -1608,8 +1660,6 @@ function watchApply(): void {
                         }}<template v-if="act.tag"> · {{ say(act.tag) }}</template></span
                       >
                     </button>
-                    <!-- DM-323 (Р4): the server in one text for an AI -->
-                    <CopyForAi v-if="g.group === 'server'" :load="textForAi" tile />
                     <!-- what is not a button now, and why: a tile that does nothing -->
                     <div v-for="note in g.notes" :key="note.key" class="atile off" data-test="note">
                       <span>{{ say(note) }}</span>
@@ -1747,7 +1797,7 @@ function watchApply(): void {
               >
               <span class="wn"
                 >{{ ago(command.requested_at, t)
-                }}<template v-if="byMe(command)"> · {{ t('w.by.you') }}</template></span
+                }}<template v-if="byOf(command)"> · {{ byOf(command) }}</template></span
               >
             </div>
             <div

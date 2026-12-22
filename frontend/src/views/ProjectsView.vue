@@ -198,7 +198,7 @@ onMounted(load)
 
 <style scoped>
 .small {
-  font-size: 14px;
+  font-size: 12px;
   margin-top: 4px;
 }
 </style>

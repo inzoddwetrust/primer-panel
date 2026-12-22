@@ -8,7 +8,8 @@ import { useI18n } from 'vue-i18n'
 // at the foot of a page. Its first field takes the focus; Escape and a click
 // on the veil close it. The body is the caller's (`mb`, `mf` -- the window's
 // own parts, as ActionDialog's).
-const props = defineProps<{ title: string; testId?: string }>()
+// `wide` -- a window of long lines (what a search in the logs found)
+const props = defineProps<{ title: string; testId?: string; wide?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const root = ref<HTMLElement | null>(null)
 const { t } = useI18n()
@@ -35,6 +36,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
     <div
       ref="root"
       class="modal"
+      :class="{ wide }"
       role="dialog"
       aria-modal="true"
       :aria-label="props.title"

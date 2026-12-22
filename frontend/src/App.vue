@@ -43,6 +43,6 @@ const bare = computed(() => route?.name === 'login')
   padding-top: 72px;
 }
 .bare .logo {
-  font-size: 26px;
+  font-size: 20px;
 }
 </style>

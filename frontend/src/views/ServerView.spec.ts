@@ -529,7 +529,16 @@ describe('a server’s card', () => {
     ).toBe(true)
     // changed by FIX DM-344 (the mock-up): the machine's update and "Copy for
     // AI" are tiles of the server's group
-    expect(ids(test.wrapper, 'server')).toEqual(['doctor', 'gc', 'update-machine', 'copy-ai'])
+    // changed by the owner's word 22.12: the machine's update is in the
+    // machine's line of "Inside", "Copy for AI" in the corner of the page
+    expect(ids(test.wrapper, 'server')).toEqual(['doctor', 'gc'])
+    expect(
+      test.wrapper.find('[data-test="fold-server"] [data-test="button-update-machine"]').exists(),
+    ).toBe(true)
+    expect(test.wrapper.find('.sv-head [data-test="copy-ai"]').exists()).toBe(true)
+    expect(test.wrapper.find('[data-test="do-something"] [data-test="copy-ai"]').exists()).toBe(
+      false,
+    )
     const prod = await card(components('prod'))
     // changed by FIX DM-344: on prod the group holds the restart and stop of
     // the product's entry alone -- no sample data
@@ -564,6 +573,8 @@ describe('a server’s card', () => {
   it('keeps "update the machine" inactive, with a phrase, when it is the latest', async () => {
     // changed by DM-238: the machine's update is at the machine's line
     // changed by FIX DM-344: a tile of "Do something", its phrase under it
+    // changed by the owner's word 22.12: back at the machine's line, the
+    // phrase its title
     const server = components('test')
     const latest = await card({
       ...server,
@@ -571,9 +582,8 @@ describe('a server’s card', () => {
     })
     const button = latest.wrapper.get('[data-test="button-update-machine"]')
     expect((button.element as HTMLButtonElement).disabled).toBe(true)
-    expect(latest.wrapper.get('[data-test="why-update-machine"]').text()).toBe(
-      BUILT_IN.en?.comp.machine.latest_title,
-    )
+    expect(button.attributes('title')).toBe(BUILT_IN.en?.comp.machine.latest_title)
+    expect(button.element.closest('[data-test="fold-server"]')).not.toBeNull()
     const behind = await card(components('test'))
     expect(
       (behind.wrapper.get('[data-test="button-update-machine"]').element as HTMLButtonElement)
@@ -594,9 +604,19 @@ describe('a server’s card', () => {
       const worker = wrapper.get('[data-test="row-shop worker"]')
       expect(worker.text()).toContain('stopped')
       expect(worker.get('code').text()).toBe('shop:worker')
-      expect(worker.findAll('button').map((b) => b.text())).toEqual(['Start'])
+      // by the owner's word 22.12: a button of a row is a mark by its verb,
+      // its word -- the button's name and title
+      const named = (row: typeof worker) =>
+        row
+          .findAll('button')
+          .map((b) => [b.attributes('aria-label'), b.get('svg').attributes('data-icon')])
+      expect(named(worker)).toEqual([['Start', 'start']])
       const app = wrapper.get('[data-test="row-shop app"]')
-      expect(app.findAll('button').map((b) => b.text())).toEqual(['Restart', 'Stop'])
+      expect(named(app)).toEqual([
+        ['Restart', 'restart'],
+        ['Stop', 'stop'],
+      ])
+      expect(app.findAll('button').every((b) => b.attributes('title') !== undefined)).toBe(true)
       expect(wrapper.find('[data-test="row-store s3"]').exists()).toBe(true)
     }
   })
@@ -1240,5 +1260,52 @@ describe('a server’s card', () => {
     expect(real.wrapper.get('[data-test="machine-news"] b').text()).toBe(
       'The machine is updated: 0.1.12 → 0.1.13',
     )
+  })
+
+  it('test_probe_DM_249_front_history_marked_via_assistant', async () => {
+    const mark = BUILT_IN.en?.w.by.mcp ?? ''
+    const row = (id: string, started_by: unknown) => ({
+      run_id: id,
+      verb: 'doctor',
+      started_at: '2026-11-28T10:00:00Z',
+      ended_at: '2026-11-28T10:01:00Z',
+      outcome: 'finished',
+      running: false,
+      verdict: { result: 'green', exit_code: 0, verified: true },
+      started_by,
+    })
+    const queued = (id: string, by: string, via: string) => ({
+      id,
+      verb: 'doctor',
+      state: 'queued',
+      requested_by: by,
+      via,
+      requested_at: new Date().toISOString(),
+      run_id: null,
+    })
+    const { wrapper } = await card(standing('test'), {
+      'GET /api/v1/servers/s1/runs': [
+        row('r-mine', { kind: 'person', user_id: 'me', name: 'Me', via: 'mcp' }),
+        row('r-other', { kind: 'person', user_id: 'u2', name: 'Bo', via: 'mcp' }),
+        row('r-button', { kind: 'person', user_id: 'u2', name: 'Bo', via: 'panel' }),
+        row('r-none', { kind: 'person', user_id: 'u2', name: 'Bo', via: null }),
+        row('r-timer', { kind: 'timer', via: null }),
+      ],
+      'GET /api/v1/servers/s1/commands': [
+        queued('c-mine', 'me', 'mcp'),
+        queued('c-other', 'u2', 'mcp'),
+        queued('c-button', 'me', 'panel'),
+      ],
+    })
+    const text = (id: string) => wrapper.get(`[data-test="${id}"]`).text()
+    expect(text('run-r-mine')).toContain(`${BUILT_IN.en?.w.by.you} · ${mark}`)
+    expect(text('run-r-other')).toContain(`Bo · ${mark}`)
+    for (const id of ['run-r-button', 'run-r-none', 'run-r-timer', 'pending-c-button']) {
+      expect(text(id)).not.toContain(mark)
+    }
+    expect(text('run-r-button')).toContain('Bo')
+    expect(text('pending-c-mine')).toContain(`${BUILT_IN.en?.w.by.you} · ${mark}`)
+    expect(text('pending-c-other')).toContain(mark)
+    expect(text('pending-c-other')).not.toContain(BUILT_IN.en?.w.by.you ?? '?')
   })
 })

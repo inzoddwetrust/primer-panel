@@ -37,7 +37,15 @@
     "admin": "admin",
     "logout": "Sign out",
     "loading": "Loading…",
-    "projects_link": "All projects"
+    "projects_link": "All projects",
+    "mcp": {
+      "title": "Connect an AI assistant",
+      "address": "Address",
+      "copy": "Copy the address",
+      "claude": "Claude → Settings → Connectors → Add custom connector → paste the address",
+      "chatgpt": "ChatGPT → Settings → Connectors → Create → paste the address",
+      "signin": "Sign in with Telegram when the assistant asks."
+    }
   },
   "error": {
     "network": "The Panel's API is not reachable.",
@@ -133,7 +141,13 @@
     "person": "Admin",
     "all_on": "all",
     "owner_only": "only the Panel's owner sees it",
-    "lead": "What each admin may in his project. An admin gives the project's people only what he has himself. “all” under a right turns it on for every admin — the Panel asks to confirm."
+    "lead": "What each admin may in his project. An admin gives the project's people only what he has himself. “all” under a right turns it on for every admin — the Panel asks to confirm.",
+    "mcp": {
+      "title": "AI assistant access (MCP)",
+      "lead": "Who may connect Claude or ChatGPT to the Panel. The assistant acts with the person's own rights; on prod and preview it only reads.",
+      "always": "always",
+      "switch": "AI assistant access: {name}"
+    }
   },
   "menu": {
     "fleet": "Servers",
@@ -208,7 +222,6 @@
       "details": "details",
       "stood": "The machine was already on {to}"
     },
-    "renews_itself": "Renews itself",
     "behind_branch": "the server is behind its branch",
     "ip": "IP",
     "checks_off": "Checks of the machine turned off in the passport: {list}.",
@@ -228,7 +241,9 @@
     "command": "Command",
     "command_run": "Run…",
     "memory_fine": "Fine",
-    "memory_low": "Low"
+    "memory_low": "Low",
+    "renews_from": "Renews from {date}",
+    "measured": "Measured"
   },
   "run": {
     "status": {
@@ -282,7 +297,13 @@
       "go": "Stop now",
       "cancel": "Cancel",
       "asked": "Stopping — the run ends red by itself in a moment."
-    }
+    },
+    "end": {
+      "done": "Done",
+      "over": "The run is over"
+    },
+    "log_order": "Newest first",
+    "copy_log": "Copy the journal"
   },
   "add_server": {
     "link": "Connect a server"
@@ -630,7 +651,8 @@
       "timer": "automatically",
       "console": "from the console",
       "panel": "through the Panel",
-      "unknown": ""
+      "unknown": "",
+      "mcp": "via AI assistant"
     },
     "time": {
       "today": "today {time}",
@@ -1365,7 +1387,9 @@
       "going": "Searching on the server…",
       "count": "{n} found in the last {since}",
       "refused": "The server did not take the search.",
-      "no_answer": "The search ended without an answer: see it in the history."
+      "no_answer": "The search ended without an answer: see it in the history.",
+      "open": "Show what was found",
+      "copy": "Copy the lines"
     },
     "found": {
       "title": "“{text}” in the logs",
@@ -1477,7 +1501,8 @@
     "details": "Details",
     "change": "Change",
     "copy_commit": "Copy the commit hash",
-    "no_rows": "Nothing inside it yet."
+    "no_rows": "Nothing inside it yet.",
+    "update": "Update"
   },
   "lang": {
     "choose": "Language",

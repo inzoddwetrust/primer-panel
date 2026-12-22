@@ -1,4 +1,4 @@
-import type { World } from '../api'
+import type { World } from '../answers'
 import { declared, field, head, passport, stack, verbs, world } from './build'
 
 // The empty set: a product alone -- one container, no services, no packages,

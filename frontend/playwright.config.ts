@@ -38,7 +38,8 @@ export default defineConfig({
         '--disable-font-subpixel-positioning',
       ],
     },
-    viewport: { width: 1440, height: 900 },
+    // PANEL_WIDTH: the same screens in a narrower or a wider window
+    viewport: { width: Number(process.env['PANEL_WIDTH'] ?? 1440), height: 900 },
     deviceScaleFactor: 1,
     timezoneId: 'UTC',
     locale: 'en-US',

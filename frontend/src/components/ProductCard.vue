@@ -186,6 +186,6 @@ const look = computed(() => {
 .pcard.stopped .do :deep(.btn) {
   height: 48px;
   padding: 0 22px;
-  border-radius: 12px;
+  border-radius: 8px;
 }
 </style>

@@ -84,6 +84,6 @@ async function remove(): Promise<boolean> {
   align-items: flex-start;
 }
 .small {
-  font-size: 14px;
+  font-size: 12px;
 }
 </style>

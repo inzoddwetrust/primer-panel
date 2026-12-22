@@ -289,6 +289,6 @@ async function revoke(): Promise<boolean> {
   word-break: break-all;
 }
 .auto .last code {
-  font-size: 14px;
+  font-size: 12px;
 }
 </style>

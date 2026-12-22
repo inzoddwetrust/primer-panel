@@ -1,4 +1,4 @@
-import { type Json, type World } from '../api'
+import { type Json, type World } from '../answers'
 import {
   COMMAND,
   after,
@@ -147,7 +147,7 @@ const HISTORY = [
   run({ minutes: 538, verb: 'update', took: 7, args: { ref: 'v1.0.7' } }),
   run({ minutes: 539, verb: 'self-update', args: { tag: 'v0.1.30' } }),
   run({ minutes: 360, verb: 'backup', by: 'timer' }),
-  run({ minutes: 24 * 60 + 300, verb: 'update', args: { component: 'brand' } }),
+  run({ minutes: 24 * 60 + 300, verb: 'update', args: { component: 'brand' }, by: 'assistant' }),
 ]
 
 const AUTO = {
@@ -387,6 +387,7 @@ export const mock = {
             verb: 'update',
             state: 'queued',
             requested_by: 'someone',
+            via: 'panel',
             requested_at: before(1),
             run_id: null,
           },

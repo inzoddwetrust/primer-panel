@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Panel — review of the screens</title>
+    <meta
+      name="claude:search"
+      content="The Panel's interface running live on sample data, for review. A bar at the top switches between its screens: the server's page, the passport, the update and apply windows, and the other pages; the interface itself switches between English and Russian. Dark theme. A reviewer opens a screen and comments on its elements."
+    />
+    <style>
+      #review-bar {
+        position: sticky;
+        top: 0;
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        background: #f2c94c;
+        color: #1a1a1a;
+        font:
+          500 13px/1.3 system-ui,
+          sans-serif;
+      }
+      #review-bar select,
+      #review-bar button {
+        font: inherit;
+        color: inherit;
+        background: #fff8dc;
+        border: 1px solid #8a6d00;
+        border-radius: 6px;
+        padding: 4px 8px;
+      }
+      #review-bar button {
+        cursor: pointer;
+      }
+      #review-bar .hint {
+        margin-left: auto;
+        opacity: 0.8;
+      }
+      @media (max-width: 700px) {
+        #review-bar .hint {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="review-bar">
+      <label for="review-screen">Экран</label>
+      <button type="button" id="review-prev" aria-label="Предыдущий экран">←</button>
+      <select id="review-screen"></select>
+      <button type="button" id="review-next" aria-label="Следующий экран">→</button>
+      <button type="button" id="review-again" title="Вернуть экран в исходное состояние">
+        Заново
+      </button>
+      <span class="hint">Данные — образец; ничего никуда не отправляется</span>
+    </div>
+    <div id="app"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

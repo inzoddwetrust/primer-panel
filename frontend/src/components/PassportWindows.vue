@@ -347,6 +347,6 @@ const fieldNotObject = computed(() => {
 
 <style scoped>
 .big-warn {
-  font-size: 15px;
+  font-size: 13px;
 }
 </style>

@@ -137,7 +137,7 @@ const why = computed(() => {
   flex-direction: column;
   gap: 8px;
   padding: 14px 16px;
-  border-radius: 10px;
+  border-radius: 7px;
   border: 1px solid var(--bd);
   margin-bottom: 16px;
 }

@@ -109,4 +109,26 @@ describe('the page of the person', () => {
     expect(store.me).not.toBeNull()
     expect(router.currentRoute.value.name).not.toBe('login')
   })
+
+  it('test_probe_DM_249_front_connect_address_for_who_holds_mcp', async () => {
+    // with the right: the address is the API's own origin at /mcp
+    const holder = { ...ME, panel_grants: ['mcp'] }
+    const held = await page(api(() => new Response(JSON.stringify(holder))).client)
+    expect(held.wrapper.get('[data-test="mcp-address"]').text()).toContain(
+      'https://api.example.com/mcp',
+    )
+    expect(held.wrapper.get('[data-test="mcp-claude"]').text()).toBe(BUILT_IN.en?.me.mcp.claude)
+    expect(held.wrapper.get('[data-test="mcp-chatgpt"]').text()).toBe(BUILT_IN.en?.me.mcp.chatgpt)
+    expect(held.wrapper.get('[data-test="mcp-signin"]').text()).toBe(BUILT_IN.en?.me.mcp.signin)
+    // the superadmin holds it always
+    const owner = { ...ME, is_superadmin: true }
+    const owned = await page(api(() => new Response(JSON.stringify(owner))).client)
+    expect(owned.wrapper.find('[data-test="mcp"]').exists()).toBe(true)
+    // the pair: without the right, or with another right, there is no block
+    const none = await page(api(() => new Response(JSON.stringify(ME))).client)
+    expect(none.wrapper.find('[data-test="mcp"]').exists()).toBe(false)
+    const other = { ...ME, panel_grants: ['support'] }
+    const others = await page(api(() => new Response(JSON.stringify(other))).client)
+    expect(others.wrapper.find('[data-test="mcp"]').exists()).toBe(false)
+  })
 })

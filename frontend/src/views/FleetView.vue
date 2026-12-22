@@ -277,7 +277,7 @@ function lastAction(server: FleetServer): string {
 
 <style scoped>
 .small {
-  font-size: 14px;
+  font-size: 12px;
 }
 td[data-test='ip'] {
   white-space: nowrap;
@@ -289,8 +289,8 @@ td[data-test='ip'] :deep(.copy) {
 td[data-test='ip'] :deep(.btn) {
   height: 36px;
   padding: 0 12px;
-  border-radius: 10px;
-  font-size: 14px;
+  border-radius: 7px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--ac);
 }

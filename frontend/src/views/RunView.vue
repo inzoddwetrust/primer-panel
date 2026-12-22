@@ -17,6 +17,7 @@ import KeyWaitNote from '../components/KeyWait.vue'
 import { useRuntimeConfig } from '../config-key'
 import { unanswered } from '../restart'
 import { useMeStore } from '../stores/me'
+import { viaMark } from '../fleet'
 import { between, dayAndTime, lengthLong } from '../when'
 import { sizeOf, stepWord, verbWord } from '../words'
 import {
@@ -104,6 +105,20 @@ const doneCount = computed(
 // the step whose facts are open (DM-246, G5)
 const opened = ref<string | null>(null)
 const log = computed(() => logLines(lines.value, all.value))
+// The owner's word 22.12: on the page the newest line is the first -- what
+// goes on is seen without scrolling to the end; the copy of the journal is
+// in the order the lines came.
+const logShown = computed(() => [...log.value].reverse())
+function logRow(entry: Line): string {
+  const of = entry as Record<string, unknown>
+  return [of['at'], [of['stack'], of['name']].map(String).join('/'), of['line']]
+    .map(String)
+    .join(' ')
+}
+const logText = computed(() => log.value.map(logRow).join('\n') + '\n')
+// The run is over: the last row of "What happened" says so, by another mark
+// than a step's (the owner's word 22.12).
+const ended = computed(() => status.value === 'finished' || status.value === 'abandoned')
 const more = computed(() => lines.value.filter((l) => l.event === 'log').length > log.value.length)
 const base = () => apiPath`/api/v1/servers/${props.serverId}/runs/${props.runId}`
 
@@ -374,7 +389,7 @@ const who = computed(() => {
   const by = run.value?.started_by
   if (!by) return ''
   if (by.kind === 'person')
-    return by.user_id === me.value?.user.id ? t('w.by.you') : (by.name ?? '')
+    return viaMark(by.user_id === me.value?.user.id ? t('w.by.you') : (by.name ?? ''), by.via, t)
   return t(`w.by.${by.kind}`)
 })
 
@@ -450,7 +465,7 @@ function seconds(value: unknown): string {
         </div>
         <div v-if="who">
           <span>{{ t('run.sum.who') }}</span
-          ><b>{{ who }}</b>
+          ><b data-test="who">{{ who }}</b>
         </div>
         <div>
           <span>{{ t('run.sum.start') }}</span
@@ -576,6 +591,32 @@ function seconds(value: unknown): string {
             }}</span>
           </div>
         </div>
+        <div
+          v-if="ended && steps.length + checks.length + factSteps.length > 0"
+          class="step end"
+          data-test="run-end"
+        >
+          <span class="ic end" :class="outcome.look" aria-hidden="true">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M6 21V4h12l-3 4.5 3 4.5H6"></path>
+            </svg>
+          </span>
+          <div class="t">
+            <span class="n">{{
+              outcome.look === 'ok' ? t('run.end.done') : t('run.end.over')
+            }}</span>
+            <span v-if="outcome.look !== 'ok'" class="m">{{ t(outcome.key) }}</span>
+          </div>
+        </div>
       </section>
 
       <div class="btns">
@@ -612,11 +653,16 @@ function seconds(value: unknown): string {
       <details :open="log.length > 0 && outcome.look === 'err'">
         <summary>{{ t('run.log') }}</summary>
         <p v-if="log.length === 0" class="mu" data-test="no-log">{{ t('run.no_log') }}</p>
-        <pre
-          v-else
-          data-test="log"
-        ><span v-for="entry in log" :key="String(entry.seq)">{{ String(entry['at']) }} {{ String(entry['stack']) }}/{{ String(entry['name']) }} {{ String(entry['line']) }}
+        <template v-else>
+          <p class="log-head">
+            <span class="mu" data-test="log-order">{{ t('run.log_order') }}</span>
+            <CopyButton :text="logText" :label="t('run.copy_log')" test-id="copy-log" />
+          </p>
+          <pre
+            data-test="log"
+          ><span v-for="entry in logShown" :key="String(entry.seq)">{{ logRow(entry) }}
 </span></pre>
+        </template>
         <button v-if="more" type="button" class="btn" data-test="show-all" @click="all = true">
           {{ t('run.show_all') }}
         </button>
@@ -626,6 +672,15 @@ function seconds(value: unknown): string {
 </template>
 
 <style scoped>
+.log-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0 0 8px;
+  font-size: 12px;
+}
 .step-wrap .step {
   width: 100%;
   background: none;
@@ -640,7 +695,7 @@ function seconds(value: unknown): string {
   grid-template-columns: max-content 1fr;
   gap: 2px 12px;
   margin: 0 0 8px 28px;
-  font-size: 14px;
+  font-size: 12px;
   overflow-x: auto;
 }
 .facts-of dt {
