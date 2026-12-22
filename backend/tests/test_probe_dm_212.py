@@ -15,6 +15,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import httpx
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from pridem.stacks.schema import Seam, load_primer_yaml
@@ -59,7 +60,7 @@ def behind_proxy(
         yield client
 
 
-def _call(client: TestClient, route: str, source: str) -> httpx.Response:
+def _call(client: TestClient, route: str, source: str) -> httpx2.Response:
     headers = {"X-Real-IP": source, **FRONTEND}
     if route == "start":
         answer = client.get(START, headers=headers, follow_redirects=False)
@@ -74,11 +75,13 @@ def _call(client: TestClient, route: str, source: str) -> httpx.Response:
         answer = client.post(
             "/api/v1/invites/accept", json={"token": "x"}, headers=headers
         )
-    assert isinstance(answer, httpx.Response)
+    # changed by DM-249: Starlette's TestClient runs on httpx2 once `mcp`
+    # brings it -- its answer is httpx2's
+    assert isinstance(answer, httpx2.Response)
     return answer
 
 
-def _limited(route: str, answer: httpx.Response) -> bool:
+def _limited(route: str, answer: httpx2.Response) -> bool:
     if route in ("start", "return"):
         return answer.status_code == 302 and answer.headers["location"].endswith(
             "#reason=try_later"
@@ -340,7 +343,13 @@ def test_probe_DM_212_health_provides_what_primer_yaml_does(
     product = load_primer_yaml(REPO / "primer.yaml")
     declared = sorted(product.provides)
     taken = sorted(k for k, v in product.env.items() if isinstance(v, Seam))
-    assert declared == ["PRODUCT_STORAGE_ADDRESS"]
+    # changed by DM-249: comms' door of the AI clients -- its address and the
+    # Panel's /mcp, what comms requires with the option oauth on
+    assert declared == [
+        "OAUTH_ISSUER",
+        "OAUTH_RESOURCE_URL",
+        "PRODUCT_STORAGE_ADDRESS",
+    ]
     # Changed by DM-160, by the dispatcher's word on its gate: the Panel takes
     # comms' two seams -- requires_satisfied is true once both have values
     assert sorted(PROVIDES) == declared

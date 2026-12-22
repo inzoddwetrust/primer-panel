@@ -13,7 +13,7 @@ import json
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
-import httpx
+import httpx2
 
 from app.agent.autoupdate import busy_round, daily_round, update_now
 from app.agent.models import AutoUpdate
@@ -42,9 +42,11 @@ def _block(
     return found
 
 
-def _hook(world: World, token: str | None, method: str = "POST") -> httpx.Response:
+def _hook(world: World, token: str | None, method: str = "POST") -> httpx2.Response:
+    # changed by DM-249: Starlette's TestClient runs on httpx2 once `mcp`
+    # brings it -- its answer is httpx2's
     headers = {} if token is None else {"Authorization": f"Bearer {token}"}
-    answer: httpx.Response = world.client.request(method, HOOK, headers=headers)
+    answer: httpx2.Response = world.client.request(method, HOOK, headers=headers)
     return answer
 
 

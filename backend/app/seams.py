@@ -20,7 +20,13 @@ from collections.abc import Mapping
 
 from app.config import Settings
 
-PROVIDES: tuple[str, ...] = ("PRODUCT_STORAGE_ADDRESS",)
+# changed by DM-249: the address of comms' door of the AI clients and of the
+# Panel's /mcp -- what comms requires with the option oauth on
+PROVIDES: tuple[str, ...] = (
+    "OAUTH_ISSUER",
+    "OAUTH_RESOURCE_URL",
+    "PRODUCT_STORAGE_ADDRESS",
+)
 TAKES: tuple[str, ...] = ("COMMS_API_URL", "COMMS_SERVICE_TOKEN")
 
 

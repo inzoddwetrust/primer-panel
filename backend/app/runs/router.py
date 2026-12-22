@@ -207,7 +207,7 @@ def _repeat(
     )
 
 
-async def _gapless(
+async def gapless(
     session: AsyncSession, run_id: str, after: int
 ) -> list[tuple[int, object]]:
     rows = await session.execute(
@@ -235,7 +235,7 @@ async def run_page(
     header = await session.scalar(
         select(Event.body).where(Event.run_id == run_id, Event.seq == 1)
     )
-    lines = await _gapless(session, run_id, 0)
+    lines = await gapless(session, run_id, 0)
     state = await session.get(ServerState, found.server.id)
     machine = None if state is None else state.machine_version
     body = None if verdict is None else verdict.body
@@ -315,7 +315,7 @@ async def stream_lines(
     while True:
         async with sessions() as session:
             run = await _run(session, server_id, run_id)
-            lines = await _gapless(session, run_id, sent)
+            lines = await gapless(session, run_id, sent)
             status = await _state_of(session, server_id, run)
             waits = await key_wait(session, run_id, said=unread)
         for seq, body in lines:

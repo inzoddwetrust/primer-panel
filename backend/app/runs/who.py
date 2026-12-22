@@ -2,7 +2,8 @@
 the card, the history and the run's page.
 
 - **Who** -- a run a command of the Panel started is its person's: the one who
-  asked the command (``commands.requested_by``). Any other run is told by the
+  asked the command (``commands.requested_by``), and how (changed by DM-249:
+  ``via`` -- a button, or an AI assistant for the person). Any other run is told by the
   machine's own actor (contract 2: ``via``): ``timer`` -- by itself, ``local``
   -- from the console of the box, ``panel`` without a command the Panel knows
   -- through the Panel; a run with no header -- not known.
@@ -34,6 +35,9 @@ class StartedBy(BaseModel):
     kind: Literal["person", "timer", "console", "panel", "unknown"]
     user_id: uuid.UUID | None = None
     name: str | None = None
+    # DM-249: a person's run -- how its command came: ``panel`` (a button) or
+    # ``mcp`` (an AI assistant acting for the person); None -- no person's
+    via: Literal["panel", "mcp"] | None = None
 
 
 class MachineUpdate(BaseModel):
@@ -62,19 +66,26 @@ async def started_by(
     runs = list(runs)
     commands = [run.command_id for run in runs if run.command_id is not None]
     people: dict[uuid.UUID, User] = {}
+    ways: dict[uuid.UUID, str] = {}
     if commands:
         found = await session.execute(
-            select(Command.id, User)
+            select(Command.id, Command.via, User)
             .join(User, User.id == Command.requested_by)
             .where(Command.id.in_(commands))
         )
-        people = {command_id: user for command_id, user in found.all()}
+        rows = found.all()
+        people = {command_id: user for command_id, _, user in rows}
+        ways = {command_id: way for command_id, way, _ in rows}
     told: dict[str, StartedBy] = {}
     for run in runs:
-        person = None if run.command_id is None else people.get(run.command_id)
-        if person is not None:
+        command = run.command_id
+        person = None if command is None else people.get(command)
+        if command is not None and person is not None:
             told[run.run_id] = StartedBy(
-                kind="person", user_id=person.id, name=_name(person)
+                kind="person",
+                user_id=person.id,
+                name=_name(person),
+                via="mcp" if ways.get(command) == "mcp" else "panel",
             )
             continue
         via = (run.actor or {}).get("via")

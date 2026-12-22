@@ -48,8 +48,9 @@ def test_the_migrated_schema_is_the_models(migrated_db: str) -> None:
     # of no server yet, a server that came running; changed by DM-312: a
     # stop-run beside a run, the run a key-check runs again; changed by
     # DM-323: no person's language; changed by DM-325: the auto-update of a
-    # test server
-    assert script_head() == "0014"
+    # test server; changed by DM-249: the grant mcp, a command's way, a
+    # person's version in comms
+    assert script_head() == "0015"
     assert _differences(migrated_db) == []
 
 
@@ -66,8 +67,8 @@ def test_the_migrations_go_down_and_up_again(migrated_db: str) -> None:
     assert query_scalar(migrated_db, "SELECT to_regproc('audit_append_only')") is None
     command.upgrade(alembic_config(), "head")
     assert (
-        query_scalar(migrated_db, "SELECT version_num FROM alembic_version") == "0014"
-    )  # changed by DM-325: the head is the auto-update
+        query_scalar(migrated_db, "SELECT version_num FROM alembic_version") == "0015"
+    )  # changed by DM-325: the head is the auto-update; by DM-249: /mcp
     assert _differences(migrated_db) == []
 
 

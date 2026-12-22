@@ -77,18 +77,16 @@ HOST = re.compile(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?\Z")
 PORT = re.compile(r"[1-9][0-9]{0,4}\Z")
 
 VALUE = "panel-storage-panel-storage:9000"
-ON = frozenset({"telegram", "login"})
+ON = frozenset({"telegram", "login", "oauth"})  # changed by DM-249: oauth
 """The Panel's own options (its ``options_required``)."""
 LLM = ON | {"llm"}
 """The options with comms' ``llm`` on: the seam is needed."""
 
-# The Panel's whole ``provides``: its one entry, with the key above it (a key
-# left with no entry is an explicit null, which the loader refuses).
-PROVIDED = re.compile(
-    r"^provides:[^\n]*\n(?:  #[^\n]*\n)*"
-    r"  PRODUCT_STORAGE_ADDRESS: \{ stack: panel-storage, endpoint: files \}\n",
-    re.MULTILINE,
-)
+# The Panel's whole ``provides``: its entries, with the key above them (a key
+# left with no entry is an explicit null, which the loader refuses). Changed
+# by DM-249: three entries now (comms' door of the AI clients) -- the key and
+# every line under it, up to the next key.
+PROVIDED = re.compile(r"^provides:[^\n]*\n(?:  [^\n]*\n)*", re.MULTILINE)
 
 
 def _copy(tmp: Path, text: str) -> tuple[Product, dict[str, Service]]:

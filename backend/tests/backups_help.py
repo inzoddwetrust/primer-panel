@@ -7,7 +7,7 @@ import json
 from collections.abc import Iterator
 from dataclasses import dataclass
 
-import httpx
+import httpx2
 import pytest
 
 import app.backups.sftp as sftp_module
@@ -71,7 +71,7 @@ def manifest(
 
 def offer(
     box: FakeBox, run_id: str = "2026-12-08T10:00:00Z-ab01", **given: object
-) -> httpx.Response:
+) -> httpx2.Response:  # changed by DM-249: the TestClient is httpx2's
     body = {"run_id": run_id, "manifest": {**manifest(), **given}}
     return box.send("POST", "/backups", json.loads(json.dumps(body)))
 

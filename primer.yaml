@@ -12,11 +12,14 @@ dependencies:                         # services on the Panel's box; the exact v
 editions:                             # the backend checks the passport's choice again at start (rule 11)
   core: { services: [comms] }
 
-# The instance's options (contract 3 rules 36-38). Both required: without the
+# The instance's options (contract 3 rules 36-38). All required: without the
 # sign-in through comms the Panel lets no one in, and the sign-in is the bot's
-# (comms refuses login without telegram).
-options: [telegram, login]
-options_required: [telegram, login]
+# (comms refuses login without telegram). oauth (DM-249): comms 4.6's door of
+# the AI clients -- comms-auth on the domain auth signs a person in and gives
+# the tokens of the Panel's /mcp; the section `oauth` of comms-profile/types.yaml
+# and the option go together (comms refuses the one without the other).
+options: [telegram, login, oauth]
+options_required: [telegram, login, oauth]
 
 # The languages of the built-in texts: English and Russian (the owner's
 # word 21.12; DM-323 had left English alone). Declared: a service of the
@@ -66,6 +69,9 @@ env:
   BACKUP_PORT:       { source: param }
   BACKUP_HOST_KEY:   { source: param }                             # ssh-ed25519 AAAA...
   BACKUP_SSH_KEY:    { source: asked, file: { path: /run/panel/backup.key } }
+  # DM-249: the host of comms-auth -- the `iss` of an AI client's token is
+  # https://<it> (OAUTH_ISSUER below, without the trailing /)
+  DOMAIN_AUTH:       { source: passport, key: domains.auth, when: oauth }
   # The storage's root SECRET (DM-203): exactly 40 characters, as a product's --
   # RustFS takes a secret of 8..40, and a minted value is minted once. Its
   # login is a constant of docker-compose.storage.yml.
@@ -76,6 +82,11 @@ provides:                             # what the Panel gives the services on its
   # of every product whatever the options (its requires; section 15 of its
   # INTEGRATION.md). The machine's value: panel-storage-panel-storage:9000.
   PRODUCT_STORAGE_ADDRESS: { stack: panel-storage, endpoint: files }
+  # DM-249: what comms requires with the option oauth on (its primer.yaml
+  # `requires`): the address of its own door -- the root of the domain auth --
+  # and the Panel's resource the tokens are for, /mcp on the domain api
+  OAUTH_ISSUER:       { from: auth, path: / }
+  OAUTH_RESOURCE_URL: { from: api, path: /mcp }
 
 egress:                               # the way out of the Panel's container (DM-146, DM-158)
   - ssh.github.com                    # git over ssh to primer-ops, port 443
@@ -83,9 +94,13 @@ egress:                               # the way out of the Panel's container (DM
   - 5.45.76.50                        # DM-228: SFTP to the backup server, port 22
 
 host:
-  domains: [frontend, api]
+  # DM-249: the domain auth -- comms-auth, the door of the AI clients: its
+  # sign-in and consent pages, /authorize, /token, /revoke and its metadata;
+  # Telegram's return of its sign-in is https://<auth>/signin/telegram/return
+  domains: [frontend, api, { name: auth, when: oauth }]
   routes:
     frontend: { to: "frontend:80" }
+    auth: { to: "comms/comms-auth:8001" }
     api:
       to: "app:8000"
       max_body: 1M

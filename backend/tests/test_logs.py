@@ -59,6 +59,7 @@ def _serve_and_log(
         SUPERADMIN_TELEGRAM_ID="7000000001",
         DOMAIN_FRONTEND="panel.example.test",
         DOMAIN_API="api.panel.example.test",
+        DOMAIN_AUTH="auth.panel.example.test",  # DM-249
         OPS_REPO="file:///nonexistent/primer-ops-of-the-tests",
         OPS_OWNER_AGE=OWNER_AGE,  # DM-241
         PRIMER_RELEASE=RELEASE,

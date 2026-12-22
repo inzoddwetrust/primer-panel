@@ -17,6 +17,7 @@ from functools import partial
 import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.routing import Route
 from starlette.types import ASGIApp
 
 from app.access.comms import CommsClient
@@ -49,6 +50,9 @@ from app.core.state import Core, install
 from app.editions import EDITIONS
 from app.fleet.card import router as card_router
 from app.fleet.router import router as fleet_router
+from app.mcp import book
+from app.mcp.server import PATH as MCP_PATH
+from app.mcp.server import build as build_mcp
 from app.ops.replace import router as replace_router
 from app.ops.repo import OpsPlaces, OpsRepo
 from app.ops.router import router as passport_router
@@ -111,6 +115,9 @@ def create_app(
         ops=OpsRepo(settings.ops_repo, ops_places or OpsPlaces()),
     )
     head = script_head()
+    # DM-249: the Panel's /mcp -- one per application: its session manager
+    # runs once, in the lifespan
+    mcp = build_mcp(core)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -124,18 +131,25 @@ def create_app(
             },
         )
         work = None
+        people = None
         try:
             await check_at_start(engine, redis, settings, head)
             if BACKGROUND:
                 # DM-246: the passports' background work -- the box's files,
                 # the copies in primer-ops, the move after migration 0007
                 work = asyncio.create_task(worker(core, core.wake))
-            yield
+                # DM-249: the people who may connect an AI assistant, in
+                # comms' book -- at the start, after a change, every ten minutes
+                people = asyncio.create_task(book.worker(core, core.book))
+            # DM-249: the SDK of /mcp runs each request in its task group
+            async with mcp.session_manager.run():
+                yield
         finally:
-            if work is not None:
-                work.cancel()
-                with suppress(asyncio.CancelledError):
-                    await work
+            for task in (work, people):
+                if task is not None:
+                    task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await task
             await engine.dispose()
             await redis.aclose()
             if comms is not None:
@@ -186,6 +200,11 @@ def create_app(
     app.include_router(card_router)  # DM-323
     app.include_router(runs_router)
     app.include_router(passport_router)
+    # DM-249: exactly /mcp, every method, no redirect of a trailing slash (an
+    # MCP client's POST may not follow one); the gate sees the raw scope. Its
+    # metadata as a protected resource (RFC 9728): comms-auth signs in.
+    app.router.routes.append(Route(MCP_PATH, mcp.asgi, include_in_schema=False))
+    app.router.routes.extend(mcp.routes)
     install_agent_refusals(app)
     report = PrimerReport(
         service=SERVICE,

@@ -86,10 +86,13 @@ def test_probe_DM_221_the_machine_update_says_from_and_to(world: World) -> None:
         "run_id": run_id,
     }
     person = world.people["super"]
+    # changed by DM-249: a person's run says how its command came -- a
+    # button of the Panel here
     assert page["started_by"] == {
         "kind": "person",
         "user_id": str(person.id),
         "name": "Person 7000000001",
+        "via": "panel",
     }
 
     other = server(world, "alpha-b", version="0.1.12", state=snapshot())
@@ -142,7 +145,13 @@ def test_probe_DM_221_who_started_a_run(world: World) -> None:
     assert isinstance(rows, list)
     told = {row["run_id"]: row["started_by"] for row in rows}
     for run_id, (_, kind) in cases.items():
-        assert told[run_id] == {"kind": kind, "user_id": None, "name": None}, run_id
+        # changed by DM-249: no person's run -- no way of a command
+        assert told[run_id] == {
+            "kind": kind,
+            "user_id": None,
+            "name": None,
+            "via": None,
+        }, run_id
 
 
 def test_probe_DM_221_the_card_has_the_box_s_own_measure(world: World) -> None:

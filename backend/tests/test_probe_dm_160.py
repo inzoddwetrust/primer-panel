@@ -22,7 +22,9 @@ REPO = Path(__file__).resolve().parents[2]
 # comms v4.5.0, as primer.lock fixes it, written out (changed by DM-328, by
 # the dispatcher's word 20.12: the Panel's comms 4.3.0 -> 4.5.0 -- its fix:
 # not 4.6.0, whose migrations are one base 0049; was v4.3.0, 690fb8d)
-COMMS = ("4.5.0", "v4.5.0", "e84f37c9af42303ed78515bc8ab8d70e190f2a50")
+# changed by DM-249: comms v4.6.0 -- its door of the AI clients; the base of
+# the Panel's comms stands at 0049, the base revision of v4.6.0
+COMMS = ("4.6.0", "v4.6.0", "e4a8fe0d56cb9b6a8032f83972a5db45667a506e")
 # the chat baseline comms emits itself (its INTEGRATION.md section 3; the
 # owner's word of 25.11), written out
 CHAT_TYPES = ["msg.participant_message", "msg.support_message", "msg.thread_closed"]
@@ -39,15 +41,18 @@ def test_probe_DM_160_comms_is_the_panel_s_dependency() -> None:
     both required; the two seams of its sign-in from comms. The pair: the
     lock is in the range, at the tag's commit. Changed by DM-328, by the
     dispatcher's word 20.12: the lock is comms v4.5.0 (its fix: not v4.6.0,
-    whose one base migration the Panel's base at 0042 cannot reach)."""
+    whose one base migration the Panel's base at 0042 cannot reach). Changed
+    by DM-249, by the dispatcher's word 22.12: the lock is comms v4.6.0 (the
+    Panel's comms stands at 0049 now, its base revision), the option oauth
+    the third, required: comms' door of the AI clients."""
     product = _product()
     comms = product.dependencies["comms"]
     assert comms.repo == "git@github.com:aivis-one/comms.git"
     assert comms.version == ">=4.3,<5"
     assert dict(comms.data) == {"profile": "comms-profile"}
     assert list(product.editions["core"].services) == ["comms"]
-    assert list(product.options) == ["telegram", "login"]
-    assert list(product.options_required) == ["telegram", "login"]
+    assert list(product.options) == ["telegram", "login", "oauth"]
+    assert list(product.options_required) == ["telegram", "login", "oauth"]
     seams = {k: v.from_ for k, v in product.env.items() if isinstance(v, Seam)}
     assert seams == {"COMMS_API_URL": "comms", "COMMS_SERVICE_TOKEN": "comms"}
     lock = load_primer_lock(REPO / "primer.lock")
@@ -77,7 +82,8 @@ def test_probe_DM_160_the_passport_sample_has_no_value() -> None:
     one); the questions of the Panel and of comms are all there."""
     sample = REPO / "deploy" / "panel-passport.example.yaml"
     passport = load_passport(sample)
-    assert passport.options == ["telegram", "login"]
+    # changed by DM-249: the option oauth -- required by the Panel
+    assert passport.options == ["telegram", "login", "oauth"]
     asked = {
         stack: {key: value.get_secret_value() for key, value in keys.items()}
         for stack, keys in passport.asked.items()
@@ -113,7 +119,11 @@ def test_probe_DM_160_the_passport_sample_has_no_value() -> None:
         "OPS_REPO",
         "SUPERADMIN_TELEGRAM_ID",
     ]
-    assert params["comms"] == {"TELEGRAM_LINK_HOST": "t.me"}
+    # changed by DM-249: the hosts of the AI clients comms' door lets in
+    assert params["comms"] == {
+        "OAUTH_CLIENT_HOSTS": "claude.ai,chatgpt.com",
+        "TELEGRAM_LINK_HOST": "t.me",
+    }
 
 
 def test_probe_DM_160_health_is_satisfied_with_both_seams(

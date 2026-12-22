@@ -202,6 +202,7 @@ def query_scalar(url: str, statement: str) -> object:
 # The hosts of the suite's passport (DM-150).
 FRONTEND_HOST = "panel.example.test"
 API_HOST = "api.panel.example.test"
+AUTH_HOST = "auth.panel.example.test"  # DM-249
 FRONTEND_ORIGIN = f"https://{FRONTEND_HOST}"
 # What the frontend's requests carry (DM-151).
 FRONTEND = {"Origin": FRONTEND_ORIGIN}
@@ -239,6 +240,7 @@ def settings_for(
         "SUPERADMIN_TELEGRAM_ID": superadmin,
         "DOMAIN_FRONTEND": FRONTEND_HOST,
         "DOMAIN_API": API_HOST,
+        "DOMAIN_AUTH": AUTH_HOST,  # DM-249: comms' door of the AI clients
         "OPS_REPO": ops,
         "OPS_OWNER_AGE": owner_age,  # DM-241
     }

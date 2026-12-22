@@ -26,6 +26,7 @@ from app.runs import router as runs_router
 from app.runs.router import stream_lines
 from tests.conftest import (
     API_HOST,
+    AUTH_HOST,
     BACKEND,
     COMMIT,
     OPS_NOWHERE,
@@ -413,6 +414,7 @@ def test_probe_DM_156_sse_by_parts_over_tcp(
         SUPERADMIN_TELEGRAM_ID=str(superadmin.telegram_id),
         DOMAIN_FRONTEND="panel.example.test",
         DOMAIN_API=API_HOST,
+        DOMAIN_AUTH=AUTH_HOST,  # DM-249: comms' door of the AI clients
         OPS_REPO=OPS_NOWHERE,
         OPS_OWNER_AGE=OWNER_AGE,  # DM-241
         PRIMER_RELEASE=RELEASE,

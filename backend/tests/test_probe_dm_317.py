@@ -20,6 +20,7 @@ import uuid
 from pathlib import Path
 
 import httpx
+import httpx2
 import yaml
 from pridem.stacks.routes import _paths
 from pridem.stacks.schema import load_primer_yaml
@@ -59,7 +60,7 @@ def token_in(made: dict[str, object]) -> str:
 
 def send(
     world: World, token: str | None, text: str, origin: bool = False
-) -> httpx.Response:
+) -> httpx2.Response:
     """As the box's curl sends it: no ``Origin`` (a box is no browser), the
     token in its header, the passport's YAML as the body."""
     headers = {"Content-Type": "application/yaml"}
@@ -71,7 +72,9 @@ def send(
     saved = dict(client.headers)
     client.headers.pop("Origin", None)
     try:
-        answer: httpx.Response = client.post(
+        # changed by DM-249: Starlette's TestClient runs on httpx2 once `mcp`
+        # brings it -- its answer is httpx2's
+        answer: httpx2.Response = client.post(
             RUNNING_PASSPORT, content=text.encode(), headers=headers
         )
         return answer

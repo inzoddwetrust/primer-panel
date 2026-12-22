@@ -43,6 +43,9 @@ class User(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     deactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # DM-249: the version of the person's last snapshot in comms' address
+    # book (app.mcp.book); 0 -- none sent
+    comms_version: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
 
 
 class Membership(Base):
@@ -76,7 +79,10 @@ class Membership(Base):
 class PanelGrant(Base):
     __tablename__ = "panel_grants"
     __table_args__ = (
-        CheckConstraint("\"grant\" IN ('support')", name="ck_panel_grants_grant"),
+        # changed by DM-249: ``mcp`` -- who may connect an AI assistant
+        CheckConstraint(
+            "\"grant\" IN ('support', 'mcp')", name="ck_panel_grants_grant"
+        ),
         Index(
             "uq_panel_grants_active",
             "user_id",

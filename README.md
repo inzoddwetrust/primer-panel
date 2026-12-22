@@ -8,14 +8,20 @@ machine `pridem` installs it from `primer.yaml`.
   edition `core`, the sources of its environment, routes for the frontend and
   the API. It declares no `test`: the Panel's unit tests run in its CI (the
   owner's decision of 22.11). comms is its dependency (DM-160): `>=4.3,<5`,
-  in the edition, the options `telegram` and `login` both required, the seams
-  `COMMS_API_URL` and `COMMS_SERVICE_TOKEN` from comms (`app/seams.py`).
-- `primer.lock` -- the exact comms: `v4.5.0` at its commit (DM-328 fix: not
-  v4.6.0, whose one base migration `0049` the Panel's base at `0042` cannot
-  reach).
+  in the edition, the options `telegram`, `login` and `oauth` all required
+  (DM-249: `oauth` -- comms' door of the AI clients, on the domain `auth`,
+  routed to `comms-auth`), the seams `COMMS_API_URL` and
+  `COMMS_SERVICE_TOKEN` from comms (`app/seams.py`); the Panel provides
+  comms `OAUTH_ISSUER` (the root of the domain `auth`) and
+  `OAUTH_RESOURCE_URL` (`/mcp` on the domain `api`).
+- `primer.lock` -- the exact comms: `v4.6.0` at its commit (DM-249: comms'
+  base on the Panel's server stands at `0049`, comms v4.5.0's head and
+  v4.6.0's base; the upgrade needs no step by hand).
 - `comms-profile/` -- the Panel's profile for comms (data of the machine):
-  comms' chat baseline, three `msg.*` types each with a category; CI runs
-  `comms validate --profile` with the comms of `primer.lock`.
+  comms' chat baseline, three `msg.*` types each with a category; the door's
+  rights `read` and `act` and its one role `person` (`oauth`), the texts of
+  the door's pages in English and Russian (`templates/`); CI runs `comms
+  validate --profile` with the comms of `primer.lock`.
 - `deploy/panel-passport.example.yaml` -- the sample of the passport of the
   Panel's own box, without one value: the file of the Panel's first install
   on a bare box (`pridem install --passport <file>`); each `<...>` names where
@@ -151,7 +157,19 @@ machine `pridem` installs it from `primer.yaml`.
   `GET /auth/telegram/start`, `GET /auth/telegram/return`, `POST
   /auth/logout`; every end of sign-in is a redirect to the frontend.
   `COMMS_API_URL` and `COMMS_SERVICE_TOKEN` are seams of comms (DM-160);
-  `DOMAIN_FRONTEND` and `DOMAIN_API` come from the passport.
+  `DOMAIN_FRONTEND`, `DOMAIN_API` and `DOMAIN_AUTH` come from the passport.
+- MCP (DM-249): `https://<api>/mcp`, the SDK `mcp`, stateless Streamable
+  HTTP. An AI assistant (Claude, ChatGPT) signs the person in through comms'
+  door on the domain `auth` and brings comms' token (ES256, its keys at
+  comms' `/api/v1/oauth/keys`); `app/mcp/token.py` checks it -- any refusal
+  one 401, its reason in the log; no keys of comms -- 503 with
+  `Retry-After`. Only a person with the grant `mcp` (the superadmin gives
+  it; the superadmin holds it always) connects: `app/mcp/book.py` keeps
+  comms' address book of them (after each grant, at start and every ten
+  minutes). The tools (`app/mcp/tools.py`) read through the Panel's own
+  functions, with the person's rights and no secret's value, and act only
+  on test servers with the person's buttons less the destructive ones, into
+  the same queue; such a command and its run say `via: mcp`.
 - `frontend/` -- the page (DM-151): Vue with `vue-router`, `pinia` and
   `vue-i18n`, the blank's form. `src/api/client.ts` -- the client of the
   API, made per application and provided (no module state), sending the

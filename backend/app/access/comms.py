@@ -46,6 +46,9 @@ from pydantic import (
 )
 
 START_TIMEOUT_S = 10.0
+# DM-249: the keys of comms' door of the AI clients, a person's snapshot
+KEYS_TIMEOUT_S = 10.0
+BOOK_TIMEOUT_S = 10.0
 COMPLETE_TIMEOUT_S = 30.0
 """Not less than 25 s: section 16's word for ``complete``."""
 
@@ -148,6 +151,12 @@ class CommsClient:
     async def aclose(self) -> None:
         await self._client.aclose()
 
+    @property
+    def http(self) -> httpx.AsyncClient:
+        """The client to comms with the service token (DM-249: the door's
+        keys and the book, ``oauth_keys`` and ``put_person``)."""
+        return self._client
+
     async def _post(self, path: str, body: dict[str, object], limit_s: float) -> bytes:
         try:
             response = await self._client.post(path, json=body, timeout=limit_s)
@@ -188,6 +197,70 @@ class CommsClient:
             return LoginResult.model_validate_json(raw)
         except ValidationError as error:
             raise CommsOffFormError("complete: the answer is off the form") from error
+
+
+# DM-249: comms 4.6's door of the AI clients (its deploy/contract/openapi.json):
+# the published keys its access tokens are signed with, and a person's
+# snapshot in its address book -- the door signs in only a person of the
+# book and gives only the rights of the roles of their snapshot.
+
+KEYS_PATH = "/api/v1/oauth/keys"
+BOOK_PATH = "/api/v1/recipients/"
+# A snapshot comms does not apply because it holds one as new or newer
+# (``stale_snapshot``), the same version otherwise (``conflict``), or the
+# person forgotten (``recipient_deleted``): 409 and the class -- the next
+# round sends a newer one.
+BOOK_REFUSALS = frozenset({"stale_snapshot", "conflict", "recipient_deleted"})
+
+
+async def _call(
+    client: httpx.AsyncClient,
+    method: str,
+    path: str,
+    body: dict[str, object] | None,
+    limit_s: float,
+) -> httpx.Response:
+    try:
+        return await client.request(method, path, json=body, timeout=limit_s)
+    except httpx.TimeoutException as error:
+        raise CommsUnreachableError(f"{path}: no answer") from error
+    except httpx.TransportError as error:
+        raise CommsUnreachableError(f"{path}: {type(error).__name__}") from error
+
+
+async def oauth_keys(comms: "CommsClient") -> dict[str, object]:
+    """comms' published keys, a JWK Set; ``CommsUnreachableError`` or
+    ``CommsOffFormError`` when there is none to read."""
+    response = await _call(comms.http, "GET", KEYS_PATH, None, KEYS_TIMEOUT_S)
+    if response.status_code != 200:
+        raise CommsOffFormError(f"{KEYS_PATH}: {response.status_code}")
+    try:
+        found = response.json()
+    except ValueError as error:
+        raise CommsOffFormError(f"{KEYS_PATH}: not JSON") from error
+    if not isinstance(found, dict) or not isinstance(found.get("keys"), list):
+        raise CommsOffFormError(f"{KEYS_PATH}: no keys")
+    return found
+
+
+async def put_person(
+    comms: "CommsClient", person: str, snapshot: dict[str, object]
+) -> str | None:
+    """A person's snapshot into comms' book: ``None`` -- applied; the class of
+    a 409 (``BOOK_REFUSALS``) -- not applied, a newer one will be. Anything
+    else raises."""
+    path = BOOK_PATH + person
+    response = await _call(comms.http, "PUT", path, snapshot, BOOK_TIMEOUT_S)
+    if response.status_code == 200:
+        return None
+    if response.status_code == 409:
+        try:
+            refusal = response.json()["error"]["class"]
+        except (ValueError, KeyError, TypeError) as error:
+            raise CommsOffFormError(f"{path}: 409 off the form") from error
+        if refusal in BOOK_REFUSALS:
+            return str(refusal)
+    raise CommsOffFormError(f"{path}: {response.status_code}")
 
 
 def seconds_until(moment: datetime, now: datetime) -> int:

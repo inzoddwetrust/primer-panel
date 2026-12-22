@@ -7,6 +7,11 @@ application's pool of connections (two clients of one application would use
 its pooled connections from two loops). A browser is a jar of cookies of its
 own, put on the client for its requests. Nothing follows a redirect by
 itself: every 302 of sign-in is read as it is.
+
+Changed by DM-249: Starlette's TestClient runs on httpx2 once `mcp` brings
+it -- the browsers' jars and answers are httpx2's (``httpx2.Cookies``,
+``httpx2.Response``); what they hold and how they are read is the same. A
+race's own clients of the app stay httpx's: ``outcome`` reads either.
 """
 
 import uuid
@@ -14,6 +19,7 @@ from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, urlsplit
 
 import httpx
+import httpx2
 from fastapi.testclient import TestClient
 from starlette.types import ASGIApp
 
@@ -57,7 +63,7 @@ def client_of(app: ASGIApp) -> TestClient:
     )
 
 
-def outcome(response: httpx.Response) -> dict[str, str]:
+def outcome(response: httpx.Response | httpx2.Response) -> dict[str, str]:
     """Where a navigation of sign-in ends: ``signed_in``, or the fragment of the
     page of refusal (``reason`` and maybe ``telegram_id``)."""
     assert response.status_code == 302, response.text
@@ -74,24 +80,24 @@ def outcome(response: httpx.Response) -> dict[str, str]:
 class SignIn:
     client: TestClient
     fake: FakeComms
-    jars: dict[str, httpx.Cookies] = field(default_factory=dict)
+    jars: dict[str, httpx2.Cookies] = field(default_factory=dict)
 
     def request(
         self, name: str, method: str, path: str, **kwargs: object
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """A request of the browser ``name``, with its cookies."""
-        self.client.cookies = self.jars.setdefault(name, httpx.Cookies())
-        response: httpx.Response = self.client.request(method, path, **kwargs)  # type: ignore[arg-type]
-        self.jars[name] = httpx.Cookies(self.client.cookies)
+        self.client.cookies = self.jars.setdefault(name, httpx2.Cookies())
+        response: httpx2.Response = self.client.request(method, path, **kwargs)  # type: ignore[arg-type]
+        self.jars[name] = httpx2.Cookies(self.client.cookies)
         return response
 
-    def start(self, name: str, invite: str | None = None) -> httpx.Response:
+    def start(self, name: str, invite: str | None = None) -> httpx2.Response:
         params = {"invite": invite} if invite is not None else {}
         return self.request(name, "GET", START, params=params)
 
     def back(
         self, name: str, state: str = STATE, code: str = "code-from-telegram"
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         params = {"state": state, "code": code}
         return self.request(name, "GET", RETURN, params=params)
 
@@ -104,10 +110,10 @@ class SignIn:
         return outcome(self.back(name))
 
     def token(self, name: str) -> str | None:
-        value: str | None = self.jars.setdefault(name, httpx.Cookies()).get(COOKIE)
+        value: str | None = self.jars.setdefault(name, httpx2.Cookies()).get(COOKIE)
         return value
 
-    def me(self, name: str) -> httpx.Response:
+    def me(self, name: str) -> httpx2.Response:
         return self.request(name, "GET", "/api/v1/me")
 
     def user_id(self, name: str) -> uuid.UUID:

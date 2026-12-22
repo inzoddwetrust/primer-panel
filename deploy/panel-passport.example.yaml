@@ -31,11 +31,12 @@ product:
 domains:
   frontend: primer.team            # the page; DNS A -> the box
   api: api.primer.team             # the API, the return of sign-in; DNS A -> the box
+  auth: auth.primer.team           # DM-249: comms' door of the AI clients; DNS A -> the box
 
 languages: [en, ru]              # English and Russian, as primer.yaml
 default_language: en
 
-options: [telegram, login]         # both required by the Panel (options_required)
+options: [telegram, login, oauth]  # all required by the Panel (options_required)
 
 access:
   mode: deploy-keys                # the machine mints a key per repository and waits for it in GitHub
@@ -62,6 +63,7 @@ asked:
     TELEGRAM_BOT_TOKEN: "<the bot's token, from BotFather>"
     # BotFather -> the bot -> Login Widget -> Switch to OpenID Connect Login:
     # Client Secret; its Redirect URIs: https://api.primer.team/auth/telegram/return
+    # and (DM-249) https://auth.primer.team/signin/telegram/return
     TELEGRAM_LOGIN_CLIENT_SECRET: "<the bot's OIDC Client Secret, from BotFather>"
 
 params:
@@ -80,6 +82,8 @@ params:
     BACKUP_HOST_KEY: "<ssh-ed25519 AAAA... the backup server's host key>"
   comms:
     TELEGRAM_LINK_HOST: t.me       # the host of the bot's links
+    # DM-249: the hosts of the AI clients allowed to connect, comma-separated
+    OAUTH_CLIENT_HOSTS: "claude.ai,chatgpt.com"
 
 policies:
   ssl: letsencrypt

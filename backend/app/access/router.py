@@ -9,7 +9,7 @@ person only through it. An object of a project the person does not see is
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,7 +47,7 @@ from app.audit.models import Audit
 from app.config import Settings
 from app.core.database import get_db_reader, get_db_session
 from app.core.ratelimit import rate_limit
-from app.core.state import get_redis, get_settings
+from app.core.state import Core, get_core, get_redis, get_settings
 from app.ops.repo import store_name
 from app.projects.models import Project
 
@@ -58,6 +58,7 @@ Writer = Annotated[AsyncSession, Depends(get_db_session)]
 RedisClient = Annotated[Redis, Depends(get_redis)]
 
 AsAnyone = Annotated[Actor, Depends(AnyActor())]
+CoreOf = Annotated[Core, Depends(get_core)]
 AsSuperadmin = Annotated[Actor, Depends(Superadmin())]
 MemberReads = Annotated[Scope, Depends(ProjectRead())]
 PeopleReads = Annotated[Scope, Depends(ProjectRead(Permission.PEOPLE))]
@@ -248,10 +249,13 @@ async def deactivate_user(
     session: Writer,
     redis: RedisClient,
     settings: Annotated[Settings, Depends(get_settings)],
+    core: CoreOf,
+    after: BackgroundTasks,
 ) -> UserOut:
     user = await service.deactivate_user(
         session, actor, user_id, settings.superadmin_telegram_id, redis
     )
+    after.add_task(core.book.set)  # DM-249: comms' book, once committed
     return UserOut.model_validate(user)
 
 
@@ -271,16 +275,26 @@ async def list_panel_grants(
 
 @router.post("/panel-grants", status_code=201)
 async def grant_panel(
-    body: PanelGrantIn, actor: AsSuperadmin, session: Writer
+    body: PanelGrantIn,
+    actor: AsSuperadmin,
+    session: Writer,
+    core: CoreOf,
+    after: BackgroundTasks,
 ) -> PanelGrantOut:
     held = await service.grant_panel(session, actor, body.user_id, body.grant)
+    # DM-249: a grant of ``mcp`` -- comms' book, once the grant committed
+    after.add_task(core.book.set)
     return PanelGrantOut.model_validate(held)
 
 
 @router.post("/panel-grants/{grant_id}/revoke")
 async def revoke_panel_grant(
-    grant_id: uuid.UUID, actor: AsSuperadmin, session: Writer
+    grant_id: uuid.UUID,
+    actor: AsSuperadmin,
+    session: Writer,
+    core: CoreOf,
+    after: BackgroundTasks,
 ) -> PanelGrantOut:
-    return PanelGrantOut.model_validate(
-        await service.revoke_panel(session, actor, grant_id)
-    )
+    held = await service.revoke_panel(session, actor, grant_id)
+    after.add_task(core.book.set)  # DM-249: comms' book, once committed
+    return PanelGrantOut.model_validate(held)

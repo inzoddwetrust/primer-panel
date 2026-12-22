@@ -32,6 +32,9 @@ class PanelGrantKind(StrEnum):
     """Grants of the Panel's level, given by the superadmin only."""
 
     SUPPORT = "support"
+    # DM-249: to connect an AI assistant to the Panel's /mcp (the owner's word
+    # 03.12: off for everybody; the superadmin holds it always, computed)
+    MCP = "mcp"
 
 
 ALL: frozenset[Permission] = frozenset(Permission)

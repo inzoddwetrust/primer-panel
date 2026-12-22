@@ -109,8 +109,9 @@ def test_probe_DM_26_health_matches_schema_11(
     assert body["commit"] == COMMIT
     assert type(body["uptime_s"]) is int
     assert body["uptime_s"] >= 0
+    # changed by DM-249: comms' door of the AI clients, two more seams
     assert body["seams"] == {
-        "provides": ["PRODUCT_STORAGE_ADDRESS"],
+        "provides": ["OAUTH_ISSUER", "OAUTH_RESOURCE_URL", "PRODUCT_STORAGE_ADDRESS"],
         "requires_satisfied": False,
     }
     assert body["limits"] == {"max_upload_mb": MAX_UPLOAD_MB}

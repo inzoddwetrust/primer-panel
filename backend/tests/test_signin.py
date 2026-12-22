@@ -1,10 +1,13 @@
-"""Sign-in through comms and the Panel's sessions, on the grid of DM-150."""
+"""Sign-in through comms and the Panel's sessions, on the grid of DM-150.
+
+Changed by DM-249: Starlette's TestClient runs on httpx2 once `mcp` brings
+it -- a browser's answer and jar are httpx2's; what is checked is the same."""
 
 import hashlib
 import time
 from datetime import UTC, datetime
 
-import httpx
+import httpx2
 import pytest
 from redis import Redis as SyncRedis
 
@@ -61,7 +64,7 @@ EXPECTED = {
 }
 
 
-def _cookie_line(response: httpx.Response, name: str) -> str:
+def _cookie_line(response: httpx2.Response, name: str) -> str:
     [line] = [
         value
         for value in response.headers.get_list("set-cookie")
@@ -339,7 +342,7 @@ def test_the_token_is_nowhere_in_redis(signin: SignIn, clean_redis: SyncRedis) -
 
 def test_a_request_without_a_session_is_unauthorized(signin: SignIn) -> None:
     assert signin.me("nobody").status_code == 401
-    signin.jars["forged"] = httpx.Cookies()
+    signin.jars["forged"] = httpx2.Cookies()
     signin.jars["forged"].set("panel_session", "forged-token", domain=API_HOST)
     assert signin.me("forged").status_code == 401
 

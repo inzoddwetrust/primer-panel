@@ -95,6 +95,8 @@ class Command(Base):
             "state IN ('queued', 'taken', 'done', 'refused', 'expired', 'canceled')",
             name="ck_commands_state",
         ),
+        # DM-249: a button of the Panel, or an AI assistant for the person
+        CheckConstraint("via IN ('panel', 'mcp')", name="ck_commands_via"),
         # changed by DM-312: ``stop-run`` is taken while the run it stops
         # holds the box -- it is no second run
         Index(
@@ -126,6 +128,9 @@ class Command(Base):
     # DM-312: key-check only -- the run whose verb and arguments go to the
     # queue again once this one is green ("I added the key")
     repeat_run: Mapped[str | None] = mapped_column(String(32))
+    # DM-249: how it came -- ``panel`` (a button) or ``mcp`` (an AI assistant
+    # acting for ``requested_by``); the history says it
+    via: Mapped[str] = mapped_column(String(8), server_default=text("'panel'"))
 
 
 class Run(Base):

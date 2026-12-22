@@ -33,6 +33,9 @@ class Core:
     ops: OpsRepo
     # DM-246: wakes the passports' background work after a change
     wake: asyncio.Event = field(default_factory=asyncio.Event)
+    # DM-249: wakes the round of comms' book (``app.mcp.book``) after a change
+    # of the grant ``mcp`` or of an account -- set once the change committed
+    book: asyncio.Event = field(default_factory=asyncio.Event)
 
 
 def install(app: FastAPI, core: Core) -> None:

@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     )
     domain_frontend: str = Field(validation_alias="DOMAIN_FRONTEND")
     domain_api: str = Field(validation_alias="DOMAIN_API")
+    # DM-249: the host of comms' door of the AI clients (comms-auth): the
+    # `iss` of their access tokens is https://<it> (the option oauth is
+    # required: every box of the Panel has it)
+    domain_auth: str = Field(validation_alias="DOMAIN_AUTH")
     comms_api_url: str | None = Field(default=None, validation_alias="COMMS_API_URL")
     comms_service_token: SecretStr | None = Field(
         default=None, validation_alias="COMMS_SERVICE_TOKEN"
@@ -105,7 +109,7 @@ class Settings(BaseSettings):
             )
         return value
 
-    @field_validator("domain_frontend", "domain_api")
+    @field_validator("domain_frontend", "domain_api", "domain_auth")
     @classmethod
     def _host_name(cls, value: str) -> str:
         if not _HOST.fullmatch(value):
@@ -136,6 +140,18 @@ class Settings(BaseSettings):
     @property
     def api_origin(self) -> str:
         return f"https://{self.domain_api}"
+
+    @property
+    def auth_issuer(self) -> str:
+        """The `iss` of an AI client's access token: OAUTH_ISSUER, the root of
+        the domain auth, without its trailing `/` (comms app/auth.py)."""
+        return f"https://{self.domain_auth}"
+
+    @property
+    def mcp_resource(self) -> str:
+        """The `aud` of an AI client's access token: OAUTH_RESOURCE_URL, the
+        Panel's /mcp on the domain api."""
+        return f"https://{self.domain_api}/mcp"
 
     @property
     def comms_connected(self) -> bool:

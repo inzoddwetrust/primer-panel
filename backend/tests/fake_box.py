@@ -16,7 +16,7 @@ import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-import httpx
+import httpx2
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
@@ -121,7 +121,7 @@ class FakeBox:
     def sign(self, message: bytes) -> str:
         return base64.b64encode(self.key.sign(message)).decode()
 
-    def register(self, token: str, protocol: str = "1") -> httpx.Response:
+    def register(self, token: str, protocol: str = "1") -> httpx2.Response:
         """Changed by DM-241, by the dispatcher's word: the token is of one
         server, made by its passport -- the box names no server, role nor
         repository; it brings its age key."""
@@ -163,7 +163,7 @@ class FakeBox:
 
     def upload(
         self, path: str, body: bytes, sha256: str | None = None
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """DM-228: a file of a backup, ``PUT`` as the machine sends it -- signed
         by the sha256 it declares (``X-Pridem-Content-Sha256``), not by the
         body; ``sha256`` -- one declared otherwise than the body's."""
@@ -191,7 +191,7 @@ class FakeBox:
         path: str,
         message: BaseModel | Mapping[str, object] | bytes | None = None,
         **spoil: object,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """A signed request of the box; ``spoil`` changes a header after the
         signing (``signature``, ``time``, ``box``, ``protocol``) or the body
         (``body``), or signs at another moment (``at``)."""
@@ -224,10 +224,12 @@ class FakeBox:
 
     def request(
         self, method: str, path: str, body: bytes, headers: dict[str, str]
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """As a box sends it: no ``Origin`` -- a box is no browser, whatever
-        the test's client carries by default."""
+        the test's client carries by default. Changed by DM-249: Starlette's
+        TestClient runs on httpx2 once `mcp` brings it -- its answer is
+        httpx2's."""
         built = self.client.build_request(method, path, content=body, headers=headers)
         built.headers.pop("origin", None)
-        response: httpx.Response = self.client.send(built)
+        response: httpx2.Response = self.client.send(built)
         return response

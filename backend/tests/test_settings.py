@@ -29,6 +29,7 @@ GOOD = {
     "SUPERADMIN_TELEGRAM_ID": "7000000001",
     "DOMAIN_FRONTEND": "primer.team",
     "DOMAIN_API": "api.primer.team",
+    "DOMAIN_AUTH": "auth.primer.team",  # DM-249
     "OPS_REPO": "ssh://git@ssh.github.com:443/inzoddwetrust/primer-ops.git",
     # changed by DM-241: the owner's public age key
     "OPS_OWNER_AGE": "age1uw5krlxxh9tyjsqd3tgyj929s5uj8jpuf3acthefty3n9ltlgsnsxqegkz",

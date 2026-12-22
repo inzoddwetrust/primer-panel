@@ -1,0 +1,24 @@
+# The texts of the page of the AI clients' door (DM-249; comms 4.6, the
+# section `oauth:` of a sheet): comms draws its sign-in and consent pages on
+# the domain auth from them, in the person's language. {client} is the name
+# of the AI client, from its document. No type has templates here.
+
+oauth:
+  title: "Primer — connect an AI assistant"
+  signin_heading: "Sign in to Primer"
+  signin_telegram: "Sign in with Telegram"
+  signin_email_label: "E-mail"
+  signin_email_button: "Send the code"
+  signin_code_label: "The code from the letter"
+  signin_code_button: "Sign in"
+  signin_code_sent: "The code is sent. Enter it below."
+  signin_retry: "Start again"
+  consent_heading: "{client} asks to work with Primer on your behalf"
+  consent_allow: "Allow"
+  consent_deny: "Deny"
+  not_in_product: "You cannot connect an AI assistant to Primer: the Panel has not given you the right to."
+  nothing_to_grant: "You cannot connect an AI assistant to Primer: the Panel has not given you the right to."
+  client_error: "This AI assistant could not be recognised. Start again from the assistant."
+  scopes:
+    read: "See your projects, servers, runs, history and passports — never the values of secrets"
+    act: "Run the buttons of your test servers on your behalf — nothing destructive, nothing on production"

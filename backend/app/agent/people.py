@@ -118,6 +118,9 @@ class CommandOut(BaseModel):
     refusal_reason: dict[str, object] | None = None
     # DM-229: the run the box made of it, once it began
     run_id: str | None
+    # DM-249: how it came -- ``panel`` (a button) or ``mcp`` (an AI assistant
+    # acting for ``requested_by``)
+    via: str
 
 
 CoreOf = Annotated[Core, Depends(get_core)]
@@ -172,10 +175,13 @@ async def enqueue(
     body: CommandIn,
     needed_of: Needed,
     releases: Sequence[str] = (MACHINE_PIN,),
+    via: str = "panel",
 ) -> Command:
     """The command, checked and queued: the one way into the queue (changed by
     DM-158: "apply" of a passport goes this way too, ``needed_of`` naming its
-    own permission, ``passport`` -- PRIMER-PANEL-TZ-1, the action table)."""
+    own permission, ``passport`` -- PRIMER-PANEL-TZ-1, the action table).
+    Changed by DM-249: ``via`` -- ``mcp`` for an AI assistant acting for the
+    person (``app.mcp.tools``), the same checks."""
     scope, server = found.scope, found.server
     if server.box_id is None:
         # DM-241: no box to take it -- the server waits for its box; the
@@ -247,6 +253,7 @@ async def enqueue(
         if body.verb == SELF_UPDATE
         else None,
         repeat_run=body.repeat_run,
+        via=via,
     )
     scope.session.add(command)
     await scope.session.flush()
@@ -263,6 +270,7 @@ async def enqueue(
             "server_id": str(server.id),
             "verb": body.verb,
             "confirmed": body.confirmed,
+            "via": via,  # DM-249
         },
     )
     return command

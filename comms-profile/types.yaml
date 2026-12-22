@@ -6,8 +6,17 @@
 # The Panel sends no notification of its own yet: the profile holds comms'
 # own chat baseline -- the three msg.* types comms emits itself, each with a
 # category (comms refuses a msg.* type without one; the owner's word of
-# 25.11). They declare no channels and take comms' default, in_app. No
-# templates/: a letter comes as it is written.
+# 25.11). They declare no channels and take comms' default, in_app.
+#
+# The door of the AI clients (DM-249; comms 4.6, app/profile/oauth.py): the
+# rights of the Panel's /mcp and what a role may give. `read` -- whatever the
+# person may see in the Panel; `act` -- the buttons of a test server, nothing
+# destructive. One role, `person`: the Panel gives it to a person holding its
+# grant `mcp` (the superadmin always), and to no one else -- comms then has
+# nothing to grant them. What a right opens is the Panel's, checked again at
+# every call. templates/ holds the texts of the door's page alone, in every
+# language of the Panel; no type has templates: a letter comes as it is
+# written.
 
 version: 2
 
@@ -20,3 +29,8 @@ types:
 
   msg.thread_closed:
     category: msg_threads
+
+oauth:
+  scopes: [read, act]
+  roles:
+    person: [read, act]
