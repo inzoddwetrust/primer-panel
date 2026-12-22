@@ -156,6 +156,33 @@ const admin = {
   store: 'ops-store',
 }
 
+const USERS: Json[] = [admin.user, ...MEMBERS.map((m) => (m as { user: Json }).user)].map(
+  (user) => ({
+    ...(user as Record<string, Json>),
+    created_at: '2026-11-01T09:00:00Z',
+    deactivated_at: null,
+  }),
+)
+const userId = (at: number): Json => (USERS[at] as { id?: Json } | undefined)?.id ?? null
+const GRANTS: Json[] = [
+  {
+    id: 'grant-1',
+    user_id: userId(1),
+    grant: 'mcp',
+    granted_by: ME_ID,
+    granted_at: '2026-12-20T09:00:00Z',
+    revoked_at: null,
+  },
+  {
+    id: 'grant-0',
+    user_id: userId(2),
+    grant: 'mcp',
+    granted_by: ME_ID,
+    granted_at: '2026-12-10T09:00:00Z',
+    revoked_at: '2026-12-12T09:00:00Z',
+  },
+]
+
 const base = (extra: Record<string, Json>): World =>
   world({
     server: FLEET[0],
@@ -164,7 +191,10 @@ const base = (extra: Record<string, Json>): World =>
       'GET /servers': FLEET,
       'GET /projects': PROJECTS,
       'GET /permissions': PERMISSIONS,
-      'GET /users': MEMBERS.map((m) => (m as { user: Json }).user),
+      // DM-249: the people of the Panel as GET /users gives them, and the
+      // grants of the Panel -- one `mcp` in force, one revoked
+      'GET /users': USERS,
+      'GET /panel-grants': GRANTS,
       [`GET /projects/${PROJECT.id}`]: PROJECTS[0],
       [`GET /projects/${PROJECT.id}/members`]: MEMBERS,
       [`GET /projects/${PROJECT.id}/invites`]: INVITES,
@@ -219,7 +249,14 @@ function runPage(id: string, failedAt: number | null): Json {
     verify: null,
   }))
   return {
-    ...(run({ minutes: 30, verb: 'update', took: 7, args: { ref: 'v1.0.8' } }) as object),
+    ...(run({
+      minutes: 30,
+      verb: 'update',
+      took: 7,
+      args: { ref: 'v1.0.8' },
+      // DM-249: the run that ended well came through an AI assistant
+      by: failedAt === null ? 'assistant' : 'you',
+    }) as object),
     run_id: id,
     server_name: 'aster',
     status: 'finished',
@@ -269,6 +306,9 @@ export const pages = {
         refusal_reason: null,
         run_id: null,
         taken_at: null,
+        // DM-249: given through an AI assistant, for the person signed in
+        requested_by: ME_ID,
+        via: 'mcp',
       },
     },
   }),

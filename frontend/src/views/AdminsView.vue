@@ -7,6 +7,7 @@ import { cell, columnTargets, personName, staffTouched, type Member, type Projec
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import ConfirmBox from '../components/ConfirmBox.vue'
 import LiveButton from '../components/LiveButton.vue'
+import McpGrants from '../components/McpGrants.vue'
 
 // The superadmin's screen: every admin of every project × every permission
 // of the API's list (gate DM-152, R2): the projects, then their people, all at
@@ -205,5 +206,7 @@ function short(permission: string): string {
         {{ te(`w.perm.${permission}.hint`) ? t(`w.perm.${permission}.hint`) : '' }}</span
       >
     </div>
+    <!-- DM-249: who may connect an AI assistant to the Panel -->
+    <McpGrants />
   </main>
 </template>

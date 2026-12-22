@@ -305,7 +305,10 @@ describe('DM-323', () => {
       'components/SecretsBox.vue': 'used inside windows and the new server page alone',
       // changed by FIX DM-344 (the approved mock-up): the search in the logs
       // and the choice of the product's command stand in their cards
-      'components/LogSearch.vue': 'the card "Search in logs" is its form, the answer under it',
+      'components/LogSearch.vue': 'the card "Search in logs" is its form; the answer is a window',
+      // changed by DM-249: the block of the admins' page -- who may connect
+      // an AI assistant
+      'components/McpGrants.vue': 'a list of switches, each change one click',
       'views/ServerView.vue': 'the choice of a product command; its arguments are a window',
     }
     const found = vueFiles(SRC).flatMap((path) =>

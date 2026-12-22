@@ -5,12 +5,15 @@
 // goes to the run's screen, where the steps come. A refusal or a command the
 // server never took is said in words; the code stays in the details.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
 import { codeText } from '../codes'
+import { viaMark } from '../fleet'
+import { useMeStore } from '../stores/me'
 import { unanswered } from '../restart'
 import { verbWord } from '../words'
 
@@ -26,6 +29,9 @@ interface CommandOut {
   refusal_reason?: { refused?: string; params?: Record<string, unknown> } | null
   run_id: string | null
   taken_at: string | null
+  // DM-249: whose it is, and how it came -- a button, or an AI assistant
+  requested_by?: string
+  via?: 'panel' | 'mcp'
 }
 
 // The time a taken command has to begin its run (PRIMER-PANEL-TZ-2 6; the
@@ -36,6 +42,13 @@ const { t, te, locale } = useI18n()
 const api = useApi()
 const router = useRouter()
 const command = ref<CommandOut | null>(null)
+const { me } = storeToRefs(useMeStore())
+// DM-249: a command an AI assistant gave for a person is marked so
+const via = computed(() => {
+  const found = command.value
+  if (found?.via !== 'mcp') return ''
+  return viaMark(found.requested_by === me.value?.user.id ? t('w.by.you') : '', found.via, t)
+})
 const name = ref<string | null>(null)
 const missing = ref(false)
 const error = ref<unknown>(null)
@@ -138,6 +151,7 @@ const refusal = computed(() => {
             ><i></i
             >{{ te(`cmd.state.${command.state}`) ? t(`cmd.state.${command.state}`) : '' }}</span
           >
+          <span v-if="via" class="mu" data-test="command-via">{{ via }}</span>
         </div>
         <div class="res" :class="look" data-test="command-says">
           <span v-if="look === 'wait'" class="spin" aria-hidden="true"></span>

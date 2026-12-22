@@ -187,6 +187,44 @@
   padding: 0 16px;
   border-radius: 9px;
 }
+/* a switch: a right on or off (DM-249) */
+.p input.sw {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--mu) 55%, transparent);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.p input.sw::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--hi);
+  transition: transform 0.15s;
+}
+.p input.sw:checked {
+  background: var(--ac);
+}
+.p input.sw:checked::after {
+  transform: translateX(16px);
+}
+.p input.sw:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.p input.sw:focus-visible {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
 .p .btn.sm {
   height: 28px;
   padding: 0 10px;

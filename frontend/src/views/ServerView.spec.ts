@@ -1261,4 +1261,51 @@ describe('a server’s card', () => {
       'The machine is updated: 0.1.12 → 0.1.13',
     )
   })
+
+  it('test_probe_DM_249_front_history_marked_via_assistant', async () => {
+    const mark = BUILT_IN.en?.w.by.mcp ?? ''
+    const row = (id: string, started_by: unknown) => ({
+      run_id: id,
+      verb: 'doctor',
+      started_at: '2026-11-28T10:00:00Z',
+      ended_at: '2026-11-28T10:01:00Z',
+      outcome: 'finished',
+      running: false,
+      verdict: { result: 'green', exit_code: 0, verified: true },
+      started_by,
+    })
+    const queued = (id: string, by: string, via: string) => ({
+      id,
+      verb: 'doctor',
+      state: 'queued',
+      requested_by: by,
+      via,
+      requested_at: new Date().toISOString(),
+      run_id: null,
+    })
+    const { wrapper } = await card(standing('test'), {
+      'GET /api/v1/servers/s1/runs': [
+        row('r-mine', { kind: 'person', user_id: 'me', name: 'Me', via: 'mcp' }),
+        row('r-other', { kind: 'person', user_id: 'u2', name: 'Bo', via: 'mcp' }),
+        row('r-button', { kind: 'person', user_id: 'u2', name: 'Bo', via: 'panel' }),
+        row('r-none', { kind: 'person', user_id: 'u2', name: 'Bo', via: null }),
+        row('r-timer', { kind: 'timer', via: null }),
+      ],
+      'GET /api/v1/servers/s1/commands': [
+        queued('c-mine', 'me', 'mcp'),
+        queued('c-other', 'u2', 'mcp'),
+        queued('c-button', 'me', 'panel'),
+      ],
+    })
+    const text = (id: string) => wrapper.get(`[data-test="${id}"]`).text()
+    expect(text('run-r-mine')).toContain(`${BUILT_IN.en?.w.by.you} · ${mark}`)
+    expect(text('run-r-other')).toContain(`Bo · ${mark}`)
+    for (const id of ['run-r-button', 'run-r-none', 'run-r-timer', 'pending-c-button']) {
+      expect(text(id)).not.toContain(mark)
+    }
+    expect(text('run-r-button')).toContain('Bo')
+    expect(text('pending-c-mine')).toContain(`${BUILT_IN.en?.w.by.you} · ${mark}`)
+    expect(text('pending-c-other')).toContain(mark)
+    expect(text('pending-c-other')).not.toContain(BUILT_IN.en?.w.by.you ?? '?')
+  })
 })

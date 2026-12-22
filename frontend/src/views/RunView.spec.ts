@@ -10,6 +10,7 @@ import { RUNTIME_CONFIG } from '../config-key'
 import { createPanelI18n } from '../i18n'
 import { createPanelRouter } from '../router'
 import { STREAM, type RunPage } from '../run'
+import { useMeStore } from '../stores/me'
 import { fakeApi, type Answer } from '../testing'
 
 // A stand-in of EventSource: the test sends its events by hand.
@@ -675,5 +676,28 @@ describe('a run stopped, a key added', () => {
       [PAGE]: runPage({ status: 'finished', can_key_check: false, key_wait: wait as never }),
     })
     expect(other.wrapper.find('[data-test="key-added"]').exists()).toBe(false)
+  })
+
+  it('test_probe_DM_249_front_run_marked_via_assistant', async () => {
+    const mark = BUILT_IN.en?.w.by.mcp
+    const by = (started_by: RunPage['started_by']) =>
+      view({ [PAGE]: runPage({ status: 'finished', started_by }) })
+    const other = await by({ kind: 'person', user_id: 'u2', name: 'Bo', via: 'mcp' })
+    expect(other.wrapper.get('[data-test="who"]').text()).toBe(`Bo · ${mark}`)
+    // mine
+    const mine = await by({ kind: 'person', user_id: 'me', name: 'Me', via: 'mcp' })
+    useMeStore().me = {
+      user: { id: 'me', telegram_id: 9, first_name: 'Me', username: null },
+      is_superadmin: false,
+      projects: [],
+      panel_grants: [],
+    }
+    await flushPromises()
+    expect(mine.wrapper.get('[data-test="who"]').text()).toBe(`${BUILT_IN.en?.w.by.you} · ${mark}`)
+    // the pair: a button of the Panel, and no way said, have no mark
+    for (const via of ['panel', null] as const) {
+      const plain = await by({ kind: 'person', user_id: 'u2', name: 'Bo', via })
+      expect(plain.wrapper.get('[data-test="who"]').text()).toBe('Bo')
+    }
   })
 })

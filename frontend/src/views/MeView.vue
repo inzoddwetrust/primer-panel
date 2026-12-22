@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useApi } from '../api/client'
 import ApiErrorNote from '../components/ApiErrorNote.vue'
+import CopyValue from '../components/CopyValue.vue'
+import { useRuntimeConfig } from '../config-key'
 import LiveButton from '../components/LiveButton.vue'
 import { useMeStore } from '../stores/me'
 
@@ -13,6 +15,15 @@ const api = useApi()
 const router = useRouter()
 const store = useMeStore()
 const { me, error } = storeToRefs(store)
+
+// DM-249: the address an AI assistant connects to -- the Panel's API, the
+// same origin this page asks, at /mcp; shown to who holds the right `mcp`
+// (the superadmin holds it always).
+const MCP_PATH = '/mcp'
+const mcpAddress = useRuntimeConfig().apiOrigin + MCP_PATH
+const mayMcp = computed(
+  () => me.value !== null && (me.value.is_superadmin || me.value.panel_grants.includes('mcp')),
+)
 
 // A refused sign-out stays on the screen: the person is still signed in,
 // the store is kept and the page stays (DM-212).
@@ -69,6 +80,18 @@ function rightsOf(permissions: string[]): string {
         </div>
       </section>
       <ApiErrorNote v-if="logoutError" :error="logoutError" />
+      <section v-if="mayMcp" class="box mcp" data-test="mcp">
+        <h2>{{ t('me.mcp.title') }}</h2>
+        <p class="addr">
+          <span class="m">{{ t('me.mcp.address') }}</span>
+          <CopyValue :text="mcpAddress" :title="t('me.mcp.copy')" mono test-id="mcp-address" />
+        </p>
+        <ul class="ways">
+          <li data-test="mcp-claude">{{ t('me.mcp.claude') }}</li>
+          <li data-test="mcp-chatgpt">{{ t('me.mcp.chatgpt') }}</li>
+        </ul>
+        <p class="m" data-test="mcp-signin">{{ t('me.mcp.signin') }}</p>
+      </section>
       <section class="box">
         <h2>
           {{ t('me.projects') }}
@@ -118,5 +141,24 @@ function rightsOf(permissions: string[]): string {
 .hint {
   margin: 8px 0 0;
   font-size: 12px;
+}
+.mcp .addr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0 0 10px;
+}
+.mcp .ways {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mcp .m {
+  color: var(--mu);
+  font-size: 13px;
+  margin: 0;
 }
 </style>

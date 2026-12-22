@@ -40,7 +40,7 @@ import LogSearch from '../components/LogSearch.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
 import LiveButton from '../components/LiveButton.vue'
 import RemoveServer from '../components/RemoveServer.vue'
-import { attentionOf, warnedOf, type FleetServer } from '../fleet'
+import { attentionOf, viaMark, warnedOf, type FleetServer } from '../fleet'
 import { rememberLines, rememberedLines, warningsKey } from '../remembered'
 import ModalWindow from '../components/ModalWindow.vue'
 import {
@@ -115,6 +115,8 @@ interface CommandRow {
   verb: string
   state: string
   requested_by: string
+  // DM-249: a button of the Panel, or an AI assistant for the person
+  via: 'panel' | 'mcp'
   requested_at: string
   run_id: string | null
 }
@@ -1112,7 +1114,7 @@ const offline = computed(() => head.value?.reasons.includes('no-heartbeat') ?? f
 function who(run: RunRow): string {
   const by = run.started_by
   if (by.kind === 'person')
-    return by.user_id === me.value?.user.id ? t('w.by.you') : (by.name ?? '')
+    return viaMark(by.user_id === me.value?.user.id ? t('w.by.you') : (by.name ?? ''), by.via, t)
   return t(`w.by.${by.kind}`)
 }
 
@@ -1158,8 +1160,10 @@ function runRing(run: RunRow): string {
   return ringOf(run.verdict?.result ?? null)
 }
 
-function byMe(command: CommandRow): boolean {
-  return command.requested_by === me.value?.user.id
+// Whose a command of the queue is: mine is said, another's is not named by
+// the API; one an AI assistant gave is marked (DM-249).
+function byOf(command: CommandRow): string {
+  return viaMark(command.requested_by === me.value?.user.id ? t('w.by.you') : '', command.via, t)
 }
 
 // The server's own facts beside the version (the mock-up's three, and by the
@@ -1793,7 +1797,7 @@ function watchApply(): void {
               >
               <span class="wn"
                 >{{ ago(command.requested_at, t)
-                }}<template v-if="byMe(command)"> · {{ t('w.by.you') }}</template></span
+                }}<template v-if="byOf(command)"> · {{ byOf(command) }}</template></span
               >
             </div>
             <div

@@ -140,3 +140,21 @@ describe('a command through the restart of the Panel', () => {
     wrapper.unmount()
   })
 })
+
+describe('a command an AI assistant gave (DM-249)', () => {
+  it('test_probe_DM_249_front_command_marked_via_assistant', async () => {
+    const mark = en?.w.by.mcp
+    const mine = await screen(command('queued', { via: 'mcp', requested_by: 'me' }))
+    expect(mine.wrapper.get('[data-test="command-via"]').text()).toBe(`${en?.w.by.you} · ${mark}`)
+    mine.wrapper.unmount()
+    const other = await screen(command('queued', { via: 'mcp', requested_by: 'someone' }))
+    expect(other.wrapper.get('[data-test="command-via"]').text()).toBe(mark)
+    other.wrapper.unmount()
+    // the pair: a button of the Panel, and an API that says no way, have no mark
+    for (const extra of [{ via: 'panel', requested_by: 'me' }, {}]) {
+      const plain = await screen(command('queued', extra))
+      expect(plain.wrapper.find('[data-test="command-via"]').exists()).toBe(false)
+      plain.wrapper.unmount()
+    }
+  })
+})

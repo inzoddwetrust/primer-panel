@@ -17,6 +17,7 @@ import KeyWaitNote from '../components/KeyWait.vue'
 import { useRuntimeConfig } from '../config-key'
 import { unanswered } from '../restart'
 import { useMeStore } from '../stores/me'
+import { viaMark } from '../fleet'
 import { between, dayAndTime, lengthLong } from '../when'
 import { sizeOf, stepWord, verbWord } from '../words'
 import {
@@ -388,7 +389,7 @@ const who = computed(() => {
   const by = run.value?.started_by
   if (!by) return ''
   if (by.kind === 'person')
-    return by.user_id === me.value?.user.id ? t('w.by.you') : (by.name ?? '')
+    return viaMark(by.user_id === me.value?.user.id ? t('w.by.you') : (by.name ?? ''), by.via, t)
   return t(`w.by.${by.kind}`)
 })
 
@@ -464,7 +465,7 @@ function seconds(value: unknown): string {
         </div>
         <div v-if="who">
           <span>{{ t('run.sum.who') }}</span
-          ><b>{{ who }}</b>
+          ><b data-test="who">{{ who }}</b>
         </div>
         <div>
           <span>{{ t('run.sum.start') }}</span

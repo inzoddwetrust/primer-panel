@@ -143,6 +143,20 @@ export interface StartedBy {
   kind: 'person' | 'timer' | 'console' | 'panel' | 'unknown'
   user_id?: string | null
   name?: string | null
+  // DM-249: how the person's command came -- a button of the Panel, or an AI
+  // assistant acting for the person (the Panel's /mcp); null -- no person
+  via?: 'panel' | 'mcp' | null
+}
+
+// The mark of a deed an AI assistant did for a person (DM-249): after the
+// person, "· via AI assistant"; a button of the Panel has no mark.
+export function viaMark(
+  who: string,
+  via: string | null | undefined,
+  t: (key: string) => string,
+): string {
+  if (via !== 'mcp') return who
+  return who ? `${who} · ${t('w.by.mcp')}` : t('w.by.mcp')
 }
 
 // A machine behind the Panel's release is an update to make, not a server
