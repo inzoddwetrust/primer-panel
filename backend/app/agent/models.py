@@ -98,12 +98,15 @@ class Command(Base):
         # DM-249: a button of the Panel, or an AI assistant for the person
         CheckConstraint("via IN ('panel', 'mcp')", name="ck_commands_via"),
         # changed by DM-312: ``stop-run`` is taken while the run it stops
-        # holds the box -- it is no second run
+        # holds the box -- it is no second run; changed by DM-377: nor is
+        # ``key-look``, taken while the run waits for its key
         Index(
             "uq_commands_one_taken",
             "server_id",
             unique=True,
-            postgresql_where=text("state = 'taken' AND verb <> 'stop-run'"),
+            postgresql_where=text(
+                "state = 'taken' AND verb NOT IN ('stop-run', 'key-look')"
+            ),
         ),
     )
 
@@ -131,6 +134,9 @@ class Command(Base):
     # DM-249: how it came -- ``panel`` (a button) or ``mcp`` (an AI assistant
     # acting for ``requested_by``); the history says it
     via: Mapped[str] = mapped_column(String(8), server_default=text("'panel'"))
+    # DM-377: a person started it and is there to press "Check the key"; false
+    # -- the Panel by itself (an automatic update): its run waits for no key
+    attended: Mapped[bool] = mapped_column(server_default=text("true"))
 
 
 class Run(Base):

@@ -636,7 +636,8 @@ def test_a_run_of_another_permission_is_not_run_again_by_itself(world: World) ->
 
 def test_the_index_of_the_model_is_the_migration_s(migrated_db: str) -> None:
     """The model's index of "one taken per server" leaves ``stop-run`` out as
-    the migrated base does -- read from the base, not from the migration."""
+    the migrated base does -- read from the base, not from the migration.
+    Changed by DM-377, by the dispatcher's word: and ``key-look``."""
     from sqlalchemy import Index
 
     from app.agent.models import Command
@@ -647,12 +648,11 @@ def test_the_index_of_the_model_is_the_migration_s(migrated_db: str) -> None:
         if isinstance(i, Index) and i.name == "uq_commands_one_taken"
     ]
     model = str(index.dialect_options["postgresql"]["where"])
-    assert model == "state = 'taken' AND verb <> 'stop-run'"
+    assert model == "state = 'taken' AND verb NOT IN ('stop-run', 'key-look')"
     base = query_scalar(
         migrated_db,
         "SELECT indexdef FROM pg_indexes WHERE indexname = 'uq_commands_one_taken'",
     )
     assert isinstance(base, str)
-    assert base.endswith(
-        "WHERE (((state)::text = 'taken'::text) AND ((verb)::text <> 'stop-run'::text))"
-    ), base
+    assert "((state)::text = 'taken'::text)" in base, base
+    assert "<> ALL" in base and "'stop-run'" in base and "'key-look'" in base, base

@@ -157,7 +157,8 @@ def test_the_agent_is_not_guarded_by_origin() -> None:
     Changed by DM-241: and the box's passport (``GET passport``). Changed by
     DM-228, by the dispatcher's word: and the five paths of its backups.
     Changed by DM-312, by the dispatcher's word: and ``stopped`` of a
-    ``stop-run``."""
+    ``stop-run``. Changed by DM-377, by the dispatcher's word: and
+    ``key-asked`` of a ``key-look``."""
     from app.backups.agent import router as backups_agent_router
 
     paths = [
@@ -165,5 +166,5 @@ def test_the_agent_is_not_guarded_by_origin() -> None:
         for route in [*agent_router.routes, *backups_agent_router.routes]
         if isinstance(route, APIRoute)
     ]
-    assert len(paths) == 14
+    assert len(paths) == 15
     assert not any(guarded(path) for path in paths)

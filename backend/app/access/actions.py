@@ -57,6 +57,8 @@ class Action(StrEnum):
     LOGS_FIND = "logs-find"
     LOGS_TAIL = "logs-tail"
     STOP_RUN = "stop-run"
+    # DM-377: the key a run waits for, looked at now ("Check the key")
+    KEY_LOOK = "key-look"
     # DM-323 (the machine's DM-324, v0.1.28): what a commit of the product
     # declares -- read only
     DECLARED = "declared"
@@ -129,6 +131,7 @@ ACTION_PERMISSION: Mapping[Action, Permission | ByRole | None] = {
     Action.LOGS_FIND: DEPLOY,
     Action.LOGS_TAIL: DEPLOY,
     Action.STOP_RUN: DEPLOY,
+    Action.KEY_LOOK: DEPLOY,
     # DM-325 (the pin v0.1.28): as ``doctor`` -- a person's button of who
     # deploys on the role; the Panel's own reading of a version's fields and
     # commands (app/agent/declared.py) is any member's, not a button

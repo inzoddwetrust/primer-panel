@@ -65,12 +65,20 @@ describe('a wait for a key', () => {
     expect(wrapper.get('[data-test="key-repo"]').text()).toContain('git@gitlab.com:o/x.git')
   })
 
-  it('of a write key says so and why; one that waits for nothing says that', async () => {
+  // changed by DM-377, by the dispatcher's word: "does not wait" is said of a run
+  // red without access alone, not of a wait of no seconds
+  it('of a write key says so and why; a run red without access waited for none', async () => {
     const wrapper = await shown(wait({ write: true, why: 'types of the frontend', wait_s: 0 }))
     expect(wrapper.get('[data-test="key-hint"]').text()).toContain('with write access')
     expect(wrapper.get('[data-test="key-why"]').text()).toBe('types of the frontend')
     expect(wrapper.find('[data-test="key-until"]').exists()).toBe(false)
-    expect(wrapper.get('[data-test="key-no-wait"]').text()).toContain('next action')
+    expect(wrapper.find('[data-test="key-no-wait"]').exists()).toBe(false)
+    const said = async (state: Wait['state'], reason: string) =>
+      (await shown(wait({ state, reason, wait_s: null })))
+        .find('[data-test="key-no-wait"]')
+        .exists()
+    expect(await said('not_granted', 'deploy_key:no-access')).toBe(true)
+    expect(await said('not_granted', 'interrupted')).toBe(false)
     expect(waitsUntil(wait({ wait_s: 0 }))).toBeNull()
   })
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import CopyButton from '../components/CopyButton.vue'
 import { storeToRefs } from 'pinia'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import type { Act, Text } from '../actions'
@@ -179,9 +179,23 @@ function listen(): void {
     if (next === 'finished' || next === 'abandoned') {
       over = true
       stream?.close()
-      void load()
+      void load().then(showWhy)
     }
   })
+}
+
+// DM-377: a run that ends red while the person looks at it -- why, at the top
+// of the page, is brought to their eyes.
+const page = ref<HTMLElement | null>(null)
+async function showWhy(): Promise<void> {
+  const result = run.value?.verdict?.result
+  if (result !== 'red' && status.value !== 'abandoned') return
+  await nextTick()
+  const why =
+    page.value?.querySelector<HTMLElement>('[data-test="outcome"]') ??
+    page.value?.querySelector<HTMLElement>('[data-test="summary"]')
+  why?.scrollIntoView?.({ block: 'center' })
+  why?.focus({ preventScroll: true })
 }
 
 // DM-312: "Stop the run" -- a run that runs (the owner's word 14.12: no
@@ -210,15 +224,86 @@ async function stopRun(): Promise<boolean> {
   }
 }
 
-// DM-312: "I added the key" -- the machine waits for no key (DM-309): it
-// looks at the keys at once (`key-check`), and once they work the Panel runs
-// this run's command again (`repeat_run`).
+// DM-377: "Check the key" of a run that waits: `key-look` reaches it, it looks
+// at once, and its answer comes by the stream -- the wait changes. The command
+// itself is asked after beside it: one the machine refused (the run waits for
+// no key now) is said in the machine's words. The first of the two is the
+// answer; none in LOOK_MS -- said so, the button free to be pressed again.
+const LOOK_MS = 15000
+const ASK_MS = 1000
+
+interface Pressed {
+  state: string
+  refusal: string | null
+  refusal_reason?: { refused?: string; params?: Record<string, unknown> } | null
+}
+function refusedWords(command: Pressed): string {
+  const why = command.refusal_reason
+  const words = why?.refused
+    ? codeText(locale.value, 'refused/' + why.refused, why.params ?? {})
+    : null
+  if (words) return words
+  const own = `cmd.refused.${command.refusal}`
+  return te(own) ? t(own) : t('key.unanswered')
+}
+const keyLook = computed(() =>
+  run.value?.can_key_look === true && keyWait.value?.wait_s === null && runs.value
+    ? checkKey
+    : undefined,
+)
+
+async function checkKey(): Promise<boolean | string> {
+  const before = keyWait.value
+  let done: (ok: boolean | string) => void = () => {}
+  const answered = new Promise<boolean | string>((resolve) => (done = resolve))
+  let asked: ReturnType<typeof setTimeout> | undefined
+  let settled = false
+  const stop = watch(keyWait, (now) => {
+    const same = now?.at === before?.at && now?.state === before?.state
+    if (!same || now?.attempt?.attempt !== before?.attempt?.attempt)
+      done(now?.attempt?.result === 'access' || now?.state === 'granted')
+  })
+  const late = setTimeout(() => done(t('key.unanswered')), LOOK_MS)
+  try {
+    const made = await api.post<{ id: string }>(
+      apiPath`/api/v1/servers/${props.serverId}/commands`,
+      {
+        verb: 'key-look',
+        args: { run_id: props.runId },
+        confirmed: true,
+      },
+    )
+    const ask = async (): Promise<void> => {
+      try {
+        const now = await api.get<Pressed>(
+          apiPath`/api/v1/servers/${props.serverId}/commands/${made.id}`,
+        )
+        if (now.state === 'refused' || now.state === 'expired') done(refusedWords(now))
+      } catch {
+        // the stream may still answer; none -- LOOK_MS says so
+      }
+      if (!settled) asked = setTimeout(() => void ask(), ASK_MS)
+    }
+    asked = setTimeout(() => void ask(), ASK_MS)
+    return await answered
+  } finally {
+    settled = true
+    stop()
+    clearTimeout(late)
+    clearTimeout(asked)
+  }
+}
+
+// DM-312: the same button on a run that is over, red without access -- a
+// machine before v0.1.34, or a run nobody started (changed by DM-377): the
+// keys are looked at (`key-check`), and once they work the Panel runs this
+// run's command again (`repeat_run`).
 const keyError = ref<unknown>(null)
 const keyCheckable = computed(
   () =>
     run.value?.can_key_check === true &&
-    keyWait.value !== null &&
-    keyWait.value.state !== 'waiting',
+    keyWait.value?.state === 'not_granted' &&
+    (keyWait.value.reason ?? '').endsWith('no-access'),
 )
 
 async function keyAdded(): Promise<boolean> {
@@ -411,7 +496,7 @@ function seconds(value: unknown): string {
 </script>
 
 <template>
-  <main class="wrap run">
+  <main ref="page" class="wrap run">
     <p v-if="missing" class="note" data-test="not-found">{{ t('common.not_found') }}</p>
     <template v-else>
       <div class="crumb">
@@ -429,7 +514,7 @@ function seconds(value: unknown): string {
           ><i></i>{{ pill }}</span
         >
       </div>
-      <div v-if="found" class="res" :class="found.look" data-test="outcome">
+      <div v-if="found" class="res" :class="found.look" tabindex="-1" data-test="outcome">
         <span class="st" :class="found.look" aria-hidden="true"></span>
         <div>
           <b data-test="outcome-title">{{ say(found.title) }}</b>
@@ -458,7 +543,7 @@ function seconds(value: unknown): string {
           </li>
         </ul>
       </section>
-      <div v-if="run" class="sum" data-test="summary">
+      <div v-if="run" class="sum" tabindex="-1" data-test="summary">
         <div>
           <span>{{ t('run.sum.outcome') }}</span
           ><b>{{ summary }}</b>
@@ -476,7 +561,7 @@ function seconds(value: unknown): string {
           ><b>{{ lengthLong(between(run.started_at, run.ended_at), t) }}</b>
         </div>
       </div>
-      <KeyWaitNote v-if="keyWait" :wait="keyWait" />
+      <KeyWaitNote v-if="keyWait" :wait="keyWait" :check="keyLook" focus />
       <!-- DM-312: the key added -- looked at now, the run again once it works -->
       <section v-if="keyCheckable" class="hint-note warn" data-test="key-added">
         <div>

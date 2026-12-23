@@ -71,11 +71,13 @@ def test_probe_dm_210_notice_off_form_is_no_wait(world: World) -> None:
     """A ``key_needed`` in the table without a key the wait is made of -- a
     line taken by another pin of the machine: it outlives the pin. The run's
     page answers 200 with ``key_wait: null`` and the card's route 200 with
-    ``null`` -- no 500 -- for each of the five keys left out, one at a time.
+    ``null`` -- no 500 -- for each of the three keys left out, one at a time.
     The pair: the same line whole is the wait.
 
-    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
-    for missing in ("repo", "key", "write", "wait_s", "again"):
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral.
+    Changed by DM-377: ``wait_s`` and ``again`` are left out by the machine
+    itself -- it waits with no term (``test_probe_dm_377``)."""
+    for missing in ("repo", "key", "write"):
         target = waiting_run(world, notice(2, **{missing: None}))
         page = world.call(
             "admin_a", "GET", f"/api/v1/servers/{target}/runs/{RUN}", expect=200

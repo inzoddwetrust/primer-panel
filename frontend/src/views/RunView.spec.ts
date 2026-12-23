@@ -613,8 +613,9 @@ describe('a run through the restart of the Panel', () => {
   })
 })
 
-// DM-312: "Stop the run" on a run that runs; "I added the key" on a run that
-// waited for one -- the keys looked at, this run again once they work.
+// DM-312: "Stop the run" on a run that runs; the key looked at on a run that
+// is over without access, this run again once it works (changed by DM-377: the
+// button is "Check the key" -- dm377.spec.ts has the run that waits).
 describe('a run stopped, a key added', () => {
   const COMMANDS = 'POST /api/v1/servers/s1/commands'
 
@@ -656,7 +657,7 @@ describe('a run stopped, a key added', () => {
       write: false,
       why: null,
       state: 'not_granted',
-      reason: 'no-access',
+      reason: 'deploy_key:no-access',
       opened_at: '2026-12-15T12:00:00Z',
       attempt: null,
     }

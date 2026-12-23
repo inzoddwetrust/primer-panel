@@ -20,6 +20,7 @@ from pridem.protocol import (
     Command as CommandMessage,
 )
 from pridem.protocol import (
+    CommandKeyAsked,
     CommandRefusal,
     CommandStopped,
     EventBatch,
@@ -45,6 +46,7 @@ from app.agent.connect import after_register, connect_box
 from app.agent.models import Command, CommandState, RegistrationToken, ServerState
 from app.agent.signature import KeyFormError, public_key
 from app.agent.tolerant import read_known
+from app.agent.verbs import reads_attended
 from app.audit.models import ActorKind
 from app.audit.service import record
 from app.config import Settings
@@ -232,6 +234,8 @@ async def heartbeat(box: Box, request: Request) -> Response:
 @router.get("/commands/next", response_model=CommandMessage)
 async def next_command(box: Box, core: Annotated[Core, Depends(get_core)]) -> Response:
     server_id = box.server.id
+    told = await box.session.get(ServerState, server_id)
+    machine = None if told is None else told.machine_version
     # the long-poll holds no transaction: the request's session ends here
     await box.session.commit()
     command = await queue.wait_for_command(core.sessions, server_id)
@@ -250,6 +254,10 @@ async def next_command(box: Box, core: Annotated[Core, Depends(get_core)]) -> Re
     }
     if command.confirmed_at is not None:
         given["confirmed_at"] = _moment(command.confirmed_at)
+    # DM-377: said only of a command nobody started, and only to a machine
+    # that reads it
+    if not command.attended and reads_attended(machine):
+        given["attended"] = False
     message = CommandMessage.model_validate(given)
     return JSONResponse(message.model_dump(mode="json"))
 
@@ -304,6 +312,36 @@ async def command_stopped(command_id: uuid.UUID, box: Box) -> Response:
             object_kind="command",
             object_id=str(command.id),
             details={"run_id": stopped.run_id},
+        )
+    return Response(status_code=204)
+
+
+@router.post("/commands/{command_id}/key-asked", status_code=204)
+async def key_asked(command_id: uuid.UUID, box: Box) -> Response:
+    """DM-377: ``key-look`` reached the run that waits for a key -- the command
+    is done; what the look says is a line of that run. Again -- nothing more.
+    Another command, or one of another box, is ``run-foreign``."""
+    asked = _parsed(CommandKeyAsked, box.body)
+    command = await box.session.scalar(
+        select(Command).where(Command.id == command_id).with_for_update()
+    )
+    if (
+        command is None
+        or command.server_id != box.server.id
+        or command.verb != queue.KEY_LOOK
+    ):
+        raise AgentRefusalError("run-foreign")
+    if command.state != CommandState.DONE.value:
+        command.state = CommandState.DONE.value
+        record(
+            box.session,
+            actor_kind=ActorKind.BOX,
+            actor_id=box.server.id,
+            project_id=box.server.project_id,
+            action="command.key_asked",
+            object_kind="command",
+            object_id=str(command.id),
+            details={"run_id": asked.run_id},
         )
     return Response(status_code=204)
 

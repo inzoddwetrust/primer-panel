@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ApiErrorNote from './ApiErrorNote.vue'
@@ -14,11 +15,15 @@ import { dayAndTime } from '../when'
 // "a command again" (the old one stops); then, by itself, where the box is:
 // connected, its passport taken, its product being installed -- a link to
 // the run of `install`; changed by DM-317: a server that came running is
-// connected and nothing is installed.
+// connected and nothing is installed. Changed by DM-377 (the owner's word
+// 23.12): once the installation runs the page goes to its run by itself, and
+// one that never began -- refused, expired -- to its command, which says why;
+// this page is not kept behind: "back" does not lead to where it leaves from.
 
 const props = defineProps<{ serverId: string; connection?: Connection | null }>()
 const { t, locale } = useI18n()
 const api = useApi()
+const router = useRouter()
 const POLL_MS = 3000
 
 interface InstallState {
@@ -41,6 +46,7 @@ async function poll(): Promise<void> {
     now.value = { ...found, command: null }
     if (found.install) {
       install.value = await api.get<InstallState>(apiPath`${base()}/commands/${found.install}`)
+      if (!stopped && (await gone(found.install, install.value))) return
     }
   } catch (failure: unknown) {
     error.value = failure
@@ -48,6 +54,18 @@ async function poll(): Promise<void> {
   // DM-317: a server that came running is done once registered -- no install
   const done = install.value?.run_id != null || (now.value?.running === true && registered())
   if (!stopped && !done) timer = setTimeout(() => void poll(), POLL_MS)
+}
+
+// Whether the page went to the installation (DM-377).
+async function gone(commandId: string, now: InstallState): Promise<boolean> {
+  const serverId = props.serverId
+  if (now.run_id !== null) {
+    await router.replace({ name: 'run', params: { serverId, runId: now.run_id } })
+    return true
+  }
+  if (now.state !== 'refused' && now.state !== 'expired') return false
+  await router.replace({ name: 'command', params: { serverId, commandId } })
+  return true
 }
 
 function registered(): boolean {

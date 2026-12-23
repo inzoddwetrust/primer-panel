@@ -65,6 +65,7 @@ from app.agent.queue import expire_taken
 from app.agent.releases import FRESH, known, refresh
 from app.agent.verbs import (
     CONFIRM,
+    KEY_LOOK,
     MACHINE_PIN,
     STOP_RUN,
     buttons,
@@ -81,6 +82,7 @@ from app.audit.service import record
 from app.core.errors import ErrorClass, PanelError
 from app.core.state import Core, get_core
 from app.runs.findings import Findings, findings_of
+from app.runs.keys import key_wait
 from app.runs.who import SELF_UPDATE, StartedBy, started_by
 
 router = APIRouter(prefix="/api/v1")
@@ -156,6 +158,18 @@ async def _running_here(
         raise PanelError(ErrorClass.CONFLICT, "the run is over")
 
 
+async def _waits_for_its_key(
+    session: AsyncSession, server_id: uuid.UUID, run_id: object
+) -> None:
+    """``key-look`` (DM-377): of a run of this server that waits for a press.
+    A machine that waits by itself (before DM-309, its notice says for how
+    long) looks without one, and has no such verb."""
+    await _running_here(session, server_id, run_id)
+    wait = await key_wait(session, str(run_id))
+    if wait is None or wait.state != "waiting" or wait.wait_s is not None:
+        raise PanelError(ErrorClass.CONFLICT, "the run waits for no key now")
+
+
 async def _to_repeat(
     session: AsyncSession, server_id: uuid.UUID, verb: str, run_id: str
 ) -> None:
@@ -176,12 +190,14 @@ async def enqueue(
     needed_of: Needed,
     releases: Sequence[str] = (MACHINE_PIN,),
     via: str = "panel",
+    attended: bool = True,
 ) -> Command:
     """The command, checked and queued: the one way into the queue (changed by
     DM-158: "apply" of a passport goes this way too, ``needed_of`` naming its
     own permission, ``passport`` -- PRIMER-PANEL-TZ-1, the action table).
     Changed by DM-249: ``via`` -- ``mcp`` for an AI assistant acting for the
-    person (``app.mcp.tools``), the same checks."""
+    person (``app.mcp.tools``), the same checks. Changed by DM-377:
+    ``attended`` -- false for a command the Panel gives by itself."""
     scope, server = found.scope, found.server
     if server.box_id is None:
         # DM-241: no box to take it -- the server waits for its box; the
@@ -209,6 +225,8 @@ async def enqueue(
         raise PanelError(ErrorClass.INVALID, refusal)
     if body.verb == STOP_RUN:
         await _running_here(scope.session, server.id, body.args.get("run_id"))
+    if body.verb == KEY_LOOK:
+        await _waits_for_its_key(scope.session, server.id, body.args.get("run_id"))
     if body.repeat_run is not None:
         await _to_repeat(scope.session, server.id, body.verb, body.repeat_run)
     needed = needed_of(body.verb, body.args, server.role)
@@ -254,6 +272,7 @@ async def enqueue(
         else None,
         repeat_run=body.repeat_run,
         via=via,
+        attended=attended,
     )
     scope.session.add(command)
     await scope.session.flush()

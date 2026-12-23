@@ -278,6 +278,45 @@ function runPage(id: string, failedAt: number | null): Json {
 }
 export const RUN_OK = runId(30, 'aa11')
 export const RUN_BAD = runId(30, 'bb22')
+// DM-377: an installation that waits for its key, a look refused already
+export const RUN_KEY = runId(3, 'cc33')
+const keyLines = (): Json[] => [
+  { ...(lines(null)[0] as object), name: 'deploy_key', stack: 'pridem-sources', index: 9 } as Json,
+]
+const keyRun = (): Json => ({
+  ...(runPage(RUN_KEY, null) as object),
+  verb: 'install',
+  ended_at: null,
+  outcome: null,
+  status: 'running',
+  verdict: null,
+  findings: null,
+  repeat: null,
+  last_seq: 1,
+  can_stop: true,
+  can_key_look: true,
+  key_wait: {
+    run_id: RUN_KEY,
+    repo: 'git@github.com:example/orbit.git',
+    key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExample01 aster 203.0.113.7',
+    page: 'https://github.com/example/orbit/settings/keys',
+    write: false,
+    why: null,
+    wait_s: null,
+    again: false,
+    at: before(3),
+    state: 'waiting',
+    reason: null,
+    attempt: {
+      at: before(1),
+      attempt: 1,
+      result: 'refused',
+      answer: 'git@github.com: Permission denied (publickey).',
+      next_s: null,
+      left_s: null,
+    },
+  },
+})
 export const COMMAND_ID = COMMAND(7)
 export const PROJECT_ID = PROJECT.id
 
@@ -294,6 +333,11 @@ export const pages = {
     ...base({}),
     run: { [RUN_BAD]: runPage(RUN_BAD, 3) },
     stream: { [RUN_BAD]: { lines: lines(3), status: 'finished' } },
+  }),
+  runKey: (): World => ({
+    ...base({}),
+    run: { [RUN_KEY]: keyRun() },
+    stream: { [RUN_KEY]: { lines: keyLines(), status: 'running' } },
   }),
   command: (): World => ({
     ...base({}),

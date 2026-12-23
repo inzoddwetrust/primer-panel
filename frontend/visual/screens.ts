@@ -2,7 +2,7 @@ import { SERVER_ID, type World } from './answers'
 import { big } from './fixtures/big'
 import { empty } from './fixtures/empty'
 import { mock } from './fixtures/mock'
-import { COMMAND_ID, PROJECT_ID, RUN_BAD, RUN_OK, pages } from './fixtures/pages'
+import { COMMAND_ID, PROJECT_ID, RUN_BAD, RUN_KEY, RUN_OK, pages } from './fixtures/pages'
 import { testBranch } from './fixtures/test-branch'
 
 // The screens of the Panel that are looked at: by the probe of the look
@@ -151,6 +151,13 @@ export const PAGE_SCREENS: PageScreen[] = [
     world: pages.runBad,
     path: `/servers/${SERVER_ID}/runs/${RUN_BAD}`,
     ready: '[data-test="summary"]',
+  },
+  {
+    // DM-377: the installation waits for its key
+    name: 'page-run-key',
+    world: pages.runKey,
+    path: `/servers/${SERVER_ID}/runs/${RUN_KEY}`,
+    ready: '[data-test="key-check"]',
   },
   {
     name: 'page-command',

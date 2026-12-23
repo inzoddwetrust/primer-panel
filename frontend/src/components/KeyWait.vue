@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import ApiErrorNote from './ApiErrorNote.vue'
 import CopyButton from './CopyButton.vue'
-import { computed } from 'vue'
+import LiveButton from './LiveButton.vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { httpsPage, waitsUntil, type KeyWait } from '../run'
 import { dayAndTime } from '../when'
@@ -8,13 +10,60 @@ import { dayAndTime } from '../when'
 // A run waiting for a key to a repository (DM-159): the public key -- no
 // secret, shown to everybody who sees the server -- the page of the
 // repository's deploy keys when the machine named one (a GitHub address), with
-// which rights, until when; and how it stands. The box goes on by itself once
-// the key works: nothing here sends anything. With `serverId` (the card) it
+// which rights, until when; and how it stands. With `serverId` (the card) it
 // leads to its run as well. Changed by DM-221: the mockup
 // "Ожидание ключа" the owner approved -- a note in the colour of its state,
-// the key in its frame with "copy", the page as the main button.
-const props = defineProps<{ wait: KeyWait; serverId?: string }>()
+// the key in its frame with "copy", the page as the main button. Changed by
+// DM-377 (the owner's word 23.12): the box looks at the key when the person
+// says so -- `check` asks it, "Check the key" on the run's page; `focus` -- a
+// wait that comes is brought to the person's eyes, its "copy" focused.
+const props = defineProps<{
+  wait: KeyWait
+  serverId?: string
+  // whether the key works; words -- the press reached no wait, and why
+  check?: () => Promise<boolean | string>
+  focus?: boolean
+}>()
 const { t, locale } = useI18n()
+const root = ref<HTMLElement | null>(null)
+
+function focusOn(test: string): void {
+  root.value?.querySelector<HTMLElement>(`[data-test="${test}"]`)?.focus()
+}
+
+// A key to add needs the person: each new one is shown and its "copy" focused.
+async function call(): Promise<void> {
+  if (!props.focus || props.wait.state !== 'waiting') return
+  await nextTick()
+  root.value?.scrollIntoView?.({ block: 'center' })
+  focusOn('key-copy')
+}
+onMounted(() => void call())
+watch(
+  () => [props.wait.repo, props.wait.at, props.wait.state].join(' '),
+  () => void call(),
+)
+
+// The button is off while the box looks, and an inactive button loses the
+// focus: it gets it back, to be pressed again.
+const checkError = ref<unknown>(null)
+const unheard = ref<string | null>(null)
+async function looked(): Promise<boolean> {
+  checkError.value = null
+  unheard.value = null
+  try {
+    const said = await props.check?.()
+    if (typeof said === 'string') unheard.value = said
+    return said === true
+  } catch (failure: unknown) {
+    checkError.value = failure
+    return false
+  } finally {
+    setTimeout(() => {
+      if (props.wait.state === 'waiting') focusOn('key-check')
+    }, 0)
+  }
+}
 const until = computed(() => waitsUntil(props.wait))
 
 // The time of a look, to the second.
@@ -43,6 +92,11 @@ const look = computed(
 const ring = computed(
   () => ({ waiting: 'half', granted: 'ok', not_granted: 'bad', ended: 'mu' })[props.wait.state],
 )
+// A run that waited for nobody and is red without access: a machine before
+// v0.1.34, or an automatic update (DM-377).
+const noWait = computed(
+  () => props.wait.state === 'not_granted' && (props.wait.reason ?? '').endsWith('no-access'),
+)
 const minutesLeft = computed(() => {
   if (!until.value) return null
   return Math.max(0, Math.round((new Date(until.value).getTime() - Date.now()) / 60000))
@@ -50,7 +104,7 @@ const minutesLeft = computed(() => {
 </script>
 
 <template>
-  <section class="hint-note" :class="look" data-test="key-wait">
+  <section ref="root" class="hint-note" :class="look" data-test="key-wait">
     <span class="st" :class="ring"></span>
     <div>
       <!-- changed by DM-246, the board "Установка": the repository in the
@@ -85,7 +139,14 @@ const minutesLeft = computed(() => {
           data-test="key-page"
           >{{ t('key.page', { repo: repoName }) }}</a
         >
-        <template v-if="wait.state === 'waiting'">
+        <LiveButton
+          v-if="check && wait.state === 'waiting'"
+          :act="looked"
+          :busy="t('key.checking')"
+          test-id="key-check"
+          >{{ t('key.check') }}</LiveButton
+        >
+        <template v-if="wait.state === 'waiting' && wait.wait_s !== null">
           <span v-if="until" class="mu" data-test="key-until"
             >{{ t('key.until') }}
             <time :datetime="until">{{ dayAndTime(until, t, locale) }}</time>
@@ -93,13 +154,21 @@ const minutesLeft = computed(() => {
               · {{ t('key.left', { n: minutesLeft }) }}</template
             ></span
           >
-          <span v-else class="mu" data-test="key-no-wait">{{ t('key.no_wait') }}</span>
         </template>
+        <span v-if="noWait" class="mu" data-test="key-no-wait">{{ t('key.no_wait') }}</span>
       </div>
       <!-- DM-252 (the machine's DM-247): the live line of the looks -->
-      <span v-if="wait.state === 'waiting' && wait.attempt" class="mu look" data-test="key-attempt">
+      <span
+        v-if="wait.state === 'waiting' && wait.attempt"
+        class="mu look"
+        role="status"
+        data-test="key-attempt"
+      >
         <span class="cdot" :class="wait.attempt.result === 'access' ? 'ok' : 'warn'"></span>
         <template v-if="wait.attempt.result === 'access'">{{ t('key.granted_now') }}</template>
+        <template v-else-if="wait.attempt.next_s === null">{{
+          t('key.refused', { at: clock(wait.attempt.at), answer: wait.attempt.answer ?? '—' })
+        }}</template>
         <template v-else>{{
           t('key.attempt', {
             every: Math.round(wait.attempt.next_s ?? 0),
@@ -108,6 +177,10 @@ const minutesLeft = computed(() => {
           })
         }}</template>
       </span>
+      <span v-if="unheard" class="mu look" role="status" data-test="key-unheard">
+        <span class="cdot warn"></span>{{ unheard }}
+      </span>
+      <ApiErrorNote v-if="checkError" :error="checkError" />
       <span v-if="wait.state === 'waiting' && wait.again" class="mu" data-test="key-again">{{
         t('key.again')
       }}</span>

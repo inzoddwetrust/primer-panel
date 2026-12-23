@@ -51,6 +51,8 @@ const MACHINE_VERBS = [
   'logs-find',
   'logs-tail',
   'stop-run',
+  // DM-377: "Check the key" of a run that waits
+  'key-look',
   // changed by DM-325: the machine v0.1.28 (DM-324)
   'declared',
   // DM-328: the machine's `restore` (a backup put back) -- missed till now

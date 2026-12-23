@@ -51,6 +51,7 @@ from app.agent.models import Event, Run, ServerState, Verdict
 from app.agent.releases import known
 from app.agent.verbs import (
     CONFIRM,
+    KEY_LOOK,
     MACHINE_PIN,
     STOP_RUN,
     destructive,
@@ -145,9 +146,13 @@ class RunPage(BaseModel):
     # DM-246 (the board "Установка"): how far the run is, by its lines
     progress: Progress | None = None
     # DM-312: "Stop the run" -- the run runs and the person may stop it;
-    # "I added the key" -- the run is over, came from the queue, and the
+    # "Check the key" of a run that is over (red without access: a machine
+    # before v0.1.34, an automatic update) -- it came from the queue, and the
     # person may look at the keys (key-check runs it again once green)
     can_stop: bool = False
+    # DM-377: "Check the key" of a run that waits for one -- the run runs and
+    # the person may press
+    can_key_look: bool = False
     can_key_check: bool = False
 
 
@@ -271,6 +276,7 @@ async def run_page(
         findings=findings_of(body),
         progress=progress_of(lines),
         can_stop=verdict is None and holds(STOP_RUN),
+        can_key_look=verdict is None and holds(KEY_LOOK),
         can_key_check=verdict is not None
         and run.command_id is not None
         and holds(KEY_CHECK),

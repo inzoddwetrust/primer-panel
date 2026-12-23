@@ -39,6 +39,8 @@ export const VERBS = [
   'logs-find',
   'logs-tail',
   'stop-run',
+  // DM-377: the key a run waits for, looked at now
+  'key-look',
   // DM-325 (the pin v0.1.28, the machine's DM-324): what a version declares
   'declared',
   // DM-328: a backup put back (the machine's `restore`)

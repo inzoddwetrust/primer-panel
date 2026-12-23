@@ -37,9 +37,11 @@ export interface RunPage {
   machine_update: MachineUpdate | null
   // DM-229: the verdict's steps with their facts; null -- no verdict yet
   findings?: Findings | null
-  // DM-312: "Stop the run" (it runs, the person may), "I added the key" (it
+  // DM-312: "Stop the run" (it runs, the person may), the key looked at (it
   // is over, came from the queue, the person may look at the keys)
   can_stop?: boolean
+  // DM-377: "Check the key" of a run that waits for one
+  can_key_look?: boolean
   can_key_check?: boolean
 }
 
@@ -65,7 +67,9 @@ export interface Findings {
 }
 
 // A run waiting for a key to a repository (DM-159), as the API reads it from
-// the run's lines: the box goes on by itself once the key works.
+// the run's lines. Changed by DM-377: the box looks at the key when a person
+// asks ("Check the key") and waits with no term -- `wait_s` null; a machine
+// before DM-309 looked by itself, for `wait_s` seconds.
 export interface KeyWait {
   run_id: string
   repo: string
@@ -73,7 +77,7 @@ export interface KeyWait {
   page: string | null
   write: boolean
   why: string | null
-  wait_s: number
+  wait_s: number | null
   again: boolean
   at: string
   state: 'waiting' | 'granted' | 'not_granted' | 'ended'
@@ -85,6 +89,7 @@ export interface KeyWait {
     attempt: number | null
     result: 'access' | 'refused' | null
     answer: string | null
+    // DM-377: null -- no next look of its own
     next_s: number | null
     left_s: number | null
   } | null
@@ -97,7 +102,7 @@ export interface KeyWait {
 // -- seconds below zero pass the API -- is shown as it is, a moment in the
 // past.
 export function waitsUntil(wait: KeyWait): string | null {
-  if (wait.wait_s === 0) return null
+  if (wait.wait_s === 0 || wait.wait_s === null) return null
   const end = new Date(Date.parse(wait.at) + wait.wait_s * 1000)
   if (!Number.isFinite(end.getTime())) return null
   return end.toISOString().replace(/\.\d{3}Z$/, 'Z')

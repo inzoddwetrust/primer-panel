@@ -255,7 +255,9 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
     the router of the connection (a token of the project, its state) and the
     box's passport on a router of its own (public, as ``register``). Changed
     by DM-312, by the dispatcher's word: the agent's ``stopped`` of a
-    ``stop-run`` -- one route more on the agent's router. Changed by DM-323,
+    ``stop-run`` -- one route more on the agent's router. Changed by DM-377, by
+    the dispatcher's word: ``key-asked`` of a ``key-look`` -- one more there.
+    Changed by DM-323,
     by the dispatcher's word: the person's language goes (English alone, the
     route ``PATCH /me`` with it); a field removed from a passport -- one route
     more on the passport's router; what a version of the product declares --
@@ -301,7 +303,7 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
         *hook_router.routes,
     ]
     counted = _rules_of(every)
-    # login 3, servers 7, agent 9, fleet 2, runs 3, passport 4, connect 6,
+    # login 3, servers 7, agent 10, fleet 2, runs 3, passport 4, connect 6,
     # the running box's passport 1, replace 2, store 2, the store of every
     # server 2, the role and the removal 2, the backups' agent 5 and people 5,
     # declared 2, the card's more 2 (DM-323; the passport's 5 with a removal),
@@ -310,7 +312,7 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
         len(_routes())
         + 3
         + 7
-        + 9
+        + 10
         + 2
         + 3
         + 5

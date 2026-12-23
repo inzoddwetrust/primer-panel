@@ -36,7 +36,9 @@ page holds none (R-18, R-19).
 - **``stop-run``** (DM-312) writes no verdict -- the machine's mark -- and is
   still a button, the one: the agent runs it while the box is held, and
   answers ``stopped`` (``app.agent.queue``). Its ``run_id`` is a run of the
-  server that runs now (``app.agent.people``).
+  server that runs now (``app.agent.people``). Changed by DM-377:
+  ``key-look`` ("Check the key") goes the same way, of a run that waits for a
+  key; the run's page has both, the card none.
 - **``self-update``** (DM-218, PRIMER-PANEL-TZ-2 12): its ``tag`` is one of
   the releases of the machine the Panel knows (changed by DM-293: from GitHub,
   ``app.agent.releases``); a tag
@@ -73,12 +75,14 @@ SELF_UPDATE = "self-update"
 TAG = "tag"
 TEST = "test"
 STOP_RUN = "stop-run"
-QUIET = frozenset({"logs-find", "logs-tail", "key-check"})
+KEY_LOOK = "key-look"
+TO_A_RUN = frozenset({STOP_RUN, KEY_LOOK})
+QUIET = frozenset({"logs-find", "logs-tail", "key-check", KEY_LOOK})
 """Verbs that change nothing on the box (DM-312): no "are you sure?" on
 ``prod`` -- a search of the logs is no deploy."""
 ROLE_ONLY: Mapping[str, str] = {TEST: "test"}
 """A verb that is a button on one role alone (DM-312: ``test``)."""
-MACHINE_PIN = "v0.1.33"
+MACHINE_PIN = "v0.1.34"
 """The release of the machine's wheel the Panel is pinned at
 (``requirements.lock``, ``pyproject.toml``: a test holds them equal) -- what
 the Panel uses of the machine's code. Changed by DM-293: no list of releases
@@ -88,6 +92,10 @@ FIRST_SELF_UPDATE = "v0.1.12"
 """The first release with ``self-update`` (DM-218): a bound, no list -- a box
 below it has no such verb, and one turned below it would have none to come
 back by."""
+
+
+FIRST_ATTENDED = "v0.1.34"
+"""The first release whose run waits for "Check the key" (DM-377)."""
 
 
 NameMode = Literal["always", "when", "ask", "never"]
@@ -127,6 +135,14 @@ def no_self_update(verb: str, machine_version: str | None) -> str | None:
             f"(from {FIRST_SELF_UPDATE}) -- update it from the console"
         )
     return None
+
+
+def reads_attended(machine_version: str | None) -> bool:
+    """Whether the box's machine reads ``attended`` of a command (DM-377): the
+    form of contract 4 is closed, an older one refuses the whole command -- and
+    waits for no key anyway."""
+    found, first = _version(machine_version), _version(FIRST_ATTENDED)
+    return found is not None and first is not None and found >= first
 
 
 def rolls_back(
@@ -251,7 +267,7 @@ def not_a_button(
     if not spec.on_box:  # check reads a repository at a path, not a box
         return f"{verb} is no button: it runs on no box"
     silent = VERBS[verb].without_verdict(args)  # the machine's mark (DM-198)
-    if silent is not None and verb != STOP_RUN:  # DM-312: the agent answers it
+    if silent is not None and verb not in TO_A_RUN:  # DM-312: the agent answers
         return f"{silent} is no button: it writes no verdict"
     preset = next(variant for variant in _variants(verb) if _matches(variant, args))
     fields, _ = _fields(verb, preset, releases)
@@ -277,8 +293,8 @@ def buttons(
         for preset in _variants(name):
             if not_a_button(name, preset, releases) is not None:
                 continue
-            if name == STOP_RUN or off_role(name, role) is not None:
-                continue  # DM-312: stop-run is the run page's; test on test
+            if name in TO_A_RUN or off_role(name, role) is not None:
+                continue  # DM-312: those are the run page's; test on test
             needed = needed_permission(name, preset, role)
             if needed is not None and needed not in held:
                 continue

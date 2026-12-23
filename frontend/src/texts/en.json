@@ -444,25 +444,29 @@
     "copy": "Copy the key",
     "page": "Open the keys of {repo} in GitHub",
     "until": "waiting until",
-    "no_wait": "The action does not wait: add the key, the next action sees it.",
+    "no_wait": "This run does not wait for the key: add it, then check it.",
     "again": "GitHub has not spread the new key yet: if the action asked for it again, wait a minute.",
     "run": "open the action",
     "left": "{n} min more",
     "need": "The server needs access to the repository",
-    "hint_read": "Add this key to the repository's “Deploy keys”, without write access. The installation goes on by itself.",
-    "hint_write": "Add this key to the repository's “Deploy keys”, with write access. The installation goes on by itself.",
+    "hint_read": "Add this key to the repository's “Deploy keys”, without write access, then press “Check the key”: the installation goes on once the key works.",
+    "hint_write": "Add this key to the repository's “Deploy keys”, with write access, then press “Check the key”: the installation goes on once the key works.",
     "attempt": "trying every {every} s · last try {at} · GitHub: {answer}",
     "granted_now": "the key is accepted — the installation goes on",
     "added": {
       "title": "Added the key?",
       "text": "The Panel looks at the keys now, and once they work it runs this again.",
-      "go": "I added the key"
+      "go": "Check the key"
     },
     "checked": {
       "title": "The keys",
       "ok": "works",
       "no": "no access"
-    }
+    },
+    "check": "Check the key",
+    "checking": "Checking the key…",
+    "refused": "The key does not work yet · checked at {at} · GitHub: {answer}",
+    "unanswered": "The server has not answered yet: press “Check the key” again."
   },
   "w": {
     "verb": {
@@ -621,6 +625,10 @@
       "restore": {
         "do": "Restore a backup",
         "done": "A backup restored"
+      },
+      "key-look": {
+        "do": "Check the key",
+        "done": "Key checked"
       }
     },
     "group": {

@@ -383,6 +383,7 @@ async def update_now(
         found,
         CommandIn(verb=UPDATE, args={}, confirmed=True),
         needed_permission,
+        attended=False,  # DM-377: nobody is there to press "Check the key"
     )
     row.last_command_id = command.id
     record(

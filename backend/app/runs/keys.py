@@ -14,6 +14,12 @@ waits. So:
   other -- ``not_granted`` with the code of its reason (``no-access``);
 - ``run_finished`` closes a wait nothing closed (``ended``).
 
+Changed by DM-377: the machine since ``v0.1.34`` waits for a person's "Check
+the key" with no term, so its notice says neither ``wait_s`` nor ``again`` --
+nor does one since DM-309, which waits for nothing: its step fails at once.
+Both are read when they come, from the journals of before; ``wait_s`` left
+out is ``None``. Each look asked for is a ``key_attempt``.
+
 The public key is shown to everybody who sees the server: it is no secret
 (the owner's word of 26.11, DM-159).
 
@@ -65,7 +71,7 @@ class KeyWait(BaseModel):
     page: str | None
     write: bool
     why: str | None
-    wait_s: float
+    wait_s: float | None
     again: bool
     at: str
     state: Literal["waiting", "granted", "not_granted", "ended"]
@@ -90,8 +96,8 @@ class _Notice(BaseModel):
     page: object = None
     write: StrictBool
     why: object = None
-    wait_s: Annotated[StrictFloat | StrictInt, Field(allow_inf_nan=False)]
-    again: StrictBool
+    wait_s: Annotated[StrictFloat | StrictInt, Field(allow_inf_nan=False)] | None = None
+    again: StrictBool = False
 
 
 class _NoticeLine(BaseModel):
@@ -200,7 +206,7 @@ async def key_wait(
         page=https_page(notice.page),
         write=notice.write,
         why=_text(notice.why),
-        wait_s=float(notice.wait_s),
+        wait_s=None if notice.wait_s is None else float(notice.wait_s),
         again=notice.again,
         at=line.at,
         state=state,
