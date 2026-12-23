@@ -248,7 +248,7 @@ describe('DM-380', () => {
   it('test_probe_DM_380_card_same_rule', async () => {
     // The card of a server on a branch at a commit not read yet asks its
     // commands itself, as the card opens -- the block of the product's
-    // commands comes by itself (the dispatcher's П2, GooDo). The pair: a
+    // commands comes by itself (the dispatcher's П2, a test server on a branch). The pair: a
     // server on a tag with none read -- the person's button, as before.
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const absent: Declared = { ref: NEW, state: 'absent', fact: null, run_id: null }
