@@ -285,11 +285,22 @@ async function loadBranch(): Promise<void> {
 // person's button, or by the passport's page; asked again while being read.
 const installed = ref<Declared | null>(null)
 
+// DM-380: a server on a branch stands on a new commit after each deploy --
+// its commands not read yet are asked as the card opens (the person's button,
+// pressed for them once a commit), not left to the button
+const askedOnce = new Set<string>()
+
 function took(found: Declared | null): void {
   clearTimeout(reading)
   installed.value = found
   verbs.value = found?.fact?.verbs ?? null
   if (found?.state === 'reading') reading = setTimeout(() => void loadVerbs(), READ_AGAIN_MS)
+  const product = head.value?.components?.product
+  const onBranch = product !== undefined && 'kind' in product && product.kind === 'branch'
+  if (found?.state === 'absent' && onBranch && mayVerb('verb') && !askedOnce.has(found.ref)) {
+    askedOnce.add(found.ref)
+    void readVerbs()
+  }
 }
 
 async function loadVerbs(): Promise<void> {

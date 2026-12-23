@@ -400,7 +400,15 @@
       "turn_on": "Turn on",
       "unread": "not read by {ref}",
       "remove": "Remove",
-      "remove_sure": "Remove {path} from the passport? This version of the product does not read it."
+      "remove_sure": "Remove {path} from the passport? This version of the product does not read it.",
+      "again": "Reading {ref} anew… the fields below are of its last reading.",
+      "again_failed": "{ref} was not read anew: {why}. The fields below are of its last reading.",
+      "why": {
+        "refused": "the server refused it",
+        "expired": "the server did not take it in time",
+        "canceled": "it was canceled",
+        "unavailable": "the machine of this server has no “declared” yet"
+      }
     },
     "checks_lead": "Every check is on unless turned off here. A run does not stop on a check that is off.",
     "check_unknown": "not known to this machine",
@@ -1488,7 +1496,9 @@
     "took": "took {length}",
     "stopped_plain": "The update stopped",
     "card_step_of": "step {n} of {of}",
-    "no_versions": "No version to choose: the server named none."
+    "no_versions": "No version to choose: the server named none.",
+    "read_anew": "Reading {ref} anew… what comes with it is of its last reading.",
+    "read_anew_failed": "{ref} was not read anew: {why}. What comes with it is of its last reading."
   },
   "inside": {
     "title": "Inside",

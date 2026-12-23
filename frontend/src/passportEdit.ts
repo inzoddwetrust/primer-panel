@@ -14,7 +14,9 @@ import { apiPath } from './api/paths'
 import { codeText } from './codes'
 import { draftOf, dropDraft, keepDraft } from './drafts'
 import {
+  askOf,
   dotted,
+  goesOn,
   kindOf,
   shown,
   textOf,
@@ -184,6 +186,10 @@ export function createPassportEdit(serverId: string, mayEdit: ComputedRef<boolea
     return typeof value === 'string' && value !== '' ? value : null
   })
 
+  // DM-380: a ref asked `fresh` once a page -- the page's opening (a save
+  // that loads the passport again asks nothing anew)
+  const opened = new Set<string>()
+
   async function loadDeclared(): Promise<void> {
     if (reading !== null) clearTimeout(reading)
     reading = null
@@ -192,13 +198,17 @@ export function createPassportEdit(serverId: string, mayEdit: ComputedRef<boolea
       declared.value = null
       return
     }
+    const opening = !opened.has(ref)
+    opened.add(ref)
     try {
-      declared.value = await api.post<Declared>(apiPath`${base()}/declared`, { ref })
+      const asked = askOf(ref, opening, declared.value)
+      // the fact held stays on the page while it is read anew
+      declared.value = await api.post<Declared>(apiPath`${base()}/declared`, asked)
     } catch {
       declared.value = null // the page stands without it
       return
     }
-    if (declared.value.state === 'reading') {
+    if (goesOn(declared.value)) {
       reading = setTimeout(() => void loadDeclared(), READ_AGAIN_MS)
     }
   }

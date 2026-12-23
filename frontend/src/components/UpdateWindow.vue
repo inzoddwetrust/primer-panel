@@ -15,7 +15,7 @@ import { useApi } from '../api/client'
 import { apiPath } from '../api/paths'
 import ApiErrorNote from './ApiErrorNote.vue'
 import ModalWindow from './ModalWindow.vue'
-import type { Declared } from '../passport'
+import { askOf, goesOn, whyOf, type Declared } from '../passport'
 import {
   comesWith,
   progressOf,
@@ -57,21 +57,28 @@ const read = new Map<string, Declared>()
 const declared = ref<Declared | null>(null)
 let again: ReturnType<typeof setTimeout> | undefined
 
+// DM-380: a branch chosen is read anew once a window (`fresh`), and that
+// reading followed; what is kept is a reading that ended
+const opened = new Set<string>()
+
 async function readDeclared(ref_: string): Promise<void> {
   clearTimeout(again)
   const kept = read.get(ref_)
-  if (kept && kept.state === 'read') {
+  if (kept && kept.state === 'read' && !goesOn(kept)) {
     declared.value = kept
     return
   }
+  const opening = !opened.has(ref_)
+  opened.add(ref_)
   try {
-    const found = await api.post<Declared>(apiPath`/api/v1/servers/${props.serverId}/declared`, {
-      ref: ref_,
-    })
+    const found = await api.post<Declared>(
+      apiPath`/api/v1/servers/${props.serverId}/declared`,
+      askOf(ref_, opening, kept ?? null),
+    )
     read.set(ref_, found)
     if (chosen.value !== ref_) return
     declared.value = found
-    if (found.state === 'reading') again = setTimeout(() => void readDeclared(ref_), READ_AGAIN_MS)
+    if (goesOn(found)) again = setTimeout(() => void readDeclared(ref_), READ_AGAIN_MS)
   } catch {
     if (chosen.value === ref_) declared.value = null // the window stands without it
   }
@@ -212,6 +219,26 @@ const title = computed(() =>
       </div>
       <p v-else class="fine" data-test="update-no-versions">{{ t('update.no_versions') }}</p>
 
+      <!-- DM-380: a branch read anew -- what comes is of its last reading while
+           it goes; one that did not go says why; the new one -- no mark -->
+      <template v-if="kind === 'product' && chosen !== current && declared?.again">
+        <p v-if="declared.again.state === 'reading'" class="fine" data-test="update-again">
+          <span class="spin small"></span>
+          {{ t('update.read_anew', { ref: declared.ref }) }}
+        </p>
+        <p
+          v-else-if="declared.again.state === 'failed'"
+          class="fine"
+          data-test="update-again-failed"
+        >
+          {{
+            t('update.read_anew_failed', {
+              ref: declared.ref,
+              why: whyOf(declared.again.why, t, locale),
+            })
+          }}
+        </p>
+      </template>
       <template v-if="kind === 'product' && comes && chosen !== current">
         <div
           v-if="comes.changes.length || comes.stay.length"

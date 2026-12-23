@@ -22,8 +22,24 @@ commands, read by the machine's ``declared [<ref>]`` (the machine's DM-324).
   Panel asks no box).
 - **Any member** of the project reads and asks it: it changes nothing on the
   box.
+- **A branch is read anew** (DM-380, the owner's word 23.12): the fact of a
+  branch grows old with each of its commits. Asked ``fresh`` (the passport's
+  page as it opens, the window of an update choosing a branch), the fact of a
+  branch held is given as it is and ``declared`` of the branch is queued --
+  once: a command of it queued or taken is the one followed (two pages opened
+  at once follow one) -- ``again``: the command and ``reading``. The page then
+  asks ``follow`` that command, which queues nothing: taken to done by a
+  green verdict -- ``again`` ``read``, the fact the new one; a red verdict --
+  ``failed``, ``why`` its first failed step's reason; refused, expired or
+  canceled -- ``failed``, ``why`` the command's state (and its refusal). A
+  ref is a branch (``is_branch``) on a test server alone -- prod and preview
+  stand on a tag -- when it is no whole commit and no release
+  (``vX.Y.Z``, ``X.Y.Z``); a release and a commit never change: read once.
+  While the box runs another command the reading waits in the queue (the
+  agent holds commands while the box is locked): ``reading`` the longer.
 """
 
+import re
 import uuid
 from typing import Annotated, Literal
 
@@ -39,6 +55,7 @@ from app.access.rules import ServerRead, ServerScope, ServerWrite
 from app.agent.models import Command, CommandState, ServerState, Verdict
 from app.audit.models import ActorKind
 from app.audit.service import record
+from app.core.errors import ErrorClass, PanelError
 from app.projects.models import Server
 
 DECLARED = "declared"
@@ -65,18 +82,52 @@ it by the machine's own model (DM-325, the pin: the forms brought together)."""
 
 State = Literal["read", "reading", "unavailable", "absent"]
 
+WHOLE_COMMIT = re.compile(r"^[0-9a-f]{40}$")
+RELEASE = re.compile(r"^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
+TEST = "test"
+NOT_RUN = (
+    CommandState.REFUSED.value,
+    CommandState.EXPIRED.value,
+    CommandState.CANCELED.value,
+)
+
+
+def is_branch(ref: str, role: str) -> bool:
+    """DM-380: ``ref`` may move -- a branch of a test server: neither a
+    whole commit nor a release. Prod and preview stand on a tag."""
+    return (
+        role == TEST
+        and WHOLE_COMMIT.fullmatch(ref) is None
+        and RELEASE.fullmatch(ref) is None
+    )
+
+
+class Again(BaseModel):
+    """DM-380: the reading anew of a branch -- its command, how it goes, and
+    why it did not (a reason of the machine's form: ``code`` and its
+    parameters)."""
+
+    command_id: uuid.UUID | None
+    state: Literal["reading", "read", "failed"]
+    why: dict[str, object] | None = None
+
 
 class DeclaredOut(BaseModel):
     ref: str
     state: State
     fact: Fact | None = None
     run_id: str | None = None
+    again: Again | None = None
 
 
 class AskIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ref: str = Field(pattern=REF, max_length=200)
+    # DM-380: a branch's fact held -- read it anew (the page opening)
+    fresh: bool = False
+    # DM-380: the reading anew followed -- nothing queued
+    follow: uuid.UUID | None = None
 
 
 def fact_of(body: dict[str, object]) -> Fact | None:
@@ -123,8 +174,11 @@ async def last(
     return None
 
 
-async def _pending(session: AsyncSession, server_id: uuid.UUID, ref: str) -> bool:
-    found = await session.scalar(
+async def _pending(
+    session: AsyncSession, server_id: uuid.UUID, ref: str
+) -> uuid.UUID | None:
+    """The command ``declared`` of ``ref`` queued or taken, if one is."""
+    found: uuid.UUID | None = await session.scalar(
         select(Command.id)
         .where(
             Command.server_id == server_id,
@@ -134,7 +188,7 @@ async def _pending(session: AsyncSession, server_id: uuid.UUID, ref: str) -> boo
         )
         .limit(1)
     )
-    return found is not None
+    return found
 
 
 def _version(text: str | None) -> Version | None:
@@ -178,31 +232,68 @@ async def read_installed(found: Reading) -> DeclaredOut | None:
     held = await last(session, found.server.id, ref)
     if held is not None:
         return DeclaredOut(ref=ref, state="read", fact=held[0], run_id=held[1])
-    if await _pending(session, found.server.id, ref):
+    if await _pending(session, found.server.id, ref) is not None:
         return DeclaredOut(ref=ref, state="reading")
     return DeclaredOut(ref=ref, state="absent")
 
 
-@router.post("")
-async def ask_declared(body: AskIn, found: Asking) -> DeclaredOut:
-    """The fact for ``ref``, or ``declared`` queued for it -- once (module
-    docstring)."""
+def _why_red(body: dict[str, object]) -> dict[str, object]:
+    """The reason of a verdict that is not green: its first failed step's
+    (the machine's form, ``code`` and its parameters), else its result."""
+    steps = body.get("steps")
+    for step in steps if isinstance(steps, list) else []:
+        if isinstance(step, dict) and step.get("status") == "failed":
+            reason = step.get("reason")
+            if isinstance(reason, dict) and isinstance(reason.get("code"), str):
+                return dict(reason)
+    return {"code": f"result-{body.get('result')}"}
+
+
+async def _followed(
+    session: AsyncSession, server: Server, ref: str, command_id: uuid.UUID
+) -> Again:
+    """How the reading anew ``command_id`` went (module docstring)."""
+    command = await session.get(Command, command_id)
+    if (
+        command is None
+        or command.server_id != server.id
+        or command.verb != DECLARED
+        or command.args.get("ref") != ref
+    ):
+        raise PanelError(ErrorClass.NOT_FOUND, "no reading of this ref here")
+    if command.state in NOT_RUN:
+        why: dict[str, object] = {"code": f"command-{command.state}"}
+        if command.refusal:
+            why["refusal"] = command.refusal
+        return Again(command_id=command.id, state="failed", why=why)
+    verdict = (
+        None
+        if command.run_id is None
+        else await session.scalar(
+            select(Verdict.body).where(
+                Verdict.run_id == command.run_id, Verdict.verified.is_(True)
+            )
+        )
+    )
+    if command.state != CommandState.DONE.value or not isinstance(verdict, dict):
+        return Again(command_id=command.id, state="reading")
+    if verdict.get("result") == "green" and fact_of(verdict) is not None:
+        return Again(command_id=command.id, state="read")
+    return Again(command_id=command.id, state="failed", why=_why_red(verdict))
+
+
+async def _queue(found: ServerScope, ref: str) -> uuid.UUID | None:
+    """``declared`` of ``ref`` queued (the caller holds the server's row);
+    ``None`` -- the box cannot run it."""
     session, server = found.scope.session, found.server
-    locked = select(Server.id).where(Server.id == server.id).with_for_update()
-    await session.scalar(locked)
-    held = await last(session, server.id, body.ref)
-    if held is not None:
-        return DeclaredOut(ref=body.ref, state="read", fact=held[0], run_id=held[1])
-    if await _pending(session, server.id, body.ref):
-        return DeclaredOut(ref=body.ref, state="reading")
     state = await session.get(ServerState, server.id)
     machine = None if state is None else state.machine_version
     if server.box_id is None or not runs_declared(machine):
-        return DeclaredOut(ref=body.ref, state="unavailable")
+        return None
     command = Command(
         server_id=server.id,
         verb=DECLARED,
-        args={"ref": body.ref},
+        args={"ref": ref},
         requested_by=found.scope.actor.user_id,
         state=CommandState.QUEUED.value,
     )
@@ -218,4 +309,38 @@ async def ask_declared(body: AskIn, found: Asking) -> DeclaredOut:
         object_id=str(command.id),
         details={"server_id": str(server.id), "verb": DECLARED, "confirmed": False},
     )
+    return command.id
+
+
+@router.post("")
+async def ask_declared(body: AskIn, found: Asking) -> DeclaredOut:
+    """The fact for ``ref``, or ``declared`` queued for it -- once; a branch
+    held, read anew when asked ``fresh``; a reading anew ``follow``-ed
+    (module docstring)."""
+    session, server = found.scope.session, found.server
+    locked = select(Server.id).where(Server.id == server.id).with_for_update()
+    await session.scalar(locked)
+    again: Again | None = None
+    if body.follow is not None:
+        again = await _followed(session, server, body.ref, body.follow)
+    held = await last(session, server.id, body.ref)
+    if held is not None:
+        if again is None and body.fresh and is_branch(body.ref, server.role):
+            command = await _pending(session, server.id, body.ref)
+            if command is None:
+                command = await _queue(found, body.ref)
+            again = (
+                Again(command_id=None, state="failed", why={"code": "unavailable"})
+                if command is None
+                else Again(command_id=command, state="reading")
+            )
+        return DeclaredOut(
+            ref=body.ref, state="read", fact=held[0], run_id=held[1], again=again
+        )
+    if await _pending(session, server.id, body.ref) is not None:
+        return DeclaredOut(ref=body.ref, state="reading", again=again)
+    if again is not None:  # followed to its end, and no fact of the ref
+        return DeclaredOut(ref=body.ref, state="absent", again=again)
+    if await _queue(found, body.ref) is None:
+        return DeclaredOut(ref=body.ref, state="unavailable")
     return DeclaredOut(ref=body.ref, state="reading")

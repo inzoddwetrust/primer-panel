@@ -5,6 +5,7 @@
 // holds no rule of the passport: the API checks every edit with the machine's
 // loader; here are only the types and how a typed value goes back as JSON.
 
+import { codeText, paramsOf } from './codes'
 import type { Me } from './stores/me'
 
 export interface Field {
@@ -178,9 +179,65 @@ export interface DeclaredFact {
 
 export interface Declared {
   ref: string
-  state: 'read' | 'reading' | 'unavailable'
+  state: 'read' | 'reading' | 'unavailable' | 'absent'
   fact: DeclaredFact | null
   run_id: string | null
+  // DM-380: a branch's fact held is read anew -- the command followed, how it
+  // goes, and why it did not (the machine's reason, or the command's state)
+  again?: Again | null
+}
+
+export interface Again {
+  command_id: string | null
+  state: 'reading' | 'read' | 'failed'
+  why: { code: string; [param: string]: unknown } | null
+}
+
+// DM-380: a ref that may move -- neither a release (`vX.Y.Z`, `X.Y.Z`) nor
+// a whole commit; whether it is a branch of a test server is the API's word
+// (prod and preview stand on a tag).
+const RELEASE = /^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/
+const WHOLE_COMMIT = /^[0-9a-f]{40}$/
+export function mayMove(ref: string): boolean {
+  return !RELEASE.test(ref) && !WHOLE_COMMIT.test(ref)
+}
+
+// DM-380: what the API is asked of a version -- a page opening asks a ref
+// that may move `fresh` (a branch's fact held is read anew), and follows that
+// reading by its command (nothing more queued); else as before.
+export function askOf(
+  ref: string,
+  opening: boolean,
+  last: Declared | null,
+): Record<string, unknown> {
+  const again = last?.ref === ref ? last.again : null
+  if (!opening && again?.state === 'reading' && again.command_id !== null)
+    return { ref, follow: again.command_id }
+  return opening && mayMove(ref) ? { ref, fresh: true } : { ref }
+}
+
+// DM-380: why a reading anew did not go, in `language` -- the machine's
+// reason in its words, or the state of a command that did not run; one
+// logic for the passport's page and the update's window.
+export function whyOf(why: Again['why'], t: (key: string) => string, language: string): string {
+  if (why === null) return ''
+  const command = /^command-(refused|expired|canceled)$/.exec(why.code)
+  if (command) {
+    const refusal =
+      typeof why['refusal'] === 'string'
+        ? codeText(language, 'refused/' + why['refusal'], {})
+        : null
+    const said = t(`passport.declared.why.${command[1]}`)
+    return refusal ? `${said}: ${refusal}` : said
+  }
+  if (why.code === 'unavailable') return t('passport.declared.why.unavailable')
+  return codeText(language, why.code, paramsOf(why)) ?? why.code
+}
+
+// DM-380: the page asks again while a reading goes: the first one, or the
+// reading anew of a branch.
+export function goesOn(found: Declared | null): boolean {
+  return found?.state === 'reading' || found?.again?.state === 'reading'
 }
 
 // A field the version declares and the passport has not: empty, with its

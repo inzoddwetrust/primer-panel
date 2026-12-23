@@ -14,11 +14,11 @@ import CopyButton from './CopyButton.vue'
 import LiveButton from './LiveButton.vue'
 import { ROLE_OPEN, usePassportEdit } from '../passportEdit'
 import { BRAND, SERVER, cardOfField, cardOfWanted, optionStacks } from '../cards'
-import { dotted, ruleOf, shown, spaced, textOf, type Field } from '../passport'
+import { dotted, ruleOf, shown, spaced, textOf, whyOf, type Field } from '../passport'
 
 const props = defineProps<{ card: string; product: string | null }>()
 const edit = usePassportEdit()
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 
 const passport = computed(() => (shown(edit.passport.value) ? edit.passport.value : null))
 const fact = computed(() => edit.fact.value)
@@ -113,6 +113,28 @@ function changeable(field: Field): boolean {
         data-test="declared-unavailable"
       >
         {{ t('passport.declared.unavailable', { ref: edit.declared.value.ref }) }}
+      </p>
+      <!-- DM-380: a branch read anew -- the fields below are of the last
+           reading while it goes; one that did not go says why -->
+      <p
+        v-if="edit.declared.value.again?.state === 'reading'"
+        class="mu"
+        data-test="declared-again"
+      >
+        <span class="spin small"></span>
+        {{ t('passport.declared.again', { ref: edit.declared.value.ref }) }}
+      </p>
+      <p
+        v-else-if="edit.declared.value.again?.state === 'failed'"
+        class="mu"
+        data-test="declared-again-failed"
+      >
+        {{
+          t('passport.declared.again_failed', {
+            ref: edit.declared.value.ref,
+            why: whyOf(edit.declared.value.again.why, t, locale),
+          })
+        }}
       </p>
     </template>
     <div

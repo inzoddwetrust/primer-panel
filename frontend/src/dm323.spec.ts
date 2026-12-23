@@ -261,7 +261,9 @@ describe('DM-323', () => {
       'asked.comms.MAILGUN_API_KEY',
     ])
     const { wrapper, asked } = await keysPage()
-    expect(posts(asked, `${P}/declared`)).toEqual([{ ref: 'main' }])
+    // changed by DM-380, by the dispatcher's word 23.12: `main` is a branch,
+    // and the page, opening, reads it anew -- asked `fresh`
+    expect(posts(asked, `${P}/declared`)).toEqual([{ ref: 'main', fresh: true }])
     const box = wrapper
     expect(box.find('[data-test="wanted-domains.auth"]').exists()).toBe(true)
     // changed by DM-328 (Р1): the secret's own row in its card is marked
