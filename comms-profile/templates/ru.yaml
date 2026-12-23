@@ -12,7 +12,7 @@ oauth:
   signin_code_label: "Код из письма"
   signin_code_button: "Войти"
   signin_code_sent: "Код отправлен. Введите его ниже."
-  signin_retry: "Начать заново"
+  signin_retry: "Этот вход уже использован или истёк. Начните заново из ассистента."
   consent_heading: "{client} просит работать с Праймером от вашего имени"
   consent_allow: "Разрешить"
   consent_deny: "Отказать"

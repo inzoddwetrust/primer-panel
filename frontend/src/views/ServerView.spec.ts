@@ -366,8 +366,10 @@ describe('a server’s card', () => {
           apply: true,
         },
         rollback: { verb: 'rollback', args: {} },
+        // changed by DM-375 (Р3): the whole `services.<stack>` -- a service
+        // is exactly one of version and commit, a commit it stood on goes
         'update-store': {
-          put: { base: 4, path: ['services', 'store', 'version'], value: '4.2.1' },
+          put: { base: 4, path: ['services', 'store'], value: { version: '4.2.1' } },
           apply: true,
         },
         'restart-shop-app': { verb: 'restart', args: { stack: 'shop', service: 'app' } },
@@ -1041,8 +1043,10 @@ describe('a server’s card', () => {
     expect(go().disabled).toBe(false)
     await typed.wrapper.get('[data-test="update-go"]').trigger('click')
     await flushPromises()
+    // changed by DM-375 (Р3): the whole `services.<stack>` -- a service is
+    // exactly one of version and commit, a commit it stood on goes
     expect(typed.asked.filter((a) => a.method === 'PUT').map((a) => a.body)).toEqual([
-      { base: 7, path: ['services', 'store', 'version'], value: '4.2.1' },
+      { base: 7, path: ['services', 'store'], value: { version: '4.2.1' } },
     ])
     expect(typed.asked.filter((a) => a.method === 'POST').map((a) => a.path)).toEqual([
       '/api/v1/servers/s1/passport/apply',

@@ -19,7 +19,13 @@ stands -- a package's release is ``<repo>@<commit12>``, its commit after the
 ``lower`` when that is below what stands; a service the passport holds
 (``services.<stack>.version``, the machine v0.1.29) -- at that version.
 ``running`` -- the update of the server queued, taken or its run going: the
-window does not open, the button says "Applying…"."""
+window does not open, the button says "Applying…".
+
+Changed by DM-375 (the machine's DM-354, contract 1 v1.19): a part on a
+commit of a test server -- a package's ``packages.<slot>.commit``, held by
+the commit itself (the box's ``ref`` of it), and a service's
+``services.<stack>.commit``, which the deploy runs whatever the lock says:
+at that commit, never "back to the lock"."""
 
 import uuid
 from datetime import UTC, datetime
@@ -34,6 +40,7 @@ from app.access.rules import ServerRead, ServerScope
 from app.agent.models import Command, CommandState, Run, ServerState
 from app.agent.queue import EXPIRE_AFTER
 from app.passports.pins import (
+    commits_of,
     newest_lock_verdict,
     pins_of,
     reached_of,
@@ -74,7 +81,8 @@ class Changes(BaseModel):
 
 
 def wanted_of(data: dict[str, object]) -> dict[str, str]:
-    """The refs the passport asks: ``product`` and ``brand <slot>``."""
+    """The refs the passport asks: ``product`` and ``brand <slot>`` -- a
+    package's branch, version or commit (DM-375), exactly one of them."""
     found: dict[str, str] = {}
     product = data.get("product")
     if isinstance(product, dict) and isinstance(product.get("ref"), str):
@@ -87,6 +95,8 @@ def wanted_of(data: dict[str, object]) -> dict[str, str]:
             found[f"brand {slot}"] = str(package["branch"])
         elif package.get("version") is not None:
             found[f"brand {slot}"] = str(package["version"])
+        elif isinstance(package.get("commit"), str):
+            found[f"brand {slot}"] = str(package["commit"])
     return found
 
 
@@ -155,12 +165,15 @@ def services_of(
     snapshot: dict[str, object] | None,
     product_moves: bool,
     pins: dict[str, str] | None = None,
+    commits: dict[str, str] | None = None,
 ) -> list[Change]:
     """DM-326: each service the apply puts at another version than runs. One
     the passport holds (``services.<stack>.version``, rule 20) above its
     lock -- at that version; one tried past the lock and not held -- back to
     the lock: of the release that stands, or, the product's ref changing, of
-    the new one (not known here). ``lower`` -- below what stands."""
+    the new one (not known here). ``lower`` -- below what stands. DM-375: one
+    the passport holds on a commit (``commits``) -- at that commit, whatever
+    the lock says; never ``lower`` (a commit has no order)."""
     components = (snapshot or {}).get("components")
     services = components.get("services") if isinstance(components, dict) else None
     found: list[Change] = []
@@ -174,7 +187,13 @@ def services_of(
         pin = (pins or {}).get(stack)
         pin_key = None if pin is None else version_key(pin)
         lock_key = version_key(locked) if isinstance(locked, str) else None
+        commit = (commits or {}).get(stack)
         will: str | None
+        if commit is not None:
+            if commit == release:
+                continue
+            found.append(Change(component=f"service {stack}", now=release, will=commit))
+            continue
         if pin_key is not None and (lock_key is None or pin_key > lock_key):
             will = f"v{pin}"
         elif service.get("tried") is True:
@@ -251,7 +270,9 @@ async def passport_changes(found: Reading) -> Changes:
     rows = changes_of(wanted, running)
     snapshot = None if state is None else state.snapshot
     moves = any(row.component == "product" for row in rows)
-    rows += services_of(snapshot, moves, pins_of(now.plain.data))
+    rows += services_of(
+        snapshot, moves, pins_of(now.plain.data), commits_of(now.plain.data)
+    )
     pins = pins_of(now.plain.data)
     lock_verdict = await newest_lock_verdict(session, found.server.id)
     reached = {} if lock_verdict is None else reached_of(lock_verdict.body)

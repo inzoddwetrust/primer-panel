@@ -99,7 +99,9 @@ export interface Components {
     slot: string
     repo: string
     ref: string
-    kind: 'branch' | 'tag'
+    // DM-375 (the machine's DM-354): a package on a commit of a test server --
+    // its release `<repo>@<commit12>`, shown by its short hash
+    kind: 'branch' | 'tag' | 'commit'
     release: string | Unmeasured
     remote: Remote | Unmeasured
   }[]

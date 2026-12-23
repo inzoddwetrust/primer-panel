@@ -498,8 +498,10 @@ describe('DM-326', () => {
     expect(wrapper.get('[data-test="update-part-only"]').text()).toContain('Only pay changes')
     await wrapper.get('[data-test="update-go"]').trigger('click')
     await flushPromises()
+    // changed by DM-375 (Р3): the whole `services.<stack>` -- a service is
+    // exactly one of version and commit, a commit it stood on goes
     expect(puts(asked, `${P}/passport/field`)).toEqual([
-      { base: 7, path: ['services', 'pay', 'version'], value: '0.9.1' },
+      { base: 7, path: ['services', 'pay'], value: { version: '0.9.1' } },
     ])
     expect(
       asked.filter((a) => a.method === 'POST' && a.path === `${P}/passport/apply`),

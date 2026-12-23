@@ -46,9 +46,12 @@ import ModalWindow from '../components/ModalWindow.vue'
 import {
   PASSPORT,
   brandAct,
+  heldAt,
   productAct,
   productOf,
   releaseOf,
+  sameValue,
+  serviceAt,
   servicesOf,
   stacksOf,
   type ServiceComponent,
@@ -469,8 +472,8 @@ async function intoPassport(all: Record<string, unknown>[]): Promise<void> {
     for (const args of edits) {
       if (!shown(passport)) throw new ApiError(409, 'conflict', t('apply.no_passport'), null)
       const path = args['path'] as string[]
-      const now = passport.fields.find((f) => f.path.join('.') === path.join('.'))?.value
-      if (now === args['value']) continue
+      // DM-375: a whole `services.<stack>` too -- the mapping of its leaves
+      if (sameValue(heldAt(passport.fields, path), args['value'])) continue
       await api.put(apiPath`${base()}/passport/field`, {
         base: passport.base,
         path,
@@ -706,8 +709,8 @@ async function writeFields(edits: { path: string[]; value: unknown }[]): Promise
   let passport = await api.get<Passport>(apiPath`${base()}/passport`)
   for (const edit of edits) {
     if (!shown(passport)) throw new ApiError(409, 'conflict', t('apply.no_passport'), null)
-    const now = passport.fields.find((f) => f.path.join('.') === edit.path.join('.'))?.value
-    if (now === edit.value) continue
+    // DM-375: a whole `services.<stack>` too -- the mapping of its leaves
+    if (sameValue(heldAt(passport.fields, edit.path), edit.value)) continue
     await api.put(apiPath`${base()}/passport/field`, { base: passport.base, ...edit })
     passport = await api.get<Passport>(apiPath`${base()}/passport`)
   }
@@ -730,12 +733,9 @@ async function startUpdate(asked: { version: string; keep: string[] }): Promise<
       window_.kind === 'product'
         ? [
             { path: ['product', 'ref'], value: asked.version },
-            ...asked.keep.map((stack) => ({
-              path: ['services', stack, 'version'],
-              value: (installed.get(stack) ?? '').replace(/^v/, ''),
-            })),
+            ...asked.keep.map((stack) => serviceAt(stack, installed.get(stack) ?? '')),
           ]
-        : [{ path: ['services', window_.stack, 'version'], value: asked.version.replace(/^v/, '') }]
+        : [serviceAt(window_.stack, asked.version)]
     await writeFields(edits)
     void passportEdit.load()
     let made: CommandRow | null = null

@@ -186,9 +186,11 @@ describe('the updates of the components', () => {
     const store = services[0]
     const update = serviceUpdateAct(at('test'), store)
     expect(update?.verb).toBe(PASSPORT)
+    // changed by DM-375 (Р3): the whole `services.<stack>` -- a service is
+    // exactly one of version and commit, a commit it stood on goes
     expect(update?.dialog.args(null, '4.2.1')).toEqual({
-      path: ['services', 'store', 'version'],
-      value: '4.2.1',
+      path: ['services', 'store'],
+      value: { version: '4.2.1' },
     })
     expect(update?.dialog.field?.required).toBe(true)
     expect(update?.dialog.field?.pattern).toBe(VERSION)

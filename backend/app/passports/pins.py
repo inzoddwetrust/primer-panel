@@ -54,6 +54,18 @@ def pins_of(data: dict[str, object]) -> dict[str, str]:
     return found
 
 
+def commits_of(data: dict[str, object]) -> dict[str, str]:
+    """DM-375 (the machine's DM-354): the passport's commits of services, by
+    the service -- the deploy runs one whatever the lock says, and no lock
+    reaches it: never dropped here (``pins_of`` holds the versions alone)."""
+    services = data.get("services")
+    found: dict[str, str] = {}
+    for stack, pin in (services if isinstance(services, dict) else {}).items():
+        if isinstance(pin, dict) and isinstance(pin.get("commit"), str):
+            found[str(stack)] = str(pin["commit"])
+    return found
+
+
 def reached_of(body: dict[str, object]) -> dict[str, str]:
     """The services whose passport's version the lock reached, as a verdict
     says it: ``report.warnings`` of ``check_lock``, the lock's version."""

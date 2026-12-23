@@ -12,7 +12,7 @@ oauth:
   signin_code_label: "The code from the letter"
   signin_code_button: "Sign in"
   signin_code_sent: "The code is sent. Enter it below."
-  signin_retry: "Start again"
+  signin_retry: "This sign-in has already been used or has expired. Start again from the assistant."
   consent_heading: "{client} asks to work with Primer on your behalf"
   consent_allow: "Allow"
   consent_deny: "Deny"

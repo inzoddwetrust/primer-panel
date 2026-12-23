@@ -45,6 +45,57 @@ export const PASSPORT = 'passport'
 
 export const VERSION = '^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$'
 
+// DM-375 (the machine's DM-354, contract 1 v1.19): a service of the passport
+// is exactly one of `version` and `commit` (40 hex) -- "↑" writes the whole
+// `services.<stack>`, so a commit it stood on goes with it; a service kept at
+// what runs keeps a commit as a commit.
+const COMMIT = /^[0-9a-f]{40}$/
+
+// a type, not an interface: a dialog's args are `Record<string, unknown>`
+export type FieldEdit = { path: string[]; value: unknown }
+
+export function serviceAt(stack: string, release: string): FieldEdit {
+  const ref = release.replace(/^v/, '')
+  return { path: ['services', stack], value: COMMIT.test(ref) ? { commit: ref } : { version: ref } }
+}
+
+// What the passport's fields hold at `path`: the leaf there, or the mapping
+// of the leaves under it (a whole `services.<stack>`); undefined -- nothing.
+export function heldAt(fields: readonly FieldEdit[], path: readonly string[]): unknown {
+  const key = path.join('.')
+  const leaf = fields.find((field) => field.path.join('.') === key)
+  if (leaf) return leaf.value
+  const under = fields.filter(
+    (field) => field.path.length > path.length && path.every((part, at) => field.path[at] === part),
+  )
+  if (under.length === 0) return undefined
+  const found: Record<string, unknown> = {}
+  for (const field of under) {
+    let node = found
+    const rest = field.path.slice(path.length)
+    rest.slice(0, -1).forEach((part) => {
+      node[part] = (node[part] as Record<string, unknown> | undefined) ?? {}
+      node = node[part] as Record<string, unknown>
+    })
+    node[rest[rest.length - 1]!] = field.value
+  }
+  return found
+}
+
+// Two values of the passport the same: a leaf by its value, a mapping by its
+// keys and their values whatever their order.
+export function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  const keys = Object.keys(left)
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every((key) => key in right && sameValue(left[key], right[key]))
+  )
+}
+
 export function componentsOf(known: Known): Components | null {
   return known.server.components ?? null
 }
@@ -289,7 +340,8 @@ export function newestOf(service: ServiceComponent): string | null {
 }
 
 // A service: on test alone (changed by DM-326, the machine v0.1.29, rule 20):
-// its version goes into the passport, `services.<stack>.version` -- the
+// its version goes into the passport, `services.<stack>.version` (DM-375: the
+// whole `services.<stack>`, a commit it stood on goes, `serviceAt`) -- the
 // deploy runs it in place of the lock's until the lock reaches it -- then
 // "Apply on the server" with its line; prod -- no button. Changed by DM-326
 // (v0.1.30): the field offers the newest version in the product's range.
@@ -313,7 +365,7 @@ export function serviceUpdateAct(known: Known, service: ServiceComponent): Act |
         text('comp.passport_then'),
       ],
       (_choice, typed) => text('comp.into_passport', { ref: typed ?? '' }),
-      (_choice, typed) => ({ path: ['services', name, 'version'], value: typed ?? '' }),
+      (_choice, typed) => serviceAt(name, typed ?? ''),
       {
         field: {
           label: text('comp.service.field'),

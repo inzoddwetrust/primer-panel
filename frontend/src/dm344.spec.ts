@@ -292,7 +292,9 @@ describe('DM-344', () => {
     await flushPromises()
     expect(asked.filter((a) => a.method === 'PUT').map((a) => a.body)).toEqual([
       { base: 7, path: ['product', 'ref'], value: 'v1.0.8' },
-      { base: 7, path: ['services', 'pay', 'version'], value: '0.9.1' },
+      // changed by DM-375 (Р3): the whole `services.<stack>` -- a service is
+      // exactly one of version and commit, a commit it stood on goes
+      { base: 7, path: ['services', 'pay'], value: { version: '0.9.1' } },
     ])
     // the pair: nothing said of it -- no block, no warning
     const older = await card({
