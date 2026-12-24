@@ -14,10 +14,10 @@ machine `pridem` installs it from `primer.yaml`.
   `COMMS_SERVICE_TOKEN` from comms (`app/seams.py`); the Panel provides
   comms `OAUTH_ISSUER` (the root of the domain `auth`) and
   `OAUTH_RESOURCE_URL` (`/mcp` on the domain `api`).
-- `primer.lock` -- the exact comms: `v4.6.1` at its commit (DM-249: comms'
+- `primer.lock` -- the exact comms: `v4.6.2` at its commit (DM-249: comms'
   base on the Panel's server stands at `0049`, comms v4.5.0's head and
-  v4.6.0's base; the upgrade needs no step by hand; DM-375: v4.6.1 -- the
-  door's consent from Chrome -- has no migration of its own).
+  v4.6.0's base; the upgrade needs no step by hand; DM-398: v4.6.2 -- "Allow"
+  pressed twice keeps the connection -- has no migration of its own).
 - `comms-profile/` -- the Panel's profile for comms (data of the machine):
   comms' chat baseline, three `msg.*` types each with a category; the door's
   rights `read` and `act` and its one role `person` (`oauth`), the texts of

@@ -1,4 +1,4 @@
 schema: 1
-resolved_at: 2026-12-23T00:00:00Z
+resolved_at: 2026-12-24T00:00:00Z
 dependencies:
-  comms: { version: "4.6.1", tag: v4.6.1, commit: "a481d80812d531362b0598c08032c8353c8138ed" }
+  comms: { version: "4.6.2", tag: v4.6.2, commit: "340d67d668520cf83ef8d0250282c29570454f7e" }

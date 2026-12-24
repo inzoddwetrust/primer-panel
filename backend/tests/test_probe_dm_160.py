@@ -26,7 +26,9 @@ REPO = Path(__file__).resolve().parents[2]
 # the Panel's comms stands at 0049, the base revision of v4.6.0
 # changed by DM-375, by the dispatcher's word 23.12: comms v4.6.1 -- its
 # consent leads Chrome on to the AI client; no migration since v4.6.0
-COMMS = ("4.6.1", "v4.6.1", "a481d80812d531362b0598c08032c8353c8138ed")
+# changed by DM-398, by the dispatcher's word 24.12: comms v4.6.2 -- "Allow"
+# pressed twice keeps the connection; no migration since v4.6.0
+COMMS = ("4.6.2", "v4.6.2", "340d67d668520cf83ef8d0250282c29570454f7e")
 # the chat baseline comms emits itself (its INTEGRATION.md section 3; the
 # owner's word of 25.11), written out
 CHAT_TYPES = ["msg.participant_message", "msg.support_message", "msg.thread_closed"]
@@ -48,7 +50,9 @@ def test_probe_DM_160_comms_is_the_panel_s_dependency() -> None:
     Panel's comms stands at 0049 now, its base revision), the option oauth
     the third, required: comms' door of the AI clients. Changed by DM-375,
     by the dispatcher's word 23.12: the lock is comms v4.6.1 (the door's
-    consent from Chrome; no migration since v4.6.0)."""
+    consent from Chrome; no migration since v4.6.0). Changed by DM-398, by
+    the dispatcher's word 24.12: the lock is comms v4.6.2 ("Allow" pressed
+    twice keeps the connection; no migration since v4.6.0)."""
     product = _product()
     comms = product.dependencies["comms"]
     assert comms.repo == "git@github.com:aivis-one/comms.git"

@@ -51,15 +51,19 @@ NEW_CODES = {
 # --- comms ------------------------------------------------------------------------
 
 
-def test_probe_DM_375_comms_461() -> None:
-    """comms v4.6.1 in the lock at the tag's commit, written out; the pair:
-    the range of ``primer.yaml`` holds it."""
+def test_probe_DM_375_comms_in_the_lock() -> None:
+    """comms in the lock at the tag's commit, written out; the pair: the
+    range of ``primer.yaml`` holds it.
+
+    Changed by DM-398, by the dispatcher's word 24.12: the lock is comms
+    v4.6.2, was v4.6.1 ("Allow" pressed twice keeps the connection; no
+    migration since v4.6.0); the test's name said the version."""
     lock = load_primer_lock(REPO / "primer.lock")
     comms = lock.dependencies["comms"]
     assert (comms.version, comms.tag, comms.commit) == (
-        "4.6.1",
-        "v4.6.1",
-        "a481d80812d531362b0598c08032c8353c8138ed",
+        "4.6.2",
+        "v4.6.2",
+        "340d67d668520cf83ef8d0250282c29570454f7e",
     )
     product = yaml.safe_load((REPO / "primer.yaml").read_text())
     assert product["dependencies"]["comms"]["version"] == ">=4.3,<5"

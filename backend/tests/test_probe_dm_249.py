@@ -256,7 +256,9 @@ def test_probe_DM_249_door_declared() -> None:
     the domain auth and /mcp on the domain api; comms v4.6.0 in the lock.
     The pair: the frontend and the api domains stand under no option.
     Changed by DM-375, by the dispatcher's word 23.12: comms v4.6.1 in the
-    lock (the door's consent from Chrome; no migration since v4.6.0)."""
+    lock (the door's consent from Chrome; no migration since v4.6.0).
+    Changed by DM-398, by the dispatcher's word 24.12: comms v4.6.2 in the
+    lock ("Allow" pressed twice keeps the connection)."""
     product = load_primer_yaml(REPO / "primer.yaml")
     assert isinstance(product, Product)
     assert "oauth" in product.options and "oauth" in product.options_required
@@ -275,7 +277,7 @@ def test_probe_DM_249_door_declared() -> None:
     assert (issuer.from_, issuer.path) == ("auth", "/")
     assert (resource.from_, resource.path) == ("api", "/mcp")
     lock = load_primer_lock(REPO / "primer.lock")
-    assert lock.dependencies["comms"].version == "4.6.1"
+    assert lock.dependencies["comms"].version == "4.6.2"
 
 
 def test_probe_DM_249_profile_valid() -> None:
