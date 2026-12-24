@@ -32,7 +32,7 @@ from app.access.actor import Actor
 from app.agent.again import run_again
 from app.agent.autoupdate import daily_round
 from app.agent.models import Run
-from app.agent.queue import ALREADY_RUNNING, Running
+from app.agent.queue import ALREADY_RUNNING, UPDATE, Running
 from app.agent.runs import _run_of
 from app.agent.verbs import MACHINE_PIN
 from app.mcp.server import Ctx, _answer
@@ -637,6 +637,48 @@ def test_probe_DM_394_others_untouched(ops_world: World, ops_side: OpsSide) -> N
         headers=ops_world.people["super"].headers,
     )
     assert tried.status_code == 409 and tried.json()["id"] == first
+
+
+def _going_said(caplog: pytest.LogCaptureFixture) -> list[object]:
+    """The lines ``agent.again_going`` of the Panel's log, their ``ctx``."""
+    return [
+        getattr(r, "ctx", {})
+        for r in caplog.records
+        if getattr(r, "event", "") == "agent.again_going"
+    ]
+
+
+@pytest.mark.parametrize("verb", ["update", "restart"])
+def test_probe_DM_394_fix_again_waits_for_the_console(
+    ops_world: World, ops_side: OpsSide, caplog: pytest.LogCaptureFixture, verb: str
+) -> None:
+    """FIX DM-394: a run of ``update`` the console began on the box, no
+    command of the Panel, and a green ``key-check`` running an update again
+    -- nothing queued, the Panel's log names the console's run. The pair: the
+    run of the console over (the box's lock empty) -- the same verdict's run
+    again queued. A run of the console of another verb (``restart``) is no
+    update -- queued at once (the box refuses it busy)."""
+    caplog.set_level("INFO", logger="app.agent.again")
+    sid = server(ops_world, age=ops_side.box_public)
+    ways = Ways(ops_world, sid)
+    console = "2026-12-24T10:00:00Z-0e0e"
+    execute(
+        ops_world.url,
+        "INSERT INTO runs (run_id, server_id, verb) VALUES "
+        f"('{console}', '{sid}', '{verb}')",
+    )
+    _box(ops_world, sid, [console], [])
+    if verb == UPDATE:
+        assert ways.again() == ("none", None)
+        assert _updates(ops_world, sid) == []
+        assert _going_said(caplog) == [
+            {"server_id": str(sid), "run_id": OLD_RUN, "going": console}
+        ]
+        caplog.clear()
+        _box(ops_world, sid, [], [])  # the pair: the console's run over
+    kind, made = ways.again()
+    assert kind == "queued" and made is not None
+    assert _updates(ops_world, sid) == [made] and _going_said(caplog) == []
 
 
 def test_probe_DM_394_machine_pin() -> None:
