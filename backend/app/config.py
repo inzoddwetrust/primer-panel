@@ -4,8 +4,9 @@ Every field is required and non-empty; a missing or unknown one stops the
 start with its name; ``SUPERADMIN_TELEGRAM_ID`` is a positive Telegram id.
 ``PRIMER_RELEASE`` and ``PRIMER_COMMIT`` are build arguments the image turns
 into its environment (contract 3 rule 19).
-``DATABASE_URL`` and ``REDIS_URL`` carry passwords: they are ``SecretStr``,
-shown as stars in every repr and error.
+``DATABASE_URL`` and ``REDIS_URL`` carry passwords: ``SecretStr`` shows them as
+stars in every repr, ``hide_input_in_errors`` keeps the input of every variable
+out of the text of an error (DM-396).
 
 ``DOMAIN_FRONTEND`` and ``DOMAIN_API`` are the hosts of the passport's
 ``domains.frontend`` and ``domains.api``: host names, no scheme, port or path.
@@ -57,7 +58,9 @@ _HOST = re.compile(
 class Settings(BaseSettings):
     """The environment of the app container."""
 
-    model_config = SettingsConfigDict(populate_by_name=True, extra="ignore")
+    model_config = SettingsConfigDict(
+        populate_by_name=True, extra="ignore", hide_input_in_errors=True
+    )
 
     edition: str = Field(validation_alias="EDITION", min_length=1)
     release: str = Field(validation_alias="PRIMER_RELEASE", min_length=1)
