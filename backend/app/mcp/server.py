@@ -169,7 +169,8 @@ async def _answer(
             name,
             extra={"event": "mcp.tool_refused", "ctx": {"tool": name}},
         )
-        return _result({"refused": str(refusal)}, is_error=True)
+        # DM-394: the update going -- its id and page beside the words
+        return _result({"refused": str(refusal), **refusal.beside}, is_error=True)
     logger.info(
         "an MCP tool called: %s",
         name,

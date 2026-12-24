@@ -363,18 +363,19 @@ def test_probe_DM_375_new_codes() -> None:
 
 
 def test_probe_DM_375_machine_pin() -> None:
-    """The Panel speaks the machine v0.1.34 (changed by DM-377, by the
-    dispatcher's word: "Check the key" needs it; it was v0.1.33 -- the release
-    of the batches 1-5 and of DM-364), at its commit, written out: the
+    """The Panel speaks the machine v0.1.35 (changed by DM-394, by the
+    dispatcher's word: the pin of the card; it was v0.1.34 for "Check the
+    key" (DM-377), v0.1.33 -- the release of the batches 1-5 and of DM-364),
+    at its commit, written out: the
     Panel's ``MACHINE_PIN``, the commit the workflow installs beside the wheel and
     says the release of, the release the README names. The wheel of the locks and of
     ``pyproject.toml`` is held equal to the pin by DM-218's probe and DM-212's
     (``test_probe_DM_218_*``, ``test_probe_DM_212_*``). Not the installed
     version: CI installs the machine from its commit beside the wheel, whose
     own version is ``0.0.0.dev0`` there."""
-    assert MACHINE_PIN == "v0.1.34"
+    assert MACHINE_PIN == "v0.1.35"
     workflow = (REPO / ".github" / "workflows" / "ci.yml").read_text()
-    assert "PRIDEM_COMMIT: 875e724af6f1d8e8ee5ba5879b8bbd7041d6d501\n" in workflow
-    assert "release v0.1.34\n" in workflow
+    assert "PRIDEM_COMMIT: b0205ece9afad4f9b960479dfd81d9ad21273cec\n" in workflow
+    assert "release v0.1.35\n" in workflow
     readme = (REPO / "README.md").read_text()
-    assert "release v0.1.34, `PRIDEM_COMMIT` in the workflow." in readme
+    assert "release v0.1.35, `PRIDEM_COMMIT` in the workflow." in readme

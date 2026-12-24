@@ -167,7 +167,9 @@ def test_probe_DM_377_an_automatic_update_says_so(
     ops_world: World, ops_side: OpsSide
 ) -> None:
     """The daily round queues its update ``attended`` false; a person's button
-    -- true, and the message of it says nothing of the field."""
+    -- true, and the message of it says nothing of the field. Changed by
+    DM-394, by the dispatcher's word: one update of a server at a time --
+    the daily command done before the person's button."""
     sid = passport_server(ops_world, age=ops_side.box_public)
     _block(ops_world, sid, daily="06:00")
     portal = ops_world.client.portal
@@ -176,6 +178,7 @@ def test_probe_DM_377_an_automatic_update_says_so(
     assert portal.call(daily_round, _core(ops_world), day) == [sid]
     kept = "SELECT json_agg(attended ORDER BY requested_at) FROM commands"
     assert query_scalar(ops_world.url, kept) == [False]
+    execute(ops_world.url, "UPDATE commands SET state = 'done'")
     queue_command(ops_world, sid, "update", confirmed=True)
     assert query_scalar(ops_world.url, kept) == [False, True]
 
@@ -237,16 +240,20 @@ def test_no_word_of_the_machine_sends_a_person_to_the_console() -> None:
 def test_probe_DM_377_machine_pin() -> None:
     """The Panel stands on the first machine that waits for "Check the key":
     its pin reads the commands it sends there -- ``key-look`` and ``attended``
-    -- and both locks and the project name its one wheel, by one hash."""
+    -- and both locks and the project name its one wheel, by one hash.
+    Changed by DM-394, by the dispatcher's word: the pin is v0.1.35, past
+    the first machine that waits (``FIRST_ATTENDED``, v0.1.34) -- the two
+    apart."""
     from pathlib import Path
 
     from app.agent.verbs import FIRST_ATTENDED, MACHINE_PIN, reads_attended
 
-    assert MACHINE_PIN == FIRST_ATTENDED == "v0.1.34"
+    assert FIRST_ATTENDED == "v0.1.34"
+    assert MACHINE_PIN == "v0.1.35"
     assert reads_attended(MACHINE_PIN) and "key-look" in VERBS
     backend = Path(__file__).resolve().parents[1]
-    wheel = "releases/download/v0.1.34/pridem-0.1.34-py3-none-any.whl"
-    digest = "25d43e22278edacdc6c03035bab2d22597cb95184281566af7cbc15b0dd99f2b"
+    wheel = "releases/download/v0.1.35/pridem-0.1.35-py3-none-any.whl"
+    digest = "81629241a6b7009ef2b4c0eb128fff0629ff72ac3891e24f385d2a8e05900296"
     for lock in ("requirements.lock", "requirements-dev.lock"):
         text = (backend / lock).read_text()
         assert f"{wheel} \\\n    --hash=sha256:{digest}\n" in text, lock

@@ -19,6 +19,14 @@ the same person -- when:
 
 Nothing else: a red ``key-check`` puts nothing in the queue; its fact says
 which repository still refuses.
+
+Changed by DM-394: an ``update`` again while an update of the server goes
+(the queue's one question, ``going_update``, under the server's row; a run
+of the console too) -- nothing queued, a line in the Panel's log. The
+project's row is taken before the server's, as every writer of a server
+takes it: a person's way holds the project's and waits for the server's;
+the audit of the run again inserted under the server's would wait for the
+project's -- each for the other.
 """
 
 import logging
@@ -30,10 +38,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.access.models import Membership, User
 from app.access.permissions import effective
 from app.agent.models import Command, CommandState, Run
+from app.agent.queue import UPDATE, going_update, hold_server
 from app.agent.verbs import needed_permission
 from app.audit.models import ActorKind
 from app.audit.service import record
-from app.projects.models import Server
+from app.projects.models import Project, Server
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +107,25 @@ async def run_again(
         return None
     if not await _holds(session, server, check.requested_by, needed, superadmin):
         return None
+    if first.verb == UPDATE:
+        await session.scalar(
+            select(Project.id).where(Project.id == server.project_id).with_for_update()
+        )
+        await hold_server(session, server.id)
+        going = await going_update(session, server.id)
+        if going is not None:
+            logger.info(
+                "an update goes: the run of the key is not run again",
+                extra={
+                    "event": "agent.again_going",
+                    "ctx": {
+                        "server_id": str(server.id),
+                        "run_id": check.repeat_run,
+                        "going": str(going.command_id or going.run_id),
+                    },
+                },
+            )
+            return None
     again = Command(
         server_id=server.id,
         verb=first.verb,

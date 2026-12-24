@@ -16,7 +16,7 @@ dispatcher's word: it is v0.1.28. Changed by DM-326, by the dispatcher's word
 word (the pin of v0.1.25): it is v0.1.30. Changed by DM-344, by the
 dispatcher's word: it is v0.1.32. Changed by DM-375, by the dispatcher's word
 (Б6 of 23.12): it is v0.1.33. Changed by DM-377, by the dispatcher's word:
-it is v0.1.34.
+it is v0.1.34. Changed by DM-394, by the dispatcher's word: it is v0.1.35.
 
 The SQL of these tests carries the tests' own values only."""
 # ruff: noqa: S608
@@ -107,7 +107,7 @@ def server(
     project: str = "a",
     *,
     heard: timedelta | None = timedelta(seconds=5),
-    version: str = "0.1.34",
+    version: str = "0.1.35",
     state: dict[str, object] | None = None,
     verdicts: tuple[tuple[str, str, bool], ...] | list[tuple[str, str, bool]] = (),
     detached: bool = False,
@@ -235,10 +235,10 @@ def test_no_data_is_null_never_zero(world: World) -> None:
         "measured_at",
     ):
         assert row[field] is None, field
-    assert row["machine_release"] == "0.1.34"  # changed by DM-344, DM-375, DM-377
+    assert row["machine_release"] == "0.1.35"  # changed by DM-344 .. DM-394
     server(world, "light", state=None)  # a heartbeat, no full form yet
     light = next(r for r in fleet(world) if r["name"] == "light")
-    assert light["machine_version"] == "0.1.34" and light["health"] is None
+    assert light["machine_version"] == "0.1.35" and light["health"] is None
 
 
 def test_the_facts_of_a_full_form(world: World) -> None:
@@ -295,8 +295,8 @@ def test_the_last_verdict_is_the_last_finished(world: World) -> None:
 
 def test_versions_are_compared_as_versions(world: World) -> None:
     # changed by DM-338: newer than the pin v0.1.30; by DM-344: than v0.1.32;
-    # by DM-375: than v0.1.33; by DM-377: than v0.1.34
-    server(world, "newer", version="0.1.35", state=snapshot())
+    # by DM-375: than v0.1.33; by DM-377: than v0.1.34; by DM-394: v0.1.35
+    server(world, "newer", version="0.1.36", state=snapshot())
     server(world, "odd", version="not-a-version", state=snapshot())
     rows = {row["name"]: row["reasons"] for row in fleet(world)}
     assert rows == {"newer": [], "odd": []}
@@ -343,7 +343,7 @@ def test_a_full_heartbeat_reaches_the_fleet(world: World) -> None:
     box = registered(world, "alpha-e2e")
     beat = {
         "measured_at": "2026-11-24T12:00:00Z",
-        "machine_version": "0.1.34",  # changed by DM-375, DM-377: the pin
+        "machine_version": "0.1.35",  # changed by DM-375 .. DM-394: the pin
         "lock_open_by": [],
         "journals_without_verdict": [],
         "state": snapshot(health="unhealthy"),

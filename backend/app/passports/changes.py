@@ -19,7 +19,8 @@ stands -- a package's release is ``<repo>@<commit12>``, its commit after the
 ``lower`` when that is below what stands; a service the passport holds
 (``services.<stack>.version``, the machine v0.1.29) -- at that version.
 ``running`` -- the update of the server queued, taken or its run going: the
-window does not open, the button says "Applying…".
+window does not open, the button says "Applying…" (changed by DM-394: the
+queue's one question, ``app.agent.queue.going_update``).
 
 Changed by DM-375 (the machine's DM-354, contract 1 v1.19): a part on a
 commit of a test server -- a package's ``packages.<slot>.commit``, held by
@@ -27,18 +28,14 @@ the commit itself (the box's ``ref`` of it), and a service's
 ``services.<stack>.commit``, which the deploy runs whatever the lock says:
 at that commit, never "back to the lock"."""
 
-import uuid
-from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.access.rules import ServerRead, ServerScope
-from app.agent.models import Command, CommandState, Run, ServerState
-from app.agent.queue import EXPIRE_AFTER
+from app.agent.models import ServerState
+from app.agent.queue import Running, going_update
 from app.passports.pins import (
     commits_of,
     newest_lock_verdict,
@@ -58,14 +55,6 @@ class Change(BaseModel):
     will: str | None  # as the passport makes it; None -- the lock of a new ref
     lower: bool = Field(default=False, exclude_if=lambda v: not v)
     """DM-326: the apply puts the component below the version that stands."""
-
-
-class Running(BaseModel):
-    """DM-326: the update of the server going -- its command, its run once
-    the box took it."""
-
-    command_id: uuid.UUID | None
-    run_id: str | None
 
 
 class Changes(BaseModel):
@@ -216,44 +205,6 @@ def services_of(
     return found
 
 
-async def applying(session: AsyncSession, server_id: uuid.UUID) -> Running | None:
-    """DM-326: the update of the server queued, taken (and not expired), or
-    its run open on the box; read alone -- the expiry is the queue's to
-    write (``app.agent.queue.expire_taken``)."""
-    state = await session.get(ServerState, server_id, populate_existing=True)
-    open_runs = set(state.lock_open_by) if state is not None else set()
-    rows = await session.execute(
-        select(Command.id, Command.state, Command.run_id, Command.taken_at)
-        .where(
-            Command.server_id == server_id,
-            Command.verb == "update",
-            Command.state.in_([CommandState.QUEUED.value, CommandState.TAKEN.value]),
-        )
-        .order_by(Command.requested_at)
-    )
-    fresh = datetime.now(UTC) - EXPIRE_AFTER
-    for command_id, command_state, run_id, taken_at in rows.all():
-        if command_state == CommandState.QUEUED.value:
-            return Running(command_id=command_id, run_id=None)
-        if run_id is None and taken_at is not None and taken_at >= fresh:
-            return Running(command_id=command_id, run_id=None)
-        if run_id is not None and run_id in open_runs:
-            return Running(command_id=command_id, run_id=run_id)
-    if open_runs:
-        run_id = await session.scalar(
-            select(Run.run_id)
-            .where(
-                Run.server_id == server_id,
-                Run.run_id.in_(sorted(open_runs)),
-                Run.verb == "update",
-            )
-            .limit(1)
-        )
-        if run_id is not None:
-            return Running(command_id=None, run_id=run_id)
-    return None
-
-
 @router.get("/changes")
 async def passport_changes(found: Reading) -> Changes:
     from app.ops.router import _applied_version
@@ -285,6 +236,6 @@ async def passport_changes(found: Reading) -> Changes:
         if applied >= version
         else "pending",
         changes=rows,
-        running=await applying(session, found.server.id),
+        running=await going_update(session, found.server.id),
         reached={k: v for k, v in sorted(reached.items()) if k not in pins},
     )

@@ -55,7 +55,6 @@ and its secrets are kept in the Panel's own base -- ``app.passports``).
 import asyncio
 import logging
 import re
-import uuid
 from collections.abc import Mapping
 from typing import Annotated, Literal
 
@@ -91,7 +90,6 @@ from app.ops.passport import (
 )
 from app.ops.repo import OpsRepo, store_name
 from app.ops.run import OpsCommandError
-from app.passports.changes import Running, applying
 from app.passports.crypto import UnreadSecretError
 from app.passports.models import Passport, PassportMove
 from app.passports.store import joined, put, stored, text_of, values_of
@@ -108,7 +106,6 @@ CoreOf = Annotated[Core, Depends(get_core)]
 
 PUSH_TRIES = 3
 CHANGED = "the passport has changed since {base}: read it again"
-ALREADY_RUNNING = "already running: the server is applying its passport"
 NO_PASSPORT = "the server has no passport in the Panel"
 NAME = "server.name is the server's name: the box reads its passport by it"
 ROLE = (
@@ -579,24 +576,13 @@ async def remove_field(body: RemoveIn, found: Writing, core: CoreOf) -> EditOut:
     return await _edit(found, core, body.base, path, None, drop=True)
 
 
-def going_of(core: Core, server_id: uuid.UUID, going: Running) -> dict[str, str | None]:
-    """FIX DM-344: what a refused apply says of the one that goes -- its
-    command's ``id`` (null: a run the box began with no command of the
-    Panel's) and its page: the command's, one address from the queue to the
-    verdict (as the auto-update's, DM-325), or the run's."""
-    origin = core.settings.frontend_origin
-    if going.command_id is not None:
-        page = f"{origin}/servers/{server_id}/commands/{going.command_id}"
-        return {"id": str(going.command_id), "run_url": page}
-    return {"id": None, "run_url": f"{origin}/servers/{server_id}/runs/{going.run_id}"}
-
-
 @router.post("/apply", status_code=201)
 async def apply_passport(body: ApplyIn, found: Writing, core: CoreOf) -> CommandOut:
     """``update`` of the server: it takes its passport from the Panel (changed
     by DM-246: a passport the base has and the machine's loader passes).
     Changed by DM-326: refused while an update of the server is queued or
-    going (``app.passports.changes.applying``)."""
+    going (changed by DM-394: ``app.agent.queue.going_update``, in
+    ``enqueue``)."""
     _needs_passport(found, Action.PASSPORT_APPLY)
     session = found.scope.session
     now = await stored(session, found.server.id)
@@ -606,19 +592,13 @@ async def apply_passport(body: ApplyIn, found: Writing, core: CoreOf) -> Command
     if checked(text_of(joined(now.row.text, values)).encode()).problems:
         raise PanelError(ErrorClass.CONFLICT, UNAPPLIABLE["invalid"])
     found = await _again(found, Action.PASSPORT_APPLY)
-    # DM-326: one apply at a time -- read under the project's lock, which
-    # every writer of the server's commands takes first
-    going = await applying(session, found.server.id)
-    if going is not None:
-        raise PanelError(
-            ErrorClass.CONFLICT,
-            ALREADY_RUNNING,
-            beside=going_of(core, found.server.id, going),
-        )
+    # DM-326, changed by DM-394: one update at a time -- the queue's rule, in
+    # ``enqueue`` for every way an update comes
     command = await enqueue(
         found,
         CommandIn(verb="update", args={}, confirmed=body.confirmed),
         lambda _verb, _args, _role: Permission.PASSPORT,
+        origin=core.settings.frontend_origin,
     )
     record(
         found.scope.session,

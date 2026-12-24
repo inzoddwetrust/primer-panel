@@ -41,6 +41,14 @@ Expiry, lazily, wherever the server's commands are read:
 
 A verdict that comes after an expiry still makes the command ``done``: the
 fact wins.
+
+Changed by DM-394 (the owner's word 24.12): one ``update`` of a server at a
+time, whichever way it comes -- "Apply", a button, an AI assistant, the run
+again after its key, an automatic update. One question, ``going_update``,
+asked under the server's row (``hold_server``); the way it came decides what
+an update going without a command of the Panel (a run of the console) does:
+a person's way is refused, an automatic one queues as before (the box
+refuses it busy, ``app.agent.autoupdate.busy_round`` leads it -- DM-325).
 """
 
 import asyncio
@@ -48,12 +56,14 @@ import logging
 import uuid
 from datetime import timedelta
 
+from pydantic import BaseModel
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agent.box import AgentRefusalError
 from app.agent.models import Command, CommandState, Run, ServerState
+from app.projects.models import Server
 from app.runs.status import dead
 
 logger = logging.getLogger(__name__)
@@ -66,6 +76,86 @@ TO_A_RUN = frozenset({STOP_RUN, KEY_LOOK})
 EXPIRE_AFTER = timedelta(minutes=10)
 POLL_WINDOW_S = 55.0
 POLL_PAUSE_S = 1.0
+
+UPDATE = "update"
+ALREADY_RUNNING = "already running: the server is applying its passport"
+
+
+class Running(BaseModel):
+    """DM-326: the update of the server going -- its command, its run once
+    the box took it; no command -- a run the box began by itself (the
+    console). Moved here by DM-394 from ``app.passports.changes``."""
+
+    command_id: uuid.UUID | None
+    run_id: str | None
+
+
+async def hold_server(session: AsyncSession, server_id: uuid.UUID) -> None:
+    """DM-394: the server's row, ``FOR NO KEY UPDATE`` -- the one place every
+    way of an ``update`` passes one at a time. Not ``FOR UPDATE``: a row
+    inserted under a key of ``servers`` (a run, a secret of the passport)
+    holds ``KEY SHARE`` on it, which ``FOR UPDATE`` waits for -- a verdict
+    holding its new run's and an automatic update holding its secret's would
+    wait for each other; ``FOR NO KEY UPDATE`` waits for itself alone."""
+    await session.scalar(
+        select(Server.id).where(Server.id == server_id).with_for_update(key_share=True)
+    )
+
+
+async def going_update(session: AsyncSession, server_id: uuid.UUID) -> Running | None:
+    """DM-394: the ``update`` of the server going -- queued; taken and not
+    expired (no run yet and taken within ``EXPIRE_AFTER``, or its run not
+    dead); or a run of ``update`` open on the box with no command of the
+    Panel. The rule of ``expire_taken``, read alone -- nothing written; the
+    box's fields read anew (a row read before a lock is not the one now)."""
+    state = await session.get(ServerState, server_id, populate_existing=True)
+    journals = list(state.journals_without_verdict) if state is not None else []
+    open_runs = list(state.lock_open_by) if state is not None else []
+    rows = await session.execute(
+        select(Command.id, Command.state, Command.run_id, Command.taken_at)
+        .where(
+            Command.server_id == server_id,
+            Command.verb == UPDATE,
+            Command.state.in_([CommandState.QUEUED.value, CommandState.TAKEN.value]),
+        )
+        .order_by(Command.requested_at, Command.id)
+    )
+    fresh = await session.scalar(select(func.now() - EXPIRE_AFTER))
+    for command_id, command_state, run_id, taken_at in rows.all():
+        if command_state == CommandState.QUEUED.value:
+            return Running(command_id=command_id, run_id=None)
+        if run_id is None:
+            if taken_at is not None and fresh is not None and taken_at >= fresh:
+                return Running(command_id=command_id, run_id=None)
+        elif not dead(run_id, journals, open_runs):
+            return Running(command_id=command_id, run_id=run_id)
+    if open_runs:
+        run_id = await session.scalar(
+            select(Run.run_id)
+            .where(
+                Run.server_id == server_id,
+                Run.run_id.in_(sorted(open_runs)),
+                Run.verb == UPDATE,
+            )
+            .limit(1)
+        )
+        if run_id is not None:
+            return Running(command_id=None, run_id=run_id)
+    return None
+
+
+def going_of(
+    origin: str, server_id: uuid.UUID, going: Running
+) -> dict[str, str | None]:
+    """FIX DM-344: what a refused update says of the one that goes -- its
+    command's ``id`` (null: a run the box began with no command of the
+    Panel's) and its page: the command's, one address from the queue to the
+    verdict (as the auto-update's, DM-325), or the run's. Moved here by
+    DM-394 from ``app.ops.router``."""
+    if going.command_id is not None:
+        page = f"{origin}/servers/{server_id}/commands/{going.command_id}"
+        return {"id": str(going.command_id), "run_url": page}
+    return {"id": None, "run_url": f"{origin}/servers/{server_id}/runs/{going.run_id}"}
 
 
 async def expire_taken(session: AsyncSession, server_id: uuid.UUID) -> None:

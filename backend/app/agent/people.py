@@ -61,7 +61,14 @@ from app.agent.models import (
     ServerState,
     Verdict,
 )
-from app.agent.queue import expire_taken
+from app.agent.queue import (
+    ALREADY_RUNNING,
+    UPDATE,
+    expire_taken,
+    going_of,
+    going_update,
+    hold_server,
+)
 from app.agent.releases import FRESH, known, refresh
 from app.agent.verbs import (
     CONFIRM,
@@ -135,7 +142,13 @@ Needed = Callable[[str, dict[str, object], str], Permission | None]
 async def queue_command(body: CommandIn, found: OnServer, core: CoreOf) -> CommandOut:
     # DM-293: a tag of self-update -- one of the releases known from GitHub
     releases = (await known(core)).tags
-    made = await enqueue(found, body, needed_permission, releases)
+    made = await enqueue(
+        found,
+        body,
+        needed_permission,
+        releases,
+        origin=core.settings.frontend_origin,  # DM-394: a refusal's page
+    )
     return CommandOut.model_validate(made)
 
 
@@ -191,13 +204,19 @@ async def enqueue(
     releases: Sequence[str] = (MACHINE_PIN,),
     via: str = "panel",
     attended: bool = True,
+    origin: str = "",
 ) -> Command:
     """The command, checked and queued: the one way into the queue (changed by
     DM-158: "apply" of a passport goes this way too, ``needed_of`` naming its
     own permission, ``passport`` -- PRIMER-PANEL-TZ-1, the action table).
     Changed by DM-249: ``via`` -- ``mcp`` for an AI assistant acting for the
     person (``app.mcp.tools``), the same checks. Changed by DM-377:
-    ``attended`` -- false for a command the Panel gives by itself."""
+    ``attended`` -- false for a command the Panel gives by itself.
+    Changed by DM-394: an ``update`` while one of the server goes is refused
+    (``app.agent.queue.going_update``, under the server's row) with the ``id``
+    and the page of the one going (``origin`` -- the frontend's); a run of the
+    console, with no command, holds a person's update, not an automatic one
+    (``attended`` false: the box refuses it busy, the auto-update leads it)."""
     scope, server = found.scope, found.server
     if server.box_id is None:
         # DM-241: no box to take it -- the server waits for its box; the
@@ -260,6 +279,15 @@ async def enqueue(
             ErrorClass.CONFLICT, "A rollback of the machine is confirmed first"
         )
     await expire_taken(scope.session, server.id)
+    if body.verb == UPDATE:
+        await hold_server(scope.session, server.id)
+        going = await going_update(scope.session, server.id)
+        if going is not None and (attended or going.command_id is not None):
+            raise PanelError(
+                ErrorClass.CONFLICT,
+                ALREADY_RUNNING,
+                beside=going_of(origin, server.id, going),
+            )
     command = Command(
         server_id=server.id,
         verb=body.verb,

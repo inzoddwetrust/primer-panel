@@ -31,6 +31,10 @@
   ``running``; it is the token's last update from then on, nothing is
   queued. Another command of the server, or the box's lock held by another
   verb, is no refusal: the update is queued (the box takes it after).
+  Changed by DM-394: the question is the queue's one (``going_update``,
+  under the server's row); an update going with a command is the answer, a
+  run of the console with none holds nothing here -- the update is queued,
+  the box refuses it busy, ``busy_round`` leads it.
 - **Daily**: a round of the Panel's worker (``daily_round``) queues the same
   for each server whose time of the day (UTC) has come and whose day has not
   had its update yet; a day the update could not be queued (a run going) is
@@ -78,7 +82,7 @@ from app.access.models import User
 from app.access.rules import Rule, ServerRead, ServerScope, ServerWrite, write_scope
 from app.agent.models import AutoUpdate, Command, CommandState, Verdict
 from app.agent.people import CommandIn, enqueue
-from app.agent.queue import expire_taken
+from app.agent.queue import expire_taken, going_update, hold_server
 from app.agent.verbs import needed_permission
 from app.audit.models import ActorKind
 from app.audit.service import record
@@ -320,20 +324,14 @@ async def _actor(session: AsyncSession, core: Core, user_id: uuid.UUID) -> Actor
 
 
 async def running(session: AsyncSession, server_id: uuid.UUID) -> Command | None:
-    """The ``update`` of the server queued or taken (after the lazy expiry),
-    the oldest -- whoever asked it (changed by DM-325's fix: another command,
-    or the box's lock, is none)."""
-    await expire_taken(session, server_id)
-    return await session.scalar(
-        select(Command)
-        .where(
-            Command.server_id == server_id,
-            Command.verb == UPDATE,
-            Command.state.in_([CommandState.QUEUED.value, CommandState.TAKEN.value]),
-        )
-        .order_by(Command.requested_at)
-        .limit(1)
-    )
+    """The ``update`` of the server going with a command of the Panel -- the
+    queue's one question (DM-394, ``going_update``) under the server's row;
+    a run of the console with no command is none here (DM-325's fix)."""
+    await hold_server(session, server_id)
+    going = await going_update(session, server_id)
+    if going is None or going.command_id is None:
+        return None
+    return await session.get(Command, going.command_id)
 
 
 async def update_now(
@@ -384,6 +382,7 @@ async def update_now(
         CommandIn(verb=UPDATE, args={}, confirmed=True),
         needed_permission,
         attended=False,  # DM-377: nobody is there to press "Check the key"
+        origin=core.settings.frontend_origin,
     )
     row.last_command_id = command.id
     record(

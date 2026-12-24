@@ -1089,13 +1089,37 @@ async function applyPassport(): Promise<boolean | null> {
   }
 }
 
+// DM-394: an update refused because one of the server goes -- the page of
+// the one going, as "Apply" leads (no error shown): its command's, or the
+// run's of the console (`run_url`); false -- another refusal.
+async function goingPage(failure: unknown): Promise<boolean> {
+  if (!(failure instanceof ApiError && failure.status === 409)) return false
+  const id = failure.beside['id']
+  if (typeof id === 'string') {
+    open.value = null
+    await router.push({ name: 'command', params: { serverId: props.serverId, commandId: id } })
+    return true
+  }
+  const url = failure.beside['run_url']
+  const runId = typeof url === 'string' ? url.split('/runs/')[1] : undefined
+  if (!runId) return false
+  open.value = null
+  await router.push({ name: 'run', params: { serverId: props.serverId, runId } })
+  return true
+}
+
 async function queue(verb: string, all: Record<string, unknown>[]): Promise<void> {
   if (verb === PASSPORT) return intoPassport(all)
   const made: CommandRow[] = []
   for (const args of all) {
-    made.push(
-      await api.post<CommandRow>(apiPath`${base()}/commands`, { verb, args, confirmed: true }),
-    )
+    try {
+      made.push(
+        await api.post<CommandRow>(apiPath`${base()}/commands`, { verb, args, confirmed: true }),
+      )
+    } catch (failure: unknown) {
+      if (made.length === 0 && (await goingPage(failure))) return
+      throw failure
+    }
   }
   const first = made[0]
   open.value = null

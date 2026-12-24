@@ -63,7 +63,13 @@ PRODUCT_VERB = "verb"
 
 
 class ToolRefusal(Exception):  # noqa: N818 -- a refusal, said to the client
-    """A tool refused: its reason in words, the result's ``isError``."""
+    """A tool refused: its reason in words, the result's ``isError``;
+    ``beside`` (DM-394) -- what the refusal names beside its words: the ``id``
+    and the page (``run_url``) of the update going."""
+
+    def __init__(self, said: str, beside: Mapping[str, str | None] | None = None):
+        super().__init__(said)
+        self.beside: dict[str, str | None] = dict(beside or {})
 
 
 def _uuid(args: Mapping[str, object], name: str) -> uuid.UUID:
@@ -317,7 +323,14 @@ async def _act(core: Core, access: Access, args: Mapping[str, object]) -> object
                 raise ToolRefusal(why)
         elif verb is not None and destructive(body.verb, body.args):
             raise ToolRefusal(f"{body.verb} is destructive: only by hand in the Panel")
-        command = await enqueue(found, body, needed_permission, releases, via="mcp")
+        command = await enqueue(
+            found,
+            body,
+            needed_permission,
+            releases,
+            via="mcp",
+            origin=core.settings.frontend_origin,  # DM-394: a refusal's page
+        )
         return CommandOut.model_validate(command)
 
 
@@ -355,4 +368,4 @@ async def call(
     try:
         return jsonable_encoder(await run(core, access, args))
     except PanelError as error:
-        raise ToolRefusal(error.message) from error
+        raise ToolRefusal(error.message, error.beside) from error

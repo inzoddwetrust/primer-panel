@@ -1313,3 +1313,49 @@ describe('a server’s card', () => {
     expect(text('pending-c-other')).not.toContain(BUILT_IN.en?.w.by.you ?? '?')
   })
 })
+
+describe('DM-394', () => {
+  it('test_probe_DM_394_update_button_follows_the_going', async () => {
+    // A button's update refused while an update of the server goes (409,
+    // DM-394): the card leads to the page of the one going, as "Apply" does,
+    // and shows no error -- its command's page; a run of the console with
+    // no command -- the run's page. The pair: another refusal is shown.
+    const refusal =
+      (beside: Record<string, unknown>, status = 409) =>
+      () =>
+        new Response(
+          JSON.stringify({
+            error: { class: 'conflict', message: 'already running' },
+            ...beside,
+          }),
+          { status },
+        )
+    const going = 'c0ffee00-0000-4000-8000-000000000394'
+    const { wrapper, router } = await card(components('test'), {
+      'POST /api/v1/servers/s1/commands': refusal({
+        id: going,
+        run_url: `https://panel.example/servers/s1/commands/${going}`,
+      }),
+    })
+    await press(wrapper, 'update-brand')
+    expect(router.currentRoute.value.name).toBe('command')
+    expect(router.currentRoute.value.params).toEqual({ serverId: 's1', commandId: going })
+    expect(wrapper.find('[data-test="api-error"]').exists()).toBe(false)
+    const run = '2026-12-24T10:00:00Z-ab12'
+    const console_ = await card(components('test'), {
+      'POST /api/v1/servers/s1/commands': refusal({
+        id: null,
+        run_url: `https://panel.example/servers/s1/runs/${run}`,
+      }),
+    })
+    await press(console_.wrapper, 'update-brand')
+    expect(console_.router.currentRoute.value.name).toBe('run')
+    expect(console_.router.currentRoute.value.params).toEqual({ serverId: 's1', runId: run })
+    const other = await card(components('test'), {
+      'POST /api/v1/servers/s1/commands': refusal({}),
+    })
+    await press(other.wrapper, 'update-brand')
+    expect(other.router.currentRoute.value.name).not.toBe('command')
+    expect(other.wrapper.find('[data-test="api-error"]').exists()).toBe(true)
+  })
+})
