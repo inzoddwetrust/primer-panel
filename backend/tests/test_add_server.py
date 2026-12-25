@@ -44,14 +44,15 @@ def test_a_command_is_the_pinned_install_with_the_token_and_the_panel(
     dispatcher's word: the pin is v0.1.32. Changed by DM-375, by the
     dispatcher's word: the pin is v0.1.33. Changed by DM-377, by the
     dispatcher's word: the pin is v0.1.34. Changed by DM-394, by the
-    dispatcher's word: the pin is v0.1.35."""
+    dispatcher's word: the pin is v0.1.35. Changed by DM-406, by the
+    dispatcher's word: the pin is v0.1.36."""
     server = waiting(world, "alpha-test-1")
     made = issue(world, server)
     token = token_of(made)
     assert len(token) >= 16
     assert made["command"] == (
         " curl -fsSLO https://github.com/inzoddwetrust/primer/releases/download/"
-        f"v0.1.35/install.sh && PRIDEM_REGISTER_TOKEN={token} "
+        f"v0.1.36/install.sh && PRIDEM_REGISTER_TOKEN={token} "
         f"PRIDEM_PANEL=https://{API_HOST} bash install.sh"
     )
     assert made["state"] == "waiting" and made["registered_at"] is None

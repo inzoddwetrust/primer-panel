@@ -35,7 +35,7 @@ from pridem.protocol import (
 )
 from pridem.report.schema import RUN_ID
 from pydantic import BaseModel
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -122,7 +122,8 @@ async def register(
     -- the one its requests are signed with and its age key, which the Panel
     puts among its passport's recipients once this is answered
     (``app.agent.connect``), then queues ``install`` -- none for a server that
-    runs already (DM-317)."""
+    runs already (DM-317). Changed by DM-406: a server reinstalled takes its
+    new box the same way -- its old one was let go by ``reinstall``."""
     protocol_of(request)
     asked = _parsed(RegisterRequest, await request.body())
     try:
@@ -153,7 +154,9 @@ async def register(
     server.box_id = str(uuid.uuid4())
     server.box_key_public = asked.box_key_public
     server.age_key_public = asked.age_key_public
-    server.registered_at = datetime.now(UTC)
+    # DM-406: the base's clock, as the commands' ``requested_at`` -- the
+    # install of this registration is the one asked after it
+    server.registered_at = await session.scalar(select(func.clock_timestamp()))
     token.used_at = datetime.now(UTC)
     record(
         session,

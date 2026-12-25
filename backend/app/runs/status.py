@@ -7,7 +7,10 @@
   (the fleet's threshold, ``app.fleet.reasons``) -- the run may go on;
 - ``abandoned`` -- else the box says its journal is left without a verdict
   (``journals_without_verdict``) and nobody holds its lock
-  (``lock_open_by`` empty): the run stopped and will not end;
+  (``lock_open_by`` empty): the run stopped and will not end; changed by
+  DM-406: or the run began before the server's box registered (a box let go
+  by a reinstall: the new one knows nothing of it) and the box holds no lock
+  for it;
 - ``running`` -- else.
 """
 
@@ -39,6 +42,20 @@ def dead(
     return run_id in journals_without_verdict and not lock_open_by
 
 
+def begun_at(started_at: str | None, run_id: str) -> datetime | None:
+    """When the run began: its start as the box said it, else the moment its
+    id begins with (contract 2: ``<UTC moment>-<suffix>``); None -- neither
+    reads as one."""
+    for text in (started_at, run_id.rpartition("-")[0]):
+        if not text:
+            continue
+        try:
+            return datetime.fromisoformat(text)
+        except ValueError:
+            continue
+    return None
+
+
 def run_status(
     *,
     run_id: str,
@@ -47,6 +64,8 @@ def run_status(
     journals_without_verdict: Sequence[str],
     lock_open_by: Sequence[str],
     now: datetime,
+    begun: datetime | None = None,
+    registered_at: datetime | None = None,
 ) -> RunStatus:
     if ended:
         return RunStatus.FINISHED
@@ -54,4 +73,11 @@ def run_status(
         return RunStatus.SILENT
     if dead(run_id, journals_without_verdict, lock_open_by):
         return RunStatus.ABANDONED
+    if (
+        begun is not None
+        and registered_at is not None
+        and begun < registered_at
+        and run_id not in lock_open_by
+    ):
+        return RunStatus.ABANDONED  # DM-406: a run of a box let go
     return RunStatus.RUNNING

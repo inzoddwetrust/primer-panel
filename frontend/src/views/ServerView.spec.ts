@@ -565,11 +565,17 @@ describe('a server’s card', () => {
     expect(ids(wrapper, 'product')).toEqual(['install'])
     expect(wrapper.find('[data-test="group-data"]').exists()).toBe(false)
     // changed by FIX DM-344 (the mock-up): the removal of the server is among
-    // the dangerous -- alone there with nothing installed
-    expect(ids(wrapper, 'danger')).toEqual(['remove-server'])
+    // the dangerous -- alone there with nothing installed (changed by DM-406:
+    // with the reinstall on a clean system beside it)
+    expect(ids(wrapper, 'danger')).toEqual(['remove-server', 'reinstall-server'])
     // the pair: with the product on it, "Reinstall" is in "danger"
     const stands = await card()
-    expect(ids(stands.wrapper, 'danger')).toEqual(['reinstall', 'destroy', 'remove-server'])
+    expect(ids(stands.wrapper, 'danger')).toEqual([
+      'reinstall',
+      'destroy',
+      'remove-server',
+      'reinstall-server',
+    ])
   })
 
   it('keeps "update the machine" inactive, with a phrase, when it is the latest', async () => {

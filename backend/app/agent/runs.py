@@ -18,6 +18,11 @@ sections 7--9).
   the verdict makes the command ``done``. The signature of the envelope is
   checked over the verdict as the envelope's JSON carries it -- the object
   the box signed (``app.agent.signature``).
+- **The project's row first** (DM-406): the verdict of a ``key-check`` that
+  runs a run again, and of the ``destroy`` a removal waits for, take the
+  project's row before the run's insert (its key on the server): what they do
+  after it waits for the project's row, and a reinstall holds the project's
+  row while it waits for the server's.
 """
 
 import logging
@@ -33,13 +38,13 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent import queue
-from app.agent.again import run_again
+from app.agent.again import KEY_CHECK, run_again
 from app.agent.box import AgentRefusalError
 from app.agent.manage import removed_by_verdict
-from app.agent.models import Event, Run, Verdict
+from app.agent.models import Command, Event, Run, Verdict
 from app.agent.signature import public_key, verdict_holds
 from app.core.errors import ErrorClass, PanelError
-from app.projects.models import Server
+from app.projects.models import Project, Server
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +123,48 @@ async def keep_events(
     return await last_seq(session, run_id)
 
 
+async def _project_first(
+    session: AsyncSession, server: Server, run_id: str, named: str | None
+) -> None:
+    """The project's row, locked before the run's insert, for a verdict whose
+    work after it takes the project's row (module docstring, DM-406): of a
+    ``key-check`` with a run to run again, or of the ``destroy`` the server's
+    removal waits for. The command -- the verdict's, else the run's own.
+    Under the project's row the box is asked again: one a reinstall let go
+    meanwhile is ``box-unknown`` -- its run is not run again on the new box,
+    and its destroy removes nothing."""
+    command_id: uuid.UUID | None
+    try:
+        command_id = None if named is None else uuid.UUID(named)
+    except ValueError:
+        command_id = None
+    if command_id is None:
+        command_id = await session.scalar(
+            select(Run.command_id).where(
+                Run.run_id == run_id, Run.server_id == server.id
+            )
+        )
+    if command_id is None:
+        return
+    if command_id != server.removal_command:
+        again = await session.scalar(
+            select(Command.id).where(
+                Command.id == command_id,
+                Command.server_id == server.id,
+                Command.verb == KEY_CHECK,
+                Command.repeat_run.is_not(None),
+            )
+        )
+        if again is None:
+            return
+    await session.scalar(
+        select(Project.id).where(Project.id == server.project_id).with_for_update()
+    )
+    box = await session.scalar(select(Server.box_id).where(Server.id == server.id))
+    if box is None or box != server.box_id:
+        raise AgentRefusalError("box-unknown")
+
+
 async def keep_verdict(
     session: AsyncSession,
     server: Server,
@@ -133,6 +180,7 @@ async def keep_verdict(
     verdict = envelope.verdict
     if verdict.run_id != run_id:
         raise PanelError(ErrorClass.INVALID, "the verdict names another run")
+    await _project_first(session, server, run_id, verdict.command)
     run = await _run_of(session, server.id, run_id)
     run.verb = run.verb or verdict.verb
     run.actor = run.actor or verdict.actor.model_dump(mode="json")

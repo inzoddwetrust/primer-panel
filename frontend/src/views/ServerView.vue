@@ -40,6 +40,8 @@ import LogSearch from '../components/LogSearch.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
 import LiveButton from '../components/LiveButton.vue'
 import RemoveServer from '../components/RemoveServer.vue'
+import ReinstallServer from '../components/ReinstallServer.vue'
+import type { Connection } from '../connect'
 import { attentionOf, viaMark, warnedOf, type FleetServer } from '../fleet'
 import { rememberLines, rememberedLines, warningsKey } from '../remembered'
 import ModalWindow from '../components/ModalWindow.vue'
@@ -1033,6 +1035,18 @@ async function removalQueued(): Promise<void> {
   await load()
 }
 
+// DM-406: "Reinstall on a clean system" -- the permission `servers`, as the
+// removal; the server then waits for its box, its one command shown
+const reinstalling = ref(false)
+const reinstalled = ref<Connection | null>(null)
+const connectShown = ref(0)
+async function reinstallMade(made: Connection): Promise<void> {
+  reinstalling.value = false
+  reinstalled.value = made
+  connectShown.value += 1
+  await load()
+}
+
 // DM-246, the board "Установка": an installation running and none green yet
 const firstInstall = computed(
   () =>
@@ -1545,7 +1559,30 @@ function watchApply(): void {
       <template v-else>
         <!-- DM-241: a server waiting for its box: its command and the wait, and
            nothing of what is installed or of actions yet -->
-        <ConnectBox v-if="head && head.connected === false" :server-id="serverId" />
+        <!-- DM-406: the window of the reinstall, of a server connected or waiting -->
+        <ReinstallServer
+          v-if="reinstalling && head"
+          :server-id="serverId"
+          :name="head.name"
+          :connected="head.connected !== false"
+          :panel="head.panel === true"
+          @close="reinstalling = false"
+          @made="reinstallMade"
+        />
+        <template v-if="head && head.connected === false">
+          <ConnectBox :key="connectShown" :server-id="serverId" :connection="reinstalled" />
+          <!-- DM-406: pressed again -- another backup or kind, a new command -->
+          <div v-if="mayRemove" class="btns">
+            <button
+              type="button"
+              class="btn"
+              data-test="reinstall-server"
+              @click="reinstalling = true"
+            >
+              {{ t('reinstall.open') }}…
+            </button>
+          </div>
+        </template>
         <template v-else-if="head">
           <!-- the product's card -- its version, its one Update, the
                certificate, the disk and the memory -->
@@ -1703,7 +1740,7 @@ function watchApply(): void {
                 </div>
               </div>
               <div
-                v-if="dangerActs.length || (mayRemove && !head.removal)"
+                v-if="dangerActs.length || mayRemove"
                 class="dogrp danger"
                 data-test="group-danger"
               >
@@ -1730,6 +1767,16 @@ function watchApply(): void {
                     @click="removing = true"
                   >
                     {{ t('remove.open') }}…
+                  </button>
+                  <!-- DM-406: the reinstall, beside the removal -->
+                  <button
+                    v-if="mayRemove"
+                    type="button"
+                    class="btn"
+                    data-test="reinstall-server"
+                    @click="reinstalling = true"
+                  >
+                    {{ t('reinstall.open') }}…
                   </button>
                 </div>
               </div>

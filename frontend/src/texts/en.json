@@ -1530,5 +1530,20 @@
   "check_off": {
     "off": "the check {check} is off by the passport",
     "saw": "the check {check} is off by the passport; it would have stopped here: {saw}"
+  },
+  "reinstall": {
+    "open": "Reinstall on a clean system",
+    "title": "Reinstall {name}",
+    "lead": "The server stays itself: its passport, secrets, backups, history and accesses. Its box is let go now — the Panel will not answer it; one command connects the new one.",
+    "clean": "A clean system — the machine installs the product on it",
+    "running": "The product stands already — its box is connected, nothing is installed",
+    "panel": "The Panel runs on this server: its box is connected, nothing is installed.",
+    "backups": "The base comes back from a backup of this server:",
+    "none": "Without a backup",
+    "empty": "Without a backup the base will be empty.",
+    "no_backups": "This server has no backups — the base will be empty.",
+    "now": "Back up now",
+    "taking": "Taking a backup… the list comes anew once it is ready.",
+    "go": "Reinstall"
   }
 }

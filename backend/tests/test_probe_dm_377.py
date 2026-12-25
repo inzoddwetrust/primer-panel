@@ -241,7 +241,8 @@ def test_probe_DM_377_machine_pin() -> None:
     """The Panel stands on the first machine that waits for "Check the key":
     its pin reads the commands it sends there -- ``key-look`` and ``attended``
     -- and both locks and the project name its one wheel, by one hash.
-    Changed by DM-394, by the dispatcher's word: the pin is v0.1.35, past
+    Changed by DM-406, by the dispatcher's word: the pin is v0.1.36. Changed
+    by DM-394, by the dispatcher's word: the pin was v0.1.35, past
     the first machine that waits (``FIRST_ATTENDED``, v0.1.34) -- the two
     apart."""
     from pathlib import Path
@@ -249,11 +250,11 @@ def test_probe_DM_377_machine_pin() -> None:
     from app.agent.verbs import FIRST_ATTENDED, MACHINE_PIN, reads_attended
 
     assert FIRST_ATTENDED == "v0.1.34"
-    assert MACHINE_PIN == "v0.1.35"
+    assert MACHINE_PIN == "v0.1.36"
     assert reads_attended(MACHINE_PIN) and "key-look" in VERBS
     backend = Path(__file__).resolve().parents[1]
-    wheel = "releases/download/v0.1.35/pridem-0.1.35-py3-none-any.whl"
-    digest = "81629241a6b7009ef2b4c0eb128fff0629ff72ac3891e24f385d2a8e05900296"
+    wheel = "releases/download/v0.1.36/pridem-0.1.36-py3-none-any.whl"
+    digest = "cd87cd2f00d8462cd8f00f5206bd77ef3ea9e73f6df959e869d67653ef91e6fc"
     for lock in ("requirements.lock", "requirements-dev.lock"):
         text = (backend / lock).read_text()
         assert f"{wheel} \\\n    --hash=sha256:{digest}\n" in text, lock

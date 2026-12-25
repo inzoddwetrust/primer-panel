@@ -682,5 +682,6 @@ def test_probe_DM_394_fix_again_waits_for_the_console(
 
 
 def test_probe_DM_394_machine_pin() -> None:
-    """The Panel speaks the machine v0.1.35."""
-    assert MACHINE_PIN == "v0.1.35"
+    """The Panel speaks the machine v0.1.35. Changed by DM-406, by the
+    dispatcher's word: v0.1.36."""
+    assert MACHINE_PIN == "v0.1.36"

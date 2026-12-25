@@ -156,7 +156,8 @@ async def put(
     """``data`` -- the passport whole, its secrets' values in it -- kept as
     the server's passport: one version up from ``base`` (the version the
     change was asked on; None -- a passport new to the base, its version its
-    own or ``version``). Its secrets replaced, those it has no more removed;
+    own or ``version``; changed by DM-406: ``version`` with a ``base`` -- the
+    version it is kept at). Its secrets replaced, those it has no more removed;
     the file of the box and the copy are due again."""
     row = await session.scalar(
         select(Passport).where(Passport.server_id == server).with_for_update()
@@ -165,7 +166,9 @@ async def put(
         raise PanelError(ErrorClass.CONFLICT, "the server has a passport already")
     whole = _copy(data)
     if row is not None:
-        new_version = row.version + 1
+        # DM-406: ``version`` -- the version it is kept at (a passport of a
+        # box reinstalled: above the base's and the box's)
+        new_version = row.version + 1 if version is None else version
     elif version is not None:
         new_version = version
     else:

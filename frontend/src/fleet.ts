@@ -21,6 +21,9 @@ export interface FleetServer {
   stale?: { until: string; verb: string } | null
   // DM-323: the checks of the machine the passport turns off (the card's)
   checks_off?: string[] | null
+  // DM-406: the Panel's own server -- reinstalled with its product standing
+  // alone (the card's)
+  panel?: boolean | null
   machine_version: string | null
   machine_release: string
   verdict: {

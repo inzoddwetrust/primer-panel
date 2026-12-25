@@ -265,7 +265,10 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
     now -- two of another. Changed by DM-325, by the dispatcher's word: the
     auto-update of a test server -- four routes of the server's page (read,
     save, "New", "Revoke") and the address of a token, two (its rule the
-    token's)."""
+    token's). Changed by DM-406, by the dispatcher's word: the reinstall of a
+    server -- one route more on the router of the connection -- and the
+    passport of the box of a server reinstalled with its product standing --
+    one more on the router of the box's passport (public, as ``register``)."""
     # The machine's verbs are actions, each with its permission or READ.
     assert {action.value for action in MACHINE_VERBS} == set(VERBS)
     assert set(ACTION_PERMISSION) == set(Action)
@@ -303,8 +306,8 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
         *hook_router.routes,
     ]
     counted = _rules_of(every)
-    # login 3, servers 7, agent 10, fleet 2, runs 3, passport 4, connect 6,
-    # the running box's passport 1, replace 2, store 2, the store of every
+    # login 3, servers 7, agent 10, fleet 2, runs 3, passport 4, connect 7,
+    # the running box's passport 2, replace 2, store 2, the store of every
     # server 2, the role and the removal 2, the backups' agent 5 and people 5,
     # declared 2, the card's more 2 (DM-323; the passport's 5 with a removal),
     # the auto-update 4 and its address 2 (DM-325)
@@ -316,8 +319,8 @@ def test_probe_DM_149_every_action_has_a_permission() -> None:
         + 2
         + 3
         + 5
-        + 6
-        + 1
+        + 7
+        + 2
         + 2
         + 2
         + 2

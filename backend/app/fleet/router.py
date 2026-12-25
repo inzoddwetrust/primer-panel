@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.access.actor import Actor
 from app.access.models import Membership
 from app.access.rules import AnyActor, ServerRead, ServerScope
+from app.agent.connect import panel_own
 from app.agent.models import Command, Run, ServerState, Verdict
 from app.agent.releases import known
 from app.agent.tolerant import known_of
@@ -196,6 +197,10 @@ class FleetServer(BaseModel):
     # DM-323: the checks of the machine the passport turns off -- the card's
     # alone (None in the fleet's list)
     checks_off: list[str] | None = None
+    # DM-406: the Panel's own server -- reinstalled with its product standing
+    # alone (the Panel runs on it); the card's of a server with a passport
+    # alone (None in the list)
+    panel: bool | None = None
 
 
 def _snapshot(
@@ -302,8 +307,10 @@ async def server_card(
         select(Passport.text).where(Passport.server_id == found.server.id)
     )
     if passport is not None:
-        given = switched(checked(passport.encode()).data)
+        data = checked(passport.encode()).data
+        given = switched(data)
         head.checks_off = sorted(name for name, on in given.items() if on == "off")
+        head.panel = panel_own(data, core.settings)
     return head
 
 

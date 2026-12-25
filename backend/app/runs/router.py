@@ -62,9 +62,10 @@ from app.agent.verbs import (
 )
 from app.core.errors import ErrorClass, PanelError
 from app.core.state import Core, get_core
+from app.projects.models import Server
 from app.runs.findings import Findings, findings_of
 from app.runs.keys import KeyWait, key_wait, running_run
-from app.runs.status import ENDED, RunStatus, run_status
+from app.runs.status import ENDED, RunStatus, begun_at, run_status
 from app.runs.who import (
     SELF_UPDATE,
     MachineUpdate,
@@ -158,7 +159,10 @@ class RunPage(BaseModel):
 
 async def _state_of(session: AsyncSession, server_id: uuid.UUID, run: Run) -> RunStatus:
     state = await session.get(ServerState, server_id)
+    server = await session.get(Server, server_id)
     return run_status(
+        begun=begun_at(run.started_at, run.run_id),
+        registered_at=None if server is None else server.registered_at,
         run_id=run.run_id,
         ended=run.ended_at is not None,
         heartbeat_at=None if state is None else state.last_heartbeat_at,
