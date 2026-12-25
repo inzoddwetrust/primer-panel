@@ -1532,7 +1532,7 @@
     "saw": "the check {check} is off by the passport; it would have stopped here: {saw}"
   },
   "reinstall": {
-    "open": "Reinstall on a clean system",
+    "open": "Reinstall the server",
     "title": "Reinstall {name}",
     "lead": "The server stays itself: its passport, secrets, backups, history and accesses. Its box is let go now — the Panel will not answer it; one command connects the new one.",
     "clean": "A clean system — the machine installs the product on it",

@@ -566,7 +566,7 @@ describe('a server’s card', () => {
     expect(wrapper.find('[data-test="group-data"]').exists()).toBe(false)
     // changed by FIX DM-344 (the mock-up): the removal of the server is among
     // the dangerous -- alone there with nothing installed (changed by DM-406:
-    // with the reinstall on a clean system beside it)
+    // with "Reinstall the server" beside it)
     expect(ids(wrapper, 'danger')).toEqual(['remove-server', 'reinstall-server'])
     // the pair: with the product on it, "Reinstall" is in "danger"
     const stands = await card()

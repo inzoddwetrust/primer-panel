@@ -1035,7 +1035,7 @@ async function removalQueued(): Promise<void> {
   await load()
 }
 
-// DM-406: "Reinstall on a clean system" -- the permission `servers`, as the
+// DM-406: "Reinstall the server" -- the permission `servers`, as the
 // removal; the server then waits for its box, its one command shown
 const reinstalling = ref(false)
 const reinstalled = ref<Connection | null>(null)

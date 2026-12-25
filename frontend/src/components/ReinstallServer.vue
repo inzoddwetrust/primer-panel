@@ -8,7 +8,7 @@ import ApiErrorNote from './ApiErrorNote.vue'
 import LiveButton from './LiveButton.vue'
 import ModalWindow from './ModalWindow.vue'
 
-// "Reinstall on a clean system" (DM-406, the owner's word 25.12): the server
+// "Reinstall the server" (DM-406, the owner's word 25.12): the server
 // stays itself -- its passport, secrets, backups, history and accesses; its
 // box is let go at once and one command connects the new one. A clean
 // system: the newest backup of the server chosen at once (its date and what

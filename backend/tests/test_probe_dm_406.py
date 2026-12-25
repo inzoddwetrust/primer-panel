@@ -128,6 +128,27 @@ def said(answer: httpx2.Response) -> object:
     return answer.json()["error"]["message"]
 
 
+def as_kept(world: World, sid: uuid.UUID) -> object:
+    """What a refusal must leave as it was (FIX DM-406): the server's row,
+    its passport and secrets, its box's state, its commands and tokens."""
+    return one(
+        world,
+        "SELECT json_build_object("
+        "'server', (SELECT row_to_json(s) FROM servers s WHERE s.id = x.id), "
+        "'passport', (SELECT json_build_object('version', p.version, 'text', p.text) "
+        "FROM passports p WHERE p.server_id = x.id), "
+        "'secrets', (SELECT count(*) FROM passport_secrets WHERE server_id = x.id), "
+        "'state', (SELECT count(*) FROM server_states WHERE server_id = x.id), "
+        "'commands', (SELECT coalesce(json_agg(json_build_object('id', c.id, "
+        "'state', c.state) ORDER BY c.id), '[]') FROM commands c "
+        "WHERE c.server_id = x.id), "
+        "'tokens', (SELECT coalesce(json_agg(json_build_object('id', t.id, "
+        "'expires_at', t.expires_at, 'used_at', t.used_at) ORDER BY t.id), '[]') "
+        "FROM registration_tokens t WHERE t.server_id = x.id)) "
+        f"FROM servers x WHERE x.id = '{sid}'",
+    )
+
+
 def passport_version(world: World, sid: uuid.UUID) -> object:
     return one(world, f"SELECT version FROM passports WHERE server_id = '{sid}'")
 
@@ -157,7 +178,16 @@ def test_probe_DM_406_reinstall_keeps_the_server(
     reinstall(ops_world, sid, "clean", chosen, who="staff_a", expect=403)
     # a backup not whole (its files still coming): refused, nothing changed
     coming = backup(ops_world, sid, "2026-12-24T04:00:00Z", state="receiving")
+    unchanged = as_kept(ops_world, sid)
     reinstall(ops_world, sid, "clean", coming, expect=422)
+    # FIX DM-406: a whole backup of another server of the same project --
+    # refused, nothing changed (the base read, not the answer alone)
+    create(ops_world, PASSPORT.format(name="alpha-test-4"))
+    foreign = backup(
+        ops_world, server_id(ops_world, "alpha-test-4"), "2026-12-24T05:00:00Z"
+    )
+    reinstall(ops_world, sid, "clean", foreign, expect=422)
+    assert as_kept(ops_world, sid) == unchanged
     assert (
         one(ops_world, f"SELECT box_id FROM servers WHERE id = '{sid}'") == box.box_id
     )
@@ -303,6 +333,14 @@ def test_probe_DM_406_product_stands_no_install(
     other = send_again(ops_world, token, NEWER.replace(NAME, "alpha-test-5"))
     assert (other.status_code, said(other)) == (422, "server-mismatch")
     assert passport_version(ops_world, sid) == 19
+    # FIX DM-406: the same name and role, another product -- refused by its
+    # repository, nothing changed (the base read, not the answer alone)
+    unchanged = as_kept(ops_world, sid)
+    foreign = NEWER.replace("git@github.com:o/a.git", "git@github.com:o/b.git")
+    assert foreign != NEWER
+    answer = send_again(ops_world, token, foreign)
+    assert (answer.status_code, said(answer)) == (422, "product-mismatch")
+    assert as_kept(ops_world, sid) == unchanged
     new = FakeBox(ops_world.client, age_public=ops_side.box_public)
     assert new.register(token).status_code == 201
     for _ in range(2):

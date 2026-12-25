@@ -4,7 +4,7 @@ import ReinstallServer from './ReinstallServer.vue'
 import { page } from '../testing'
 import type { Me } from '../stores/me'
 
-// DM-406: the window of "Reinstall on a clean system" -- the server's own
+// DM-406: the window of "Reinstall the server" -- the server's own
 // backups as the API gives them, the newest first, written out.
 const SERVER = 's1'
 const ME: Me = {
