@@ -38,6 +38,7 @@ import InstallState from '../components/InstallState.vue'
 import BackupsBox from '../components/BackupsBox.vue'
 import LogSearch from '../components/LogSearch.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
+import { lookAtKey, refusedWords } from '../keyLook'
 import LiveButton from '../components/LiveButton.vue'
 import RemoveServer from '../components/RemoveServer.vue'
 import ReinstallServer from '../components/ReinstallServer.vue'
@@ -228,6 +229,32 @@ async function loadPending(): Promise<void> {
   } catch (failure: unknown) {
     quiet(failure)
   }
+}
+
+// DM-235: "Check the key" on the card, as on the run's page -- the one press
+// (`lookAtKey`); the card has no stream, so the wait is read again while the
+// press waits, and the press stops once the page is left.
+const keyLeft = new AbortController()
+const keyCheck = computed(() =>
+  keyWait.value?.can_key_look === true &&
+  keyWait.value.wait_s === null &&
+  keyWait.value.state === 'waiting'
+    ? checkKey
+    : undefined,
+)
+function checkKey(): Promise<boolean | string> {
+  const wait = keyWait.value
+  if (!wait) return Promise.resolve(false)
+  return lookAtKey({
+    api,
+    serverId: props.serverId,
+    runId: wait.run_id,
+    wait: keyWait,
+    refused: (command) => refusedWords(command, locale.value, t, te),
+    unanswered: t('key.unanswered'),
+    poll: loadKey,
+    signal: keyLeft.signal,
+  })
 }
 
 // The wait for a key of the server's running run (DM-159).
@@ -637,6 +664,7 @@ onMounted(async () => {
   }, REFRESH_MS)
 })
 onBeforeUnmount(() => {
+  keyLeft.abort()
   clearInterval(timer)
   clearTimeout(waiting)
   stream?.close()
@@ -1451,7 +1479,7 @@ function watchApply(): void {
           :product="head.project.name"
           :retry="retryInstall"
         />
-        <KeyWaitNote v-if="keyWait" :wait="keyWait" :server-id="serverId" />
+        <KeyWaitNote v-if="keyWait" :wait="keyWait" :server-id="serverId" :check="keyCheck" />
         <!-- DM-252: the removal the server waits for -- going, or failed -->
         <section
           v-if="head.removal"

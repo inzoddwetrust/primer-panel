@@ -93,6 +93,7 @@ from app.ops.run import OpsCommandError
 from app.passports.crypto import UnreadSecretError
 from app.passports.models import Passport, PassportMove
 from app.passports.store import joined, put, stored, text_of, values_of
+from app.passports.typed import as_typed
 from app.passports.work import secrets_key
 from app.projects.models import ServerRole
 
@@ -173,6 +174,9 @@ class SecretIn(BaseModel):
             self.key is None
         ):
             raise ValueError("a secret is a stack and a key, or tls")
+        if self.tls is None:
+            # DM-235: a key typed is kept with its lines; TLS as before
+            self.value = as_typed(self.value)
         return self
 
     def path(self) -> tuple[str, ...]:

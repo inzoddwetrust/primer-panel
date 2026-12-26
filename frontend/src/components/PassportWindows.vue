@@ -18,6 +18,7 @@ import ModalWindow from './ModalWindow.vue'
 import { usePassportEdit } from '../passportEdit'
 import { spaced, type Field } from '../passport'
 import { dictOf } from '../secretDict'
+import { enterIn, typedIn } from '../secretValue'
 
 const edit = usePassportEdit()
 const { t } = useI18n()
@@ -296,17 +297,19 @@ const fieldNotObject = computed(() => {
           data-test="secret-value"
           @input="edit.typed(($event.target as HTMLTextAreaElement).value)"
         ></textarea>
-        <!-- changed by DM-244, the customer's comfort: plain text while typed -->
-        <input
+        <!-- changed by DM-244, the customer's comfort: plain text while typed;
+             changed by DM-235: one line that grows -- a key keeps its lines -->
+        <textarea
           v-else
-          class="field mono"
+          class="field mono secret-value"
+          rows="1"
           :value="secret.value"
-          type="text"
           autocomplete="off"
           spellcheck="false"
           data-test="secret-value"
-          @input="edit.typed(($event.target as HTMLInputElement).value)"
-        />
+          @input="edit.typed(typedIn($event))"
+          @keydown.enter="enterIn"
+        ></textarea>
         <p v-if="notObject" class="hint-note err big-warn" role="alert" data-test="dict-not-object">
           <b>{{ t('passport.dict.not_object') }}</b>
         </p>

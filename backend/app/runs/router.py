@@ -64,7 +64,7 @@ from app.core.errors import ErrorClass, PanelError
 from app.core.state import Core, get_core
 from app.projects.models import Server
 from app.runs.findings import Findings, findings_of
-from app.runs.keys import KeyWait, key_wait, running_run
+from app.runs.keys import CardKeyWait, KeyWait, key_wait, running_run
 from app.runs.status import ENDED, RunStatus, begun_at, run_status
 from app.runs.who import (
     SELF_UPDATE,
@@ -248,11 +248,9 @@ async def run_page(
     state = await session.get(ServerState, found.server.id)
     machine = None if state is None else state.machine_version
     body = None if verdict is None else verdict.body
-    role, held = found.server.role, found.scope.permissions
 
     def holds(verb: str) -> bool:
-        needed = needed_permission(verb, {}, role)
-        return needed is None or needed in held
+        return _holds(found, verb)
 
     return RunPage(
         run_id=run.run_id,
@@ -349,12 +347,27 @@ async def stream_lines(
             quiet = 0.0
 
 
+def _holds(found: ServerScope, verb: str) -> bool:
+    """Whether the person has the button of ``verb`` on the server -- one rule
+    for the run's page and the card (DM-235)."""
+    needed = needed_permission(verb, {}, found.server.role)
+    return needed is None or needed in found.scope.permissions
+
+
 @router.get("/servers/{server_id}/key-wait")
-async def server_key_wait(found: AboutServer) -> KeyWait | None:
-    """The card's: the wait for a key of the server's running run (DM-159)."""
+async def server_key_wait(found: AboutServer) -> CardKeyWait | None:
+    """The card's: the wait for a key of the server's running run (DM-159).
+    Changed by DM-235: with whether the person may press "Check the key" --
+    the run runs (no verdict, ``running_run``), so the rule of the run's page
+    is the permission alone."""
     session = found.scope.session
     run_id = await running_run(session, found.server.id)
-    return None if run_id is None else await key_wait(session, run_id)
+    if run_id is None:
+        return None
+    wait = await key_wait(session, run_id)
+    if wait is None:
+        return None
+    return CardKeyWait(**wait.model_dump(), can_key_look=_holds(found, KEY_LOOK))
 
 
 @router.get("/streams/servers/{server_id}/runs/{run_id}")

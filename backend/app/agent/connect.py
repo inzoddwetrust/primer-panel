@@ -63,7 +63,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from pridem.steps.passport import PASSPORT_COPY
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -100,6 +100,7 @@ from app.ops.repo import OpsPlaces
 from app.ops.run import OpsCommandError
 from app.passports.models import Passport
 from app.passports.store import joined, put, text_of, values_of
+from app.passports.typed import as_typed
 from app.passports.work import build, fresh, secrets_key
 from app.projects.models import Project, Server
 
@@ -151,6 +152,12 @@ class PassportIn(BaseModel):
     restore: str | None = Field(
         default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
     )
+
+    @field_validator("secrets")
+    @classmethod
+    def _typed(cls, secrets: dict[str, str]) -> dict[str, str]:
+        # DM-235: a key typed is kept with its lines (``app.passports.typed``)
+        return {path: as_typed(value) for path, value in secrets.items()}
 
 
 class Problem(BaseModel):

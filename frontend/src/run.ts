@@ -82,6 +82,8 @@ export interface KeyWait {
   at: string
   state: 'waiting' | 'granted' | 'not_granted' | 'ended'
   reason: string | null
+  // DM-235: the card's -- whether the person may press "Check the key"
+  can_key_look?: boolean
   // DM-252 (the machine's DM-247): the last look -- its time, number, result,
   // GitHub's last line, the next look in, the time left
   attempt?: {

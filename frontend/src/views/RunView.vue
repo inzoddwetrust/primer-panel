@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import CopyButton from '../components/CopyButton.vue'
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import type { Act, Text } from '../actions'
@@ -14,6 +14,7 @@ import ActionDialog from '../components/ActionDialog.vue'
 import LiveButton from '../components/LiveButton.vue'
 import RunAnswer from '../components/RunAnswer.vue'
 import KeyWaitNote from '../components/KeyWait.vue'
+import { lookAtKey, refusedWords } from '../keyLook'
 import { useRuntimeConfig } from '../config-key'
 import { unanswered } from '../restart'
 import { useMeStore } from '../stores/me'
@@ -224,74 +225,24 @@ async function stopRun(): Promise<boolean> {
   }
 }
 
-// DM-377: "Check the key" of a run that waits: `key-look` reaches it, it looks
-// at once, and its answer comes by the stream -- the wait changes. The command
-// itself is asked after beside it: one the machine refused (the run waits for
-// no key now) is said in the machine's words. The first of the two is the
-// answer; none in LOOK_MS -- said so, the button free to be pressed again.
-const LOOK_MS = 15000
-const ASK_MS = 1000
-
-interface Pressed {
-  state: string
-  refusal: string | null
-  refusal_reason?: { refused?: string; params?: Record<string, unknown> } | null
-}
-function refusedWords(command: Pressed): string {
-  const why = command.refusal_reason
-  const words = why?.refused
-    ? codeText(locale.value, 'refused/' + why.refused, why.params ?? {})
-    : null
-  if (words) return words
-  const own = `cmd.refused.${command.refusal}`
-  return te(own) ? t(own) : t('key.unanswered')
-}
+// DM-377: "Check the key" of a run that waits -- changed by DM-235: the one
+// press of the run's page and the card (`lookAtKey`); here the wait comes by
+// the stream.
 const keyLook = computed(() =>
   run.value?.can_key_look === true && keyWait.value?.wait_s === null && runs.value
     ? checkKey
     : undefined,
 )
 
-async function checkKey(): Promise<boolean | string> {
-  const before = keyWait.value
-  let done: (ok: boolean | string) => void = () => {}
-  const answered = new Promise<boolean | string>((resolve) => (done = resolve))
-  let asked: ReturnType<typeof setTimeout> | undefined
-  let settled = false
-  const stop = watch(keyWait, (now) => {
-    const same = now?.at === before?.at && now?.state === before?.state
-    if (!same || now?.attempt?.attempt !== before?.attempt?.attempt)
-      done(now?.attempt?.result === 'access' || now?.state === 'granted')
+function checkKey(): Promise<boolean | string> {
+  return lookAtKey({
+    api,
+    serverId: props.serverId,
+    runId: props.runId,
+    wait: keyWait,
+    refused: (command) => refusedWords(command, locale.value, t, te),
+    unanswered: t('key.unanswered'),
   })
-  const late = setTimeout(() => done(t('key.unanswered')), LOOK_MS)
-  try {
-    const made = await api.post<{ id: string }>(
-      apiPath`/api/v1/servers/${props.serverId}/commands`,
-      {
-        verb: 'key-look',
-        args: { run_id: props.runId },
-        confirmed: true,
-      },
-    )
-    const ask = async (): Promise<void> => {
-      try {
-        const now = await api.get<Pressed>(
-          apiPath`/api/v1/servers/${props.serverId}/commands/${made.id}`,
-        )
-        if (now.state === 'refused' || now.state === 'expired') done(refusedWords(now))
-      } catch {
-        // the stream may still answer; none -- LOOK_MS says so
-      }
-      if (!settled) asked = setTimeout(() => void ask(), ASK_MS)
-    }
-    asked = setTimeout(() => void ask(), ASK_MS)
-    return await answered
-  } finally {
-    settled = true
-    stop()
-    clearTimeout(late)
-    clearTimeout(asked)
-  }
 }
 
 // DM-312: the same button on a run that is over, red without access -- a

@@ -15,8 +15,9 @@ import { dayAndTime } from '../when'
 // "Ожидание ключа" the owner approved -- a note in the colour of its state,
 // the key in its frame with "copy", the page as the main button. Changed by
 // DM-377 (the owner's word 23.12): the box looks at the key when the person
-// says so -- `check` asks it, "Check the key" on the run's page; `focus` -- a
-// wait that comes is brought to the person's eyes, its "copy" focused.
+// says so -- `check` asks it, "Check the key" on the run's page (changed by
+// DM-235: on the card too, the same press); `focus` -- a wait that comes is
+// brought to the person's eyes, its "copy" focused.
 const props = defineProps<{
   wait: KeyWait
   serverId?: string
@@ -65,6 +66,13 @@ async function looked(): Promise<boolean> {
   }
 }
 const until = computed(() => waitsUntil(props.wait))
+// DM-235: "press “Check the key”" only beside the button -- a person with no
+// right to it has neither; a machine that waits by itself (`wait_s`) as before
+const hint = computed(() => {
+  const plain = props.wait.wait_s === null && !props.check
+  const kind = props.wait.write ? 'hint_write' : 'hint_read'
+  return t(`key.${kind}${plain ? '_plain' : ''}`)
+})
 
 // The time of a look, to the second.
 function clock(moment: string | null): string {
@@ -116,9 +124,7 @@ const minutesLeft = computed(() => {
         >
         <template v-else>{{ t(`key.state.${wait.state}`) }}</template>
       </h2>
-      <span v-if="wait.state === 'waiting'" class="mu" data-test="key-hint">{{
-        wait.write ? t('key.hint_write') : t('key.hint_read')
-      }}</span>
+      <span v-if="wait.state === 'waiting'" class="mu" data-test="key-hint">{{ hint }}</span>
       <span v-if="wait.write && wait.why" class="mu" data-test="key-why">{{ wait.why }}</span>
       <div class="link">
         <code :id="`key-${wait.run_id}`" data-test="key-key">{{ wait.key }}</code>

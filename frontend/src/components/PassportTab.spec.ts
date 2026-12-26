@@ -139,7 +139,10 @@ describe('a passport replaced, and the secrets the machine lacked (DM-244)', () 
     expect(wrapper.find('[data-test="ask-comms.TELEGRAM_BOT_TOKEN"]').exists()).toBe(false)
     const save = () => wrapper.get('[data-test="replace-save"]').element as HTMLButtonElement
     expect(save().disabled).toBe(true)
-    await wrapper.get('[data-test="ask-comms.ZOOM_SECRET"] input').setValue('typed-zoom-0123456789')
+    // changed by DM-235: the field of a secret is one line that grows (a textarea)
+    await wrapper
+      .get('[data-test="ask-comms.ZOOM_SECRET"] textarea')
+      .setValue('typed-zoom-0123456789')
     expect(save().disabled).toBe(false)
     await wrapper.get('[data-test="replace-save"]').trigger('click')
     await flushPromises()
@@ -161,8 +164,9 @@ describe('a passport replaced, and the secrets the machine lacked (DM-244)', () 
     expect(wrapper.find('[data-test="missing"]').exists()).toBe(false)
     await wrapper.get('[data-test="missing-open"]').trigger('click')
     expect(wrapper.get('[data-test="missing"]').attributes('role')).toBe('dialog')
-    await wrapper.get('[data-test="ask-comms.ZOOM_SECRET"] input').setValue('z'.repeat(20))
-    await wrapper.get('[data-test="ask-comms.ZOOM_KEY"] input').setValue('k'.repeat(20))
+    // changed by DM-235: the field of a secret is one line that grows (a textarea)
+    await wrapper.get('[data-test="ask-comms.ZOOM_SECRET"] textarea').setValue('z'.repeat(20))
+    await wrapper.get('[data-test="ask-comms.ZOOM_KEY"] textarea').setValue('k'.repeat(20))
     await wrapper.get('[data-test="missing-save"]').trigger('click')
     await flushPromises()
     expect(asked.filter((a) => a.method === 'PUT').map((a) => a.body)).toEqual([
@@ -483,7 +487,9 @@ describe('a secret on the page', () => {
       .get('[data-test="secret-comms.TELEGRAM_BOT_TOKEN"] [data-test="replace"]')
       .trigger('click')
     const input = wrapper.get('[data-test="secret-value"]')
-    expect(input.attributes('type')).toBe('text')
+    // changed by DM-235: one line that grows, a textarea -- plain text, never
+    // a password field
+    expect(input.element.tagName).toBe('TEXTAREA')
     expect(input.attributes('autocomplete')).toBe('off')
     expect((input.element as HTMLInputElement).value).toBe('')
   })
@@ -717,5 +723,114 @@ describe('the card of a server and the passport', () => {
     expect(wrapper.find('[data-test="field-server.name"] [data-test="edit"]').exists()).toBe(false)
     // the pair: the product's version is a field to change
     expect(wrapper.find('[data-test="field-product.ref"] [data-test="edit"]').exists()).toBe(true)
+  })
+})
+
+// DM-235: a key typed in the Panel keeps its lines -- in every place a secret
+// is typed; any other value keeps none, as the one-line field did.
+describe('DM-235', () => {
+  const KEY_TEXT =
+    '-----BEGIN OPENSSH PRIVATE KEY-----\nbWFkZS11cC1rZXk=\n-----END OPENSSH PRIVATE KEY-----\n'
+  const CHECK = 'POST /api/v1/servers/s1/passport/file/check'
+  const REPLACE = 'PUT /api/v1/servers/s1/passport/file'
+  const NEW_ONE = {
+    problems: [],
+    secrets: ['comms.ZOOM_SECRET'],
+    known: [],
+    name: 'alpha-test',
+    role: 'test',
+    domains: { frontend: 'test.alpha.example' },
+  }
+  const puts = (asked: { method: string; body: unknown }[]) =>
+    asked.filter((call) => call.method === 'PUT').map((call) => call.body)
+
+  async function typedInTheWindow(value: string, edited: boolean) {
+    const { wrapper, asked } = await keys({ [PASSPORT]: ready(), [SECRET_PUT]: { version: NEXT } })
+    if (edited) {
+      await wrapper
+        .get('[data-test="secret-comms.TELEGRAM_BOT_TOKEN"] [data-test="replace"]')
+        .trigger('click')
+    } else {
+      await wrapper.get('[data-test="new-secret"]').trigger('click')
+      await wrapper.get('[data-test="stack"]').setValue('alpha')
+      await wrapper.get('[data-test="key"]').setValue('GAMMA_KEY')
+    }
+    await wrapper.get('[data-test="secret-value"]').setValue(value)
+    await wrapper.get('[data-test="secret-form"]').trigger('submit')
+    await flushPromises()
+    return puts(asked)
+  }
+
+  async function typedInReplaced(value: string) {
+    const { wrapper, asked } = await open({
+      [PASSPORT]: ready(),
+      [CHECK]: NEW_ONE,
+      [REPLACE]: { version: 8 },
+    })
+    await wrapper.get('[data-test="replace-passport"]').trigger('click')
+    const file = new File(['schema: 1\n'], 'passport.yaml')
+    await wrapper
+      .get('[data-test="replace-drop"]')
+      .trigger('drop', { dataTransfer: { files: [file] } })
+    await flushPromises()
+    await wrapper.get('[data-test="ask-comms.ZOOM_SECRET"] textarea').setValue(value)
+    await wrapper.get('[data-test="replace-save"]').trigger('click')
+    await flushPromises()
+    return puts(asked)
+  }
+
+  async function typedInMissing(value: string) {
+    const { wrapper, asked } = await open({
+      [PASSPORT]: { ...ready(), missing: ['comms.ZOOM_SECRET'] },
+      [SECRET_PUT]: { version: 8 },
+    })
+    await wrapper.get('[data-test="missing-open"]').trigger('click')
+    await wrapper.get('[data-test="ask-comms.ZOOM_SECRET"] textarea').setValue(value)
+    await wrapper.get('[data-test="missing-save"]').trigger('click')
+    await flushPromises()
+    return puts(asked)
+  }
+
+  it('test_probe_DM_235_every_place_keeps_the_lines', async () => {
+    expect(await typedInTheWindow(KEY_TEXT, true)).toEqual([
+      { base: BASE, stack: 'comms', key: 'TELEGRAM_BOT_TOKEN', value: KEY_TEXT },
+    ])
+    expect(await typedInTheWindow(KEY_TEXT, false)).toEqual([
+      { base: BASE, stack: 'alpha', key: 'GAMMA_KEY', value: KEY_TEXT },
+    ])
+    expect(await typedInReplaced(KEY_TEXT)).toEqual([
+      { passport: 'schema: 1\n', secrets: { 'comms.ZOOM_SECRET': KEY_TEXT } },
+    ])
+    expect(await typedInMissing(KEY_TEXT)).toEqual([
+      { base: BASE, stack: 'comms', key: 'ZOOM_SECRET', value: KEY_TEXT },
+    ])
+  })
+
+  it('test_probe_DM_235_other_secrets_as_today', async () => {
+    // a value of one line pasted with its line break -- none, as the
+    // one-line field took it out; a JSON object with a key inside -- one line
+    const json = '{\n  "private_key": "-----BEGIN PRIVATE KEY-----\\nAA==\\n"\n}'
+    const flat = '{  "private_key": "-----BEGIN PRIVATE KEY-----\\nAA==\\n"}'
+    expect(await typedInTheWindow('typed-token-0123\r\n', true)).toEqual([
+      { base: BASE, stack: 'comms', key: 'TELEGRAM_BOT_TOKEN', value: 'typed-token-0123' },
+    ])
+    expect(await typedInTheWindow(json, false)).toEqual([
+      { base: BASE, stack: 'alpha', key: 'GAMMA_KEY', value: flat },
+    ])
+    expect(await typedInReplaced('typed-zoom-0123\n')).toEqual([
+      { passport: 'schema: 1\n', secrets: { 'comms.ZOOM_SECRET': 'typed-zoom-0123' } },
+    ])
+    // Enter in a value of one line sends the window, as it did
+    const { wrapper, asked } = await keys({ [PASSPORT]: ready(), [SECRET_PUT]: { version: NEXT } })
+    await wrapper
+      .get('[data-test="secret-comms.TELEGRAM_BOT_TOKEN"] [data-test="replace"]')
+      .trigger('click')
+    const field = wrapper.get('[data-test="secret-value"]')
+    await field.setValue('typed-token-0456')
+    await field.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(puts(asked)).toEqual([
+      { base: BASE, stack: 'comms', key: 'TELEGRAM_BOT_TOKEN', value: 'typed-token-0456' },
+    ])
   })
 })

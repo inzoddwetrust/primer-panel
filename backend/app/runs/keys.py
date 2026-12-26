@@ -82,6 +82,14 @@ class KeyWait(BaseModel):
     attempt: dict[str, object] | None = None
 
 
+class CardKeyWait(KeyWait):
+    """The card's wait (``GET /servers/{id}/key-wait``, DM-235): and whether
+    the person may press "Check the key" -- by the rule of the run's page
+    (``RunPage.can_key_look``), which says it beside its own wait."""
+
+    can_key_look: bool
+
+
 class _Notice(BaseModel):
     """A ``key_needed`` as the Panel reads it out of its table: every key the
     wait is made of, each of its own type -- no text for a number, no number

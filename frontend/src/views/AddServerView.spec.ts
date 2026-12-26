@@ -148,9 +148,11 @@ describe('a new server by its passport', () => {
     const save = () => wrapper.get('[data-test="save"]').element as HTMLButtonElement
     expect(save().disabled).toBe(true)
     expect(wrapper.get('[data-test="secrets-left"]').text()).toBe('Left to type: 2')
-    const field = (path: string) => wrapper.get(`[data-test="ask-${path}"] input`)
+    // changed by DM-235: the field of a secret is one line that grows (a textarea)
+    const field = (path: string) => wrapper.get(`[data-test="ask-${path}"] textarea`)
     // changed by DM-244, the customer's comfort: plain text while typed
-    expect(field('comms.TELEGRAM_BOT_TOKEN').attributes('type')).toBe('text')
+    // (changed by DM-235: a textarea -- never a password field)
+    expect(field('comms.TELEGRAM_BOT_TOKEN').element.tagName).toBe('TEXTAREA')
     await field('comms.TELEGRAM_BOT_TOKEN').setValue('typed-telegram-token-0123')
     expect(save().disabled).toBe(true)
     await field('comms.ZOOM_SECRET').setValue('typed-zoom-secret-0123456')
@@ -204,8 +206,9 @@ describe('a new server by its passport', () => {
       'Known in the project: from old-test (deleted)Use',
     ])
     await offers[0]!.get('button').trigger('click')
-    const field = wrapper.get('[data-test="ask-comms.TELEGRAM_BOT_TOKEN"] input')
-    expect((field.element as HTMLInputElement).value).toBe('tg-test')
+    // changed by DM-235: the field of a secret is one line that grows (a textarea)
+    const field = wrapper.get('[data-test="ask-comms.TELEGRAM_BOT_TOKEN"] textarea')
+    expect((field.element as HTMLTextAreaElement).value).toBe('tg-test')
     // the pair: a secret no server of the project had -- nothing offered
     expect(wrapper.find('[data-test="offer-comms.ZOOM_SECRET"]').exists()).toBe(false)
     wrapper.unmount()
@@ -388,5 +391,40 @@ describe('a server that runs already', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+// DM-235: a key typed for a new server, or taken with "Use", keeps its lines.
+describe('DM-235', () => {
+  const KEY_TEXT =
+    '-----BEGIN OPENSSH PRIVATE KEY-----\nbWFkZS11cC1rZXk=\n-----END OPENSSH PRIVATE KEY-----\n'
+
+  it('test_probe_DM_235_every_place_keeps_the_lines_of_a_new_server', async () => {
+    const { wrapper, asked } = await view({
+      [CHECK]: { ...GOOD, secrets: ['comms.TELEGRAM_BOT_TOKEN', 'comms.ZOOM_SECRET'] },
+      'GET /api/v1/projects/pa/secrets': [
+        {
+          path: 'comms.ZOOM_SECRET',
+          value: KEY_TEXT,
+          server: 'z-test',
+          role: 'test',
+          deleted: false,
+        },
+      ],
+      [CREATE]: MADE,
+      [`GET /api/v1/servers/${SID}/connect`]: { ...MADE, command: null },
+    })
+    await drop(wrapper)
+    await wrapper.get('[data-test="ask-comms.TELEGRAM_BOT_TOKEN"] textarea').setValue(KEY_TEXT)
+    await wrapper.get('[data-test="use-comms.ZOOM_SECRET"]').trigger('click')
+    const used = wrapper.get('[data-test="ask-comms.ZOOM_SECRET"] textarea')
+    expect((used.element as HTMLTextAreaElement).value).toBe(KEY_TEXT)
+    await wrapper.get('[data-test="save"]').trigger('click')
+    await flushPromises()
+    expect(asked.filter((a) => a.method === 'POST').map((a) => a.body)[1]).toEqual({
+      passport: PASSPORT,
+      secrets: { 'comms.TELEGRAM_BOT_TOKEN': KEY_TEXT, 'comms.ZOOM_SECRET': KEY_TEXT },
+    })
+    wrapper.unmount()
   })
 })

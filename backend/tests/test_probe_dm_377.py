@@ -74,7 +74,9 @@ def test_probe_DM_377_the_machine_s_notice_reads(world: World) -> None:
     """The line the machine writes names no ``wait_s`` and no ``again``: it is
     a wait, on the run's page and on the card (at 0087e2d: ``null`` -- no
     block of the key at all). The look's answer is its attempt, with no next
-    look. The pair: a step that fails after it is no wait any more."""
+    look. The pair: a step that fails after it is no wait any more. Changed by
+    DM-235, by the dispatcher's word: the card's answer says, beside the wait,
+    whether the person may press "Check the key"."""
     line = said(2, NEEDED)["notice"]
     assert isinstance(line, dict) and not {"wait_s", "again"} & set(line)
     box, server = _waiting(world)
@@ -84,7 +86,7 @@ def test_probe_DM_377_the_machine_s_notice_reads(world: World) -> None:
     assert (wait["wait_s"], wait["again"], wait["attempt"]) == (None, False, None)
     assert found["can_key_look"] is True and found["can_key_check"] is False
     card = world.call("admin_a", "GET", f"/api/v1/servers/{server}/key-wait")
-    assert card == wait
+    assert card == {**wait, "can_key_look": True}
     refused = KeyAttemptNotice(
         kind="key_attempt", repo=REPO, attempt=1, result="refused", answer=[DENIED]
     )

@@ -451,6 +451,8 @@
     "need": "The server needs access to the repository",
     "hint_read": "Add this key to the repository's “Deploy keys”, without write access, then press “Check the key”: the installation goes on once the key works.",
     "hint_write": "Add this key to the repository's “Deploy keys”, with write access, then press “Check the key”: the installation goes on once the key works.",
+    "hint_read_plain": "Add this key to the repository's “Deploy keys”, without write access: the installation goes on once the key works.",
+    "hint_write_plain": "Add this key to the repository's “Deploy keys”, with write access: the installation goes on once the key works.",
     "attempt": "trying every {every} s · last try {at} · GitHub: {answer}",
     "granted_now": "the key is accepted — the installation goes on",
     "added": {

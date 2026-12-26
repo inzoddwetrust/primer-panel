@@ -348,6 +348,16 @@
   padding: 12px 14px;
   line-height: 1.5;
 }
+/* DM-235: a secret's value -- one line, as the field it was, that grows to
+   the lines of a key */
+.p textarea.secret-value {
+  min-height: 34px;
+  padding: 7px 14px;
+  line-height: 18px;
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+}
 .p .field.mono,
 .p input.mono,
 .p textarea.mono {

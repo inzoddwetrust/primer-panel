@@ -54,7 +54,9 @@ def test_probe_DM_159_key_wait_is_shown_with_key_and_page(
     carry the repository, the whole key and its page. The pair: a run of the
     same server with no notice has no wait.
 
-    Changed by DM-229, by the dispatcher's word: names of the data are neutral."""
+    Changed by DM-229, by the dispatcher's word: names of the data are neutral.
+    Changed by DM-235, by the dispatcher's word: the card's answer says, beside
+    the wait, whether the person may press "Check the key"."""
     box = registered(world)
     target = server_of(world, box)
     quiet = "2026-11-26T11:00:00Z-aa00"
@@ -75,7 +77,7 @@ def test_probe_DM_159_key_wait_is_shown_with_key_and_page(
         "waiting",
     )
     card = world.call("admin_a", "GET", f"{API}/{target}/key-wait", expect=200)
-    assert card == wait
+    assert card == {**wait, "can_key_look": True}
 
     async def told() -> dict[str, object]:
         engine = make_engine(migrated_db)

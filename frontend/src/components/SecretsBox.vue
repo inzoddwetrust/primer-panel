@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useApi } from '../api/client'
 import { apiPath } from '../api/paths'
+import { enterIn, typedIn } from '../secretValue'
 
 // The secrets of a passport (DM-244, the owner's word): every key of its
 // `asked` is typed here -- whatever the file writes there (SECRET by
@@ -89,14 +90,17 @@ function stackOf(path: string): string {
         <code>{{ path }}</code>
         <span class="mu small">{{ t('secrets.of', { stack: stackOf(path) }) }}</span>
       </span>
-      <input
-        type="text"
+      <!-- DM-235: one line that grows -- a key keeps its lines -->
+      <textarea
+        class="secret-value"
+        rows="1"
         autocomplete="off"
         spellcheck="false"
         :aria-label="path"
         :value="modelValue[path] ?? ''"
-        @input="set(path, ($event.target as HTMLInputElement).value)"
-      />
+        @input="set(path, typedIn($event))"
+        @keydown.enter="enterIn"
+      ></textarea>
       <span
         v-for="offer in offersOf(path)"
         :key="`${offer.server}:${offer.deleted}`"
@@ -142,7 +146,7 @@ function stackOf(path: string): string {
   flex: 1 1 240px;
   min-width: 0;
 }
-.row-s input {
+.row-s textarea {
   flex: 1 1 220px;
   font: inherit;
   color: var(--hi);

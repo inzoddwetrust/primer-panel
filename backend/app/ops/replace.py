@@ -25,7 +25,7 @@ from collections.abc import Mapping
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.access.actions import Action
 from app.agent.connect import (
@@ -52,6 +52,7 @@ from app.passports.store import (
     text_of,
     values_of,
 )
+from app.passports.typed import as_typed
 from app.passports.work import secrets_key
 
 router = APIRouter(prefix="/api/v1/servers/{server_id}/passport")
@@ -65,6 +66,12 @@ class NewPassportIn(BaseModel):
 
     passport: str = Field(min_length=1, max_length=MAX_BYTES)
     secrets: dict[str, Annotated[str, Field(min_length=1)]] = {}
+
+    @field_validator("secrets")
+    @classmethod
+    def _typed(cls, secrets: dict[str, str]) -> dict[str, str]:
+        # DM-235: a key typed is kept with its lines (``app.passports.typed``)
+        return {path: as_typed(value) for path, value in secrets.items()}
 
 
 class NewChecked(Checked):
