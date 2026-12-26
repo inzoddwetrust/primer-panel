@@ -21,7 +21,14 @@ GitHub's own words, followed here (docs.github.com):
   the name in the project's list would lead to a repository not in it
   (``repo-moved``); GraphQL is asked with ``followRenames: false``;
 - the limit of requests: 403 or 429 with ``x-ratelimit-remaining: 0``
-  ("Rate limits for the REST API") -- ``github-limited``.
+  ("Rate limits for the REST API") -- ``github-limited``;
+- GraphQL at its limits ("Rate limits and query limits for the GraphQL API"):
+  the primary -- 200, ``errors`` in the body, ``x-ratelimit-remaining: 0``;
+  the secondary -- 200 or 403, its message (``retry-after`` maybe) -- both
+  ``github-limited``. Other ``errors`` (changed by FIX DM-235): the
+  repository GitHub itself says is not there (``type: NOT_FOUND`` on
+  ``repository``) -- ``repo-absent``; any other with no repository --
+  ``github-down``, which keeps the last reading.
 
 The pass is kept in the process' memory alone, until five minutes before its
 end; a 401 with it -- it is dropped and asked again, once. Nothing here
@@ -94,11 +101,54 @@ class Pass:
     ends: datetime
 
 
+LIMIT_TYPES = ("RATE_LIMITED", "RATE_LIMIT")
+"""The ``type`` of an error of GraphQL at its limit."""
+
+
+def _said_limit(text: object) -> bool:
+    return isinstance(text, str) and "rate limit" in text.lower()
+
+
 def _limited(answer: httpx.Response) -> bool:
-    return answer.status_code in (403, 429) and (
+    if answer.status_code not in (403, 429):
+        return False
+    if answer.headers.get("x-ratelimit-remaining") == "0":
+        return True
+    if "retry-after" in answer.headers:
+        return True
+    try:
+        body = answer.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and _said_limit(body.get("message"))
+
+
+def _errors_of(answer: httpx.Response, data: object) -> None:
+    """The refusal a 200 of GraphQL carries in its ``errors``; none -- the
+    answer is read (a repository with an error beside it too)."""
+    errors = data.get("errors") if isinstance(data, dict) else None
+    if not isinstance(errors, list) or not errors:
+        return
+    said = [e for e in errors if isinstance(e, dict)]
+    if (
         answer.headers.get("x-ratelimit-remaining") == "0"
         or "retry-after" in answer.headers
-    )
+        or any(
+            e.get("type") in LIMIT_TYPES or _said_limit(e.get("message")) for e in said
+        )
+    ):
+        raise RefusedError("github-limited")
+    found = data.get("data") if isinstance(data, dict) else None
+    if isinstance(found, dict) and isinstance(found.get("repository"), dict):
+        return
+    if any(
+        e.get("type") == "NOT_FOUND"
+        and isinstance(e.get("path"), list)
+        and e["path"][:1] == ["repository"]
+        for e in said
+    ):
+        raise RefusedError("repo-absent")
+    raise RefusedError("github-down")
 
 
 def _refusal(answer: httpx.Response, *, absent: str) -> RefusedError:
@@ -216,5 +266,10 @@ class GitHubApp:
                 continue
             if answer.status_code != 200:
                 raise _refusal(answer, absent="repo-absent")
-            return answer.json()
+            try:
+                data: object = answer.json()
+            except ValueError as error:
+                raise RefusedError("github-down") from error
+            _errors_of(answer, data)
+            return data
         raise RefusedError("app-refused")

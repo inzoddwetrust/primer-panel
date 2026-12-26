@@ -23,6 +23,9 @@ dependencies = [
     "redis>=5.3,<6.0",
     "httpx>=0.28,<0.29",
     "cryptography>=50,<51",
+    # DM-235: the JWT of the Panel's GitHub app (app/github/app.py) -- named,
+    # as it is used; the lock's version, which came with mcp and redis before
+    "pyjwt>=2.15,<3.0",
     # DM-228: SFTP to the backup server, by the Panel alone (the owner's word:
     # the program sftp takes no stream -- "local /dev/stdin is not a regular
     # file", measured); 2.24.1, 04.10 -- the rule of 14 days (2.24.2 is of 27.11)

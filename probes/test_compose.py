@@ -38,6 +38,10 @@ STACK_ENV = {
     "BACKUP_PORT": "22",
     "BACKUP_HOST_KEY": "ssh-ed25519 "
     "AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
+    # Changed by DM-235, by the dispatcher's word 26.12: the option github off,
+    # as the machine writes it -- the flag false, the number its literal
+    "GITHUB_APP": "false",
+    "GITHUB_APP_ID": "primer-switched-off",
 }
 
 

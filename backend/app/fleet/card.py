@@ -354,7 +354,9 @@ def _read(data: object, branch: str) -> Tags:
     found = data.get("data") if isinstance(data, dict) else None
     repository = found.get("repository") if isinstance(found, dict) else None
     if not isinstance(repository, dict):
-        raise RefusedError("repo-absent")
+        # changed by FIX DM-235: no repository and no word of GitHub why --
+        # not "absent" (that wipes the last reading): GitHub said nothing
+        raise RefusedError("github-down")
     dated: dict[str, Dated] = {}
     refs = repository.get("refs")
     for node in refs.get("nodes", []) if isinstance(refs, dict) else []:

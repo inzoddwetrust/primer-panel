@@ -830,3 +830,118 @@ def test_probe_DM_235_the_app_s_secrets_leave_nothing(
     for text in [*answers, audit, caplog.text]:
         for secret in [PASS, body, *jwts]:
             assert secret not in text
+
+
+# --- FIX of delivery 2: the limits and the errors of GraphQL -------------------
+#
+# "Rate limits and query limits for the GraphQL API" (docs.github.com): the
+# primary limit -- 200, ``errors`` in the body, ``x-ratelimit-remaining: 0``;
+# the secondary -- 200 or 403 with its message. "Forming calls with GraphQL":
+# a repository GitHub does not show -- ``data.repository: null`` and an error
+# of ``type: NOT_FOUND`` whose ``path`` is ``["repository"]``.
+
+LIMITED = {
+    "data": None,
+    "errors": [{"type": "RATE_LIMITED", "message": "API rate limit exceeded"}],
+}
+
+
+def read_once(
+    world: World,
+    clean_redis: Redis,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[FakeGitHub, uuid.UUID]:
+    """The app on, the versions read once and kept, the keeping aged."""
+    fake = github_on(world, tmp_path, monkeypatch)
+    sid = standing_server(world)
+    assert tags(world, sid)["tags"] == ["v1.0.8", "v1.0.7"]
+    aged(clean_redis, 61)
+    return fake, sid
+
+
+def test_probe_DM_235_graphql_at_its_limit_keeps_the_last(
+    world: World,
+    clean_redis: Redis,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """FIX, 1 of 3. GraphQL at its limit answers 200 with ``errors`` -- the
+    primary (``x-ratelimit-remaining: 0``), the secondary (its message, a
+    ``retry-after``; or 403 with the message alone): ``github-limited``, the
+    last reading with its time, nothing wiped, no word of the app."""
+    fake, sid = read_once(world, clean_redis, tmp_path, monkeypatch)
+    secondary = {
+        "data": None,
+        "errors": [{"message": "You have exceeded a secondary rate limit."}],
+    }
+    for status, body, headers in (
+        (200, LIMITED, {"x-ratelimit-remaining": "0"}),
+        (200, secondary, {"retry-after": "60"}),
+        (403, {"message": "You have exceeded a secondary rate limit."}, {}),
+    ):
+        fake.routes[("POST", "/graphql")] = (status, body, headers)
+        found = tags(world, sid)
+        assert found["said"] == "github-limited", (status, body)
+        assert found["tags"] == ["v1.0.8", "v1.0.7"] and found["known_at"]
+        assert found["install"] is None
+    assert list(clean_redis.scan_iter(match=f"{CACHE}*")) != []
+
+
+def test_probe_DM_235_graphql_not_found_is_absent(
+    world: World,
+    clean_redis: Redis,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """FIX, 2 of 3. GitHub itself says the repository is not there
+    (``NOT_FOUND`` on ``repository``): ``repo-absent`` -- who installs the
+    app, no tag, the last reading wiped."""
+    fake, sid = read_once(world, clean_redis, tmp_path, monkeypatch)
+    fake.routes[("POST", "/graphql")] = (
+        200,
+        {
+            "data": {"repository": None},
+            "errors": [
+                {
+                    "type": "NOT_FOUND",
+                    "path": ["repository"],
+                    "message": "Could not resolve to a Repository with the name 'o/a'.",
+                }
+            ],
+        },
+        {},
+    )
+    found = tags(world, sid)
+    assert (found["said"], found["tags"], found["live"]) == ("repo-absent", [], False)
+    assert found["install"] == {
+        "repo": "o/a",
+        "account": "o",
+        "url": f"{APP_PAGE}/installations/new",
+    }
+    assert list(clean_redis.scan_iter(match=f"{CACHE}*")) == []
+
+
+def test_probe_DM_235_graphql_other_errors_keep_the_last(
+    world: World,
+    clean_redis: Redis,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """FIX, 3 of 3. Any other ``errors`` with no repository -- GitHub's own
+    trouble, a ``NOT_FOUND`` of another field, no ``errors`` at all with no
+    repository: ``github-down``, the last reading kept with its time."""
+    fake, sid = read_once(world, clean_redis, tmp_path, monkeypatch)
+    for body in (
+        {"data": None, "errors": [{"message": "Something went wrong"}]},
+        {
+            "data": {"repository": None},
+            "errors": [{"type": "NOT_FOUND", "path": ["viewer"], "message": "no"}],
+        },
+        {"data": {"repository": None}},
+    ):
+        fake.routes[("POST", "/graphql")] = (200, body, {})
+        found = tags(world, sid)
+        assert found["said"] == "github-down", body
+        assert found["tags"] == ["v1.0.8", "v1.0.7"] and found["known_at"]
+        assert found["install"] is None
