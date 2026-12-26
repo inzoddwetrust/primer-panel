@@ -93,6 +93,16 @@
     "close": "Close"
   },
   "project": {
+    "change": "Change",
+    "change_title": "Change the project",
+    "locked": "The project has servers: its short name and repository stay as they are.",
+    "delete": "Delete",
+    "delete_title": "Delete the project",
+    "delete_text": "{name} goes for good — with its people, invites and list of repositories. Its short name is freed; the log of actions stays. To go on, type its short name:",
+    "slug_taken": "{slug} is taken by {holder}",
+    "repo_not_github": "Not an address of GitHub. Like this: git{'@'}github.com:owner/name.git",
+    "server_connecting": "A server is connecting right now. Try again in a minute.",
+    "has_servers": "The project has servers: it is not deleted.",
     "members": "People",
     "nobody": "Nobody yet.",
     "no_admin": "The project has no admin yet — appoint one below.",

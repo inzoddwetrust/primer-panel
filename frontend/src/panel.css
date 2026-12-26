@@ -641,6 +641,22 @@
   color: var(--mu);
   font-size: 12px;
 }
+/* DM-235 (delivery 2a): a field on the form's whole width -- its label over
+   it (a repository's address, seen whole); a refusal at its field */
+.p .f.whole {
+  grid-template-columns: 1fr;
+}
+.p .f.whole small {
+  grid-column: 1;
+}
+.p .f small.bad {
+  color: var(--err);
+}
+/* DM-235 (delivery 2a): a field that stays as it is -- seen closed */
+.p .field:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .p .acts {
   display: flex;
   flex-direction: column;

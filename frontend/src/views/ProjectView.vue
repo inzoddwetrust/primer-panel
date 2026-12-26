@@ -2,6 +2,7 @@
 import CopyButton from '../components/CopyButton.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { ApiError, useApi } from '../api/client'
 import { apiPath } from '../api/paths'
@@ -213,6 +214,115 @@ function revoke(member: Member): void {
   }
 }
 
+// DM-235 (delivery 2a): the project changed by the Panel's owner, in a window
+// -- its name always; its short name and repository while it has no server
+// (said why when it has); the short name in small letters as it is typed;
+// the repository on the window's whole width, an address of GitHub (the
+// API's own rule, `app/github/names.py`); a refusal at its field, in the
+// window. And deleted for good, archived too, while it has no server: the
+// short name typed again; then the list of projects.
+const router = useRouter()
+const GITHUB =
+  /^(?:git@github\.com:|https:\/\/github\.com\/|ssh:\/\/git@(?:ssh\.)?github\.com(?::\d+)?\/)[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?(?:\.git)?\/?$/
+const changing = ref(false)
+const changed = reactive({ name: '', slug: '', repo: '' })
+const at = reactive<{ name: string | null; slug: string | null; repo: string | null }>({
+  name: null,
+  slug: null,
+  repo: null,
+})
+const changeError = ref<unknown>(null)
+const locked = computed(() => project.value?.has_servers !== false)
+const deleting = ref(false)
+const typedSlug = ref('')
+const deleteError = ref<unknown>(null)
+
+function openChange(): void {
+  if (!project.value) return
+  changed.name = project.value.name
+  changed.slug = project.value.slug
+  changed.repo = project.value.repo
+  at.name = at.slug = at.repo = null
+  changeError.value = null
+  changing.value = true
+}
+
+function lower(event: Event): void {
+  changed.slug = (event.target as HTMLInputElement).value.toLowerCase()
+}
+
+// a refusal of the API at its field; other refusals over the fields
+function sayAt(failure: unknown): void {
+  const beside = failure instanceof ApiError ? failure.beside : {}
+  const field = beside.field
+  if (beside.code === 'slug-taken') {
+    at.slug = t('project.slug_taken', { slug: changed.slug, holder: String(beside.taken_by) })
+  } else if (beside.code === 'repo-not-github') {
+    at.repo = t('project.repo_not_github')
+  } else if (beside.code === 'project-has-servers' && (field === 'slug' || field === 'repo')) {
+    at[field] = t('project.locked')
+  } else if (beside.code === 'server-connecting') {
+    changeError.value = new ApiError(0, 'conflict', t('project.server_connecting'), null)
+  } else {
+    changeError.value = failure
+  }
+}
+
+async function saveChange(): Promise<boolean> {
+  const now = project.value
+  if (!now) return false
+  at.name = at.slug = at.repo = null
+  changeError.value = null
+  const body: Record<string, string> = {}
+  if (changed.name.trim() !== now.name) body.name = changed.name.trim()
+  if (!locked.value && changed.slug !== now.slug) body.slug = changed.slug
+  if (!locked.value && changed.repo.trim() !== now.repo) body.repo = changed.repo.trim()
+  if (body.repo !== undefined && !GITHUB.test(body.repo)) {
+    at.repo = t('project.repo_not_github')
+    return false
+  }
+  if (Object.keys(body).length === 0) {
+    changing.value = false
+    return true
+  }
+  try {
+    await api.request('PATCH', base.value, body)
+  } catch (failure: unknown) {
+    sayAt(failure)
+    return false
+  }
+  changing.value = false
+  await load()
+  return true
+}
+
+function openDelete(): void {
+  typedSlug.value = ''
+  deleteError.value = null
+  deleting.value = true
+}
+
+async function deleteProject(): Promise<boolean> {
+  const now = project.value
+  if (!now) return false
+  deleteError.value = null
+  try {
+    await api.request('DELETE', base.value, { confirm: typedSlug.value })
+  } catch (failure: unknown) {
+    const beside = failure instanceof ApiError ? failure.beside : {}
+    deleteError.value =
+      beside.code === 'server-connecting'
+        ? new ApiError(0, 'conflict', t('project.server_connecting'), null)
+        : beside.code === 'project-has-servers'
+          ? new ApiError(0, 'conflict', t('project.has_servers'), null)
+          : failure
+    return false
+  }
+  deleting.value = false
+  await router.push({ name: 'projects' })
+  return true
+}
+
 function archive(): void {
   if (project.value) {
     ask(t('project.archive_confirm'), project.value.slug, () =>
@@ -303,16 +413,141 @@ function repoShort(repo: string): string {
         <span class="tag">{{ t(`projects.kind_${project.kind}`) }}</span>
         <span class="mu">{{ repoShort(project.repo) }}</span>
         <span v-if="project.archived_at" class="pill"><i></i>{{ t('projects.archived') }}</span>
-        <button
-          v-if="superadmin && !project.archived_at"
-          type="button"
-          class="btn danger right"
-          data-test="archive"
-          @click="archive"
-        >
-          {{ t('project.archive') }}
-        </button>
+        <span v-if="superadmin" class="head-acts">
+          <button
+            v-if="!project.archived_at"
+            type="button"
+            class="btn"
+            data-test="project-change"
+            @click="openChange"
+          >
+            {{ t('project.change') }}
+          </button>
+          <button
+            v-if="project.has_servers === false"
+            type="button"
+            class="btn danger"
+            data-test="project-delete"
+            @click="openDelete"
+          >
+            {{ t('project.delete') }}
+          </button>
+          <button
+            v-if="!project.archived_at"
+            type="button"
+            class="btn danger"
+            data-test="archive"
+            @click="archive"
+          >
+            {{ t('project.archive') }}
+          </button>
+        </span>
       </div>
+      <ModalWindow
+        v-if="changing && project"
+        :title="t('project.change_title')"
+        test-id="project-change-window"
+        @close="changing = false"
+      >
+        <form data-test="project-change-form" @submit.prevent="saveChange">
+          <div class="mb">
+            <ApiErrorNote v-if="changeError" :error="changeError" />
+            <div class="f">
+              <label for="cname">{{ t('projects.name') }}</label>
+              <input
+                id="cname"
+                v-model="changed.name"
+                class="field"
+                type="text"
+                data-test="change-name"
+              />
+            </div>
+            <p v-if="locked" class="hint-note" data-test="change-locked">
+              {{ t('project.locked') }}
+            </p>
+            <div class="f">
+              <label for="cslug">{{ t('projects.slug') }}</label>
+              <input
+                id="cslug"
+                :value="changed.slug"
+                class="field"
+                type="text"
+                :disabled="locked"
+                :aria-invalid="at.slug ? 'true' : undefined"
+                autocomplete="off"
+                spellcheck="false"
+                data-test="change-slug"
+                @input="lower"
+              />
+              <small v-if="at.slug" class="bad" data-test="change-slug-error">{{ at.slug }}</small>
+              <small v-else>{{ t('projects.slug_hint') }}</small>
+            </div>
+            <div class="f whole">
+              <label for="crepo">{{ t('projects.repo') }}</label>
+              <input
+                id="crepo"
+                v-model="changed.repo"
+                class="field mono"
+                type="text"
+                :disabled="locked"
+                :aria-invalid="at.repo ? 'true' : undefined"
+                autocomplete="off"
+                spellcheck="false"
+                data-test="change-repo"
+              />
+              <small v-if="at.repo" class="bad" data-test="change-repo-error">{{ at.repo }}</small>
+              <small v-else>{{ t('projects.repo_hint') }}</small>
+            </div>
+          </div>
+          <div class="mf">
+            <button type="button" class="btn" data-test="change-cancel" @click="changing = false">
+              {{ t('common.cancel') }}
+            </button>
+            <LiveButton
+              look="main"
+              :act="saveChange"
+              :disabled="!changed.name.trim()"
+              test-id="change-save"
+            >
+              {{ t('common.save') }}
+            </LiveButton>
+          </div>
+        </form>
+      </ModalWindow>
+      <ModalWindow
+        v-if="deleting && project"
+        :title="t('project.delete_title')"
+        test-id="project-delete-window"
+        @close="deleting = false"
+      >
+        <form data-test="project-delete-form" @submit.prevent="deleteProject">
+          <div class="mb confirm">
+            <ApiErrorNote v-if="deleteError" :error="deleteError" />
+            <p>{{ t('project.delete_text', { name: project.name }) }}</p>
+            <input
+              v-model="typedSlug"
+              class="field"
+              :aria-label="t('projects.slug')"
+              autocomplete="off"
+              spellcheck="false"
+              data-test="delete-slug"
+            />
+          </div>
+          <div class="mf">
+            <button type="button" class="btn" data-test="delete-cancel" @click="deleting = false">
+              {{ t('common.cancel') }}
+            </button>
+            <LiveButton
+              look="danger"
+              :act="deleteProject"
+              :disabled="typedSlug !== project.slug"
+              test-id="delete-go"
+            >
+              {{ t('project.delete') }}
+            </LiveButton>
+          </div>
+        </form>
+      </ModalWindow>
       <p v-if="project && !hasAdmin" class="hint-note" data-test="no-admin">
         {{ t('project.no_admin') }}
       </p>
@@ -658,6 +893,13 @@ function repoShort(repo: string): string {
 }
 .invites {
   border-top: 1px solid var(--bd);
+}
+/* DM-235 (delivery 2a): the owner's buttons of the project, on the right */
+.head-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-left: auto;
 }
 /* DM-235: the left column -- the servers, the repositories under them */
 .left {

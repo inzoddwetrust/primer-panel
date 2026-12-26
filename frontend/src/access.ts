@@ -33,6 +33,9 @@ export interface Project {
   kind: string
   repo: string
   archived_at: string | null
+  // DM-235 (delivery 2a): a row of servers, a detached one too -- the short
+  // name and the repository stay, the project is not deleted
+  has_servers?: boolean
 }
 
 export interface Invite {
