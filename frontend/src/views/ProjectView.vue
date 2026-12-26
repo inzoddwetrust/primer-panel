@@ -79,6 +79,44 @@ function closeInvite(): void {
 const servers = ref<FleetServer[] | null>(null)
 const TTL_DAYS = [1, 7, 30]
 
+// DM-235: the repositories the project reads through the Panel's GitHub app
+// -- its own first ("the product"), always; the others the Panel's owner
+// adds and removes (asked first: the servers will not update from it); the
+// project's people read the list whole, with no button
+interface Repo {
+  repo: string
+  product: boolean
+}
+const repos = ref<Repo[] | null>(null)
+const newRepo = ref('')
+const removing = ref<string | null>(null)
+
+async function loadRepos(): Promise<void> {
+  try {
+    repos.value = await api.get<Repo[]>(apiPath`${base.value}/repos`)
+  } catch {
+    repos.value = null
+  }
+}
+
+async function addRepo(): Promise<void> {
+  const repo = newRepo.value.trim()
+  if (!repo) return
+  if (await act(() => api.post(apiPath`${base.value}/repos`, { repo }))) {
+    newRepo.value = ''
+    await loadRepos()
+  }
+}
+
+async function removeRepo(): Promise<void> {
+  const [owner, name] = (removing.value ?? '').split('/')
+  if (owner && name) {
+    await act(() => api.request('DELETE', apiPath`${base.value}/repos/${owner}/${name}`))
+  }
+  removing.value = null
+  await loadRepos()
+}
+
 const base = computed(() => apiPath`/api/v1/projects/${props.projectId}`)
 
 // A request of the page: false -- it failed, and the error is shown.
@@ -126,6 +164,7 @@ async function load(): Promise<void> {
       users.value = await api.get<Person[]>('/api/v1/users')
     }
   })
+  await loadRepos()
 }
 
 function ask(message: string, expected: string | null, run: () => Promise<unknown>): void {
@@ -279,34 +318,92 @@ function repoShort(repo: string): string {
       </p>
 
       <div class="cols top-align">
-        <section class="box">
-          <h2>
-            {{ t('menu.fleet') }}
-            <RouterLink
-              v-if="superadmin || held.includes('servers')"
-              :to="{ name: 'add-server', params: { projectId } }"
-              data-test="add-server"
-              >{{ t('add_server.link') }}</RouterLink
+        <!-- DM-235: the servers and, under them, the repositories -->
+        <div class="stack left">
+          <section class="box">
+            <h2>
+              {{ t('menu.fleet') }}
+              <RouterLink
+                v-if="superadmin || held.includes('servers')"
+                :to="{ name: 'add-server', params: { projectId } }"
+                data-test="add-server"
+                >{{ t('add_server.link') }}</RouterLink
+              >
+            </h2>
+            <p v-if="servers === null" class="empty">{{ t('fleet.no_data') }}</p>
+            <p v-else-if="servers.length === 0" class="empty">{{ t('project.no_servers') }}</p>
+            <div v-for="server in servers ?? []" :key="server.id" class="row">
+              <RouterLink class="n" :to="{ name: 'server', params: { serverId: server.id } }">{{
+                server.name
+              }}</RouterLink>
+              <span class="tag">{{ t(`w.role.${server.role}`) }}</span>
+              <span class="r"
+                >{{
+                  server.reasons.length === 0
+                    ? t('w.state.ok').toLowerCase()
+                    : t('w.state.attention').toLowerCase()
+                }}
+                · {{ t('fleet.machine').toLowerCase() }}
+                {{ server.machine_version ?? t('fleet.no_data') }}</span
+              >
+            </div>
+          </section>
+
+          <section v-if="repos" class="box" data-test="repos">
+            <h2>{{ t('repos.heading') }}</h2>
+            <p class="mu">{{ t('repos.lead') }}</p>
+            <div v-for="row in repos" :key="row.repo" class="row" :data-test="`repo-${row.repo}`">
+              <span class="n mono repo-name">{{ row.repo }}</span>
+              <span v-if="row.product" class="tag">{{ t('repos.product') }}</span>
+              <button
+                v-else-if="superadmin"
+                type="button"
+                class="btn danger repo-go"
+                data-test="repo-remove"
+                @click="removing = row.repo"
+              >
+                {{ t('repos.remove') }}
+              </button>
+            </div>
+            <form v-if="superadmin" class="repo-add" data-test="repo-add" @submit.prevent="addRepo">
+              <input
+                v-model="newRepo"
+                class="field mono"
+                :placeholder="t('repos.placeholder')"
+                :aria-label="t('repos.placeholder')"
+                autocomplete="off"
+                spellcheck="false"
+                data-test="repo-new"
+              />
+              <button type="submit" class="btn" :disabled="!newRepo.trim()">
+                {{ t('repos.add') }}
+              </button>
+            </form>
+            <ModalWindow
+              v-if="removing"
+              :title="t('repos.remove_title', { repo: removing })"
+              test-id="repo-remove-window"
+              @close="removing = null"
             >
-          </h2>
-          <p v-if="servers === null" class="empty">{{ t('fleet.no_data') }}</p>
-          <p v-else-if="servers.length === 0" class="empty">{{ t('project.no_servers') }}</p>
-          <div v-for="server in servers ?? []" :key="server.id" class="row">
-            <RouterLink class="n" :to="{ name: 'server', params: { serverId: server.id } }">{{
-              server.name
-            }}</RouterLink>
-            <span class="tag">{{ t(`w.role.${server.role}`) }}</span>
-            <span class="r"
-              >{{
-                server.reasons.length === 0
-                  ? t('w.state.ok').toLowerCase()
-                  : t('w.state.attention').toLowerCase()
-              }}
-              · {{ t('fleet.machine').toLowerCase() }}
-              {{ server.machine_version ?? t('fleet.no_data') }}</span
-            >
-          </div>
-        </section>
+              <div class="mb">
+                <p>{{ t('repos.remove_why') }}</p>
+              </div>
+              <div class="mf">
+                <button
+                  type="button"
+                  class="btn"
+                  data-test="repo-remove-cancel"
+                  @click="removing = null"
+                >
+                  {{ t('common.cancel') }}
+                </button>
+                <LiveButton look="danger" :act="removeRepo" test-id="repo-remove-go">
+                  {{ t('repos.remove') }}
+                </LiveButton>
+              </div>
+            </ModalWindow>
+          </section>
+        </div>
 
         <section class="box">
           <h2>{{ t('project.members') }}</h2>
@@ -561,5 +658,28 @@ function repoShort(repo: string): string {
 }
 .invites {
   border-top: 1px solid var(--bd);
+}
+/* DM-235: the left column -- the servers, the repositories under them */
+.left {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.left > .box {
+  flex: none;
+}
+.repo-name {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.repo-go {
+  margin-left: auto;
+}
+.repo-add {
+  display: flex;
+  gap: 10px;
+}
+.repo-add .field {
+  flex: 1;
+  min-width: 0;
 }
 </style>

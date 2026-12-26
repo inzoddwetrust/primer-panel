@@ -18,7 +18,9 @@ editions:                             # the backend checks the passport's choice
 # the AI clients -- comms-auth on the domain auth signs a person in and gives
 # the tokens of the Panel's /mcp; the section `oauth` of comms-profile/types.yaml
 # and the option go together (comms refuses the one without the other).
-options: [telegram, login, oauth]
+# github (DM-235): the Panel reads the repositories through its GitHub app --
+# not required: off, the Panel reads GitHub as before (with no key)
+options: [telegram, login, oauth, github]
 options_required: [telegram, login, oauth]
 
 # The languages of the built-in texts: English and Russian (the owner's
@@ -69,6 +71,12 @@ env:
   BACKUP_PORT:       { source: param }
   BACKUP_HOST_KEY:   { source: param }                             # ssh-ed25519 AAAA...
   BACKUP_SSH_KEY:    { source: asked, file: { path: /run/panel/backup.key } }
+  # DM-235: the Panel's GitHub app, read only -- its number and its private
+  # key (a file); with the option off neither is asked, the stack takes the
+  # literal and the file is not mounted (contract 3, 1.46)
+  GITHUB_APP:        { source: passport, key: options.github }
+  GITHUB_APP_ID:     { source: param, when: github }
+  GITHUB_APP_KEY:    { source: asked, file: { path: /run/panel/github-app.key }, when: github }
   # DM-249: the host of comms-auth -- the `iss` of an AI client's token is
   # https://<it> (OAUTH_ISSUER below, without the trailing /)
   DOMAIN_AUTH:       { source: passport, key: domains.auth, when: oauth }

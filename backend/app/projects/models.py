@@ -13,6 +13,11 @@ which the Panel minted at the registration, and the public half of its key
 (ed25519): the box signs every request with the other half, which never
 leaves the box. The box's state is ``server_states``. Nothing is deleted: a
 project is archived, a server detached.
+
+``ProjectRepo`` (DM-235): a repository the project may read besides its own
+(``projects.repo``, always its own and no row) -- a package, a service; the
+Panel reads GitHub through its app only for these (``app.github.lists``).
+Only the Panel's owner adds or removes one.
 """
 
 import uuid
@@ -24,10 +29,12 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     String,
     Uuid,
     false,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -96,3 +103,26 @@ class Server(Base):
     )
     registered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     detached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ProjectRepo(Base):
+    """A repository of GitHub the project may read besides its own (DM-235):
+    ``owner/name`` as the owner typed it, one a project whatever its case."""
+
+    __tablename__ = "project_repos"
+    __table_args__ = (
+        Index(
+            "uq_project_repos_name",
+            "project_id",
+            text("lower(repo)"),
+            unique=True,
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id"))
+    repo: Mapped[str] = mapped_column(String(200))
+    added_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    added_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))

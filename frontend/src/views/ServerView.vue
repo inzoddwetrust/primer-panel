@@ -69,6 +69,7 @@ import {
   newerOf,
   partChoices,
   productChoices,
+  type Dates,
   resultOf,
   runningOf,
   progressOf,
@@ -472,11 +473,17 @@ const cardVersions = computed((): Record<string, string> => {
 const cardStacks = computed(() => [...installedStacks.value, ...extraStacks.value])
 
 // DM-323 (Б8): the tags of the product's repository now (GitHub), not the
-// box's mirror -- null: not read; `live: false` -- GitHub did not answer
+// box's mirror -- null: not read; `live: false` -- GitHub did not answer.
+// DM-235: through the Panel's GitHub app -- the dates (`dated`, `running`,
+// `head`); and, the app not on the repository, who installs it (`install`)
 interface Tags {
   tags: string[]
   live: boolean
   said: string | null
+  dated?: Dates['tags']
+  running?: string | null
+  head?: Dates['head']
+  install?: { repo: string; account: string; url: string } | null
 }
 const tags = ref<Tags | null>(null)
 
@@ -485,6 +492,22 @@ async function loadTags(): Promise<void> {
     tags.value = await api.get<Tags>(apiPath`${base()}/tags`)
   } catch {
     tags.value = null
+  }
+}
+
+// DM-235 (R1 of the gate): the newest commit of each brand slot's branch as
+// the repository has it now -- read through the Panel's GitHub app, once a
+// page; a slot GitHub gave no head of stays the box's mirror's
+const heads = ref<Record<string, string>>({})
+async function loadHeads(): Promise<void> {
+  const brand = head.value?.components?.brand ?? []
+  for (const slot of brand.filter((b) => b.kind === 'branch')) {
+    try {
+      const found = await api.get<Tags>(apiPath`${base()}/tags?slot=${slot.slot}`)
+      if (found.head) heads.value = { ...heads.value, [slot.slot]: found.head.commit }
+    } catch {
+      // the mirror's then
+    }
   }
 }
 
@@ -649,6 +672,7 @@ onMounted(async () => {
   if (head.value && head.value.connected !== false) void passportEdit.load()
   if (mayVerb('verb')) void loadVerbs()
   if (head.value) void loadBranch()
+  if (head.value) void loadHeads()
   // changed by FIX DM-344: the window "Apply on the server" never opens by
   // itself -- a passport saved and not applied is the strip's to say; an
   // apply or an update the database holds as queued or going is followed
@@ -683,6 +707,7 @@ const known = computed((): Known | null => {
   return {
     verbs: verbs.value,
     tags: tags.value,
+    heads: heads.value,
     server: head.value,
     buttons: buttons.value,
     releases: releases.value,
@@ -712,7 +737,12 @@ const newer = computed(() => (product.value ? newerOf(product.value, mirrorTags.
 const parts = computed((): ServiceComponent[] => (known.value ? servicesOf(known.value) : []))
 const mayUpdate = computed(() => mayVerb('update') && head.value?.connected !== false)
 // the window: of the product (its stack) or of a part; null -- closed
-const updating = ref<{ kind: 'product' | 'part'; stack: string; choices: Choice[] } | null>(null)
+const updating = ref<{
+  kind: 'product' | 'part'
+  stack: string
+  choices: Choice[]
+  install?: Tags['install']
+} | null>(null)
 const going = ref<Going | null>(null)
 const starting = ref(false)
 const updateError = ref<unknown>(null)
@@ -736,9 +766,24 @@ async function openUpdate(kind: 'product' | 'part', stack: string): Promise<void
   }
   if (kind === 'product' && product.value) {
     await loadTags() // the repository's tags now; the mirror's when GitHub is silent
-    const out = tags.value?.live ? tags.value.tags : mirrorTags.value
+    const live = tags.value?.live === true
+    const out = live ? (tags.value?.tags ?? []) : mirrorTags.value
     const onBranch = head.value?.role === 'test' ? branch.value : null
-    updating.value = { kind, stack, choices: productChoices(product.value, out, onBranch) }
+    // DM-235: the dates are the repository's, read through the Panel's app
+    const dates: Dates | null =
+      live && tags.value?.dated
+        ? {
+            tags: tags.value.dated,
+            running: tags.value.running ?? null,
+            head: tags.value.head ?? null,
+          }
+        : null
+    updating.value = {
+      kind,
+      stack,
+      choices: productChoices(product.value, out, onBranch, dates),
+      install: tags.value?.install ?? null,
+    }
     return
   }
   const part = parts.value.find((p) => p.stack === stack)
@@ -1955,6 +2000,7 @@ function watchApply(): void {
         :product="productName"
         :role="head.role"
         :choices="updating.choices"
+        :install="updating.install"
         :going="going"
         :error="updateError"
         :starting="starting"

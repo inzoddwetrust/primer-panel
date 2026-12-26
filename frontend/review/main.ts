@@ -32,6 +32,8 @@ interface Shown {
   path: string
   // the `data-test` of what is pressed once the page stands
   press?: string
+  // DM-235: then a row of the window chosen
+  choose?: string
 }
 
 const GROUPS: [string, string][] = [
@@ -52,6 +54,7 @@ const SCREENS: Shown[] = [
     world: s.world,
     path: s.tab ? `${HOME}?tab=${s.tab}` : HOME,
     press: s.press,
+    choose: s.choose,
   })),
   ...PAGE_SCREENS.map((s) => ({
     name: s.name,
@@ -191,6 +194,7 @@ async function show(screen: Shown): Promise<void> {
   mounted = app
   window.scrollTo(0, 0)
   if (screen.press) await pressed(screen.press, mine)
+  if (screen.choose) await pressed(screen.choose, mine)
 }
 
 // --- the bar --------------------------------------------------------------------

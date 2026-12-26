@@ -833,4 +833,41 @@ describe('DM-235', () => {
       { base: BASE, stack: 'comms', key: 'TELEGRAM_BOT_TOKEN', value: 'typed-token-0456' },
     ])
   })
+
+  // Added by DM-235 (the dispatcher's word, 26.12): Enter inside a key is a
+  // line of it -- the browser's own Enter is left to it, the form not sent;
+  // the pair is a value of one line, whose Enter sends the window.
+  it('test_probe_DM_235_enter_in_a_key_adds_a_line', async () => {
+    const enter = (field: Element) => {
+      const pressed = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true })
+      field.dispatchEvent(pressed)
+      return pressed.defaultPrevented
+    }
+    const { wrapper, asked } = await keys({ [PASSPORT]: ready(), [SECRET_PUT]: { version: NEXT } })
+    await wrapper
+      .get('[data-test="secret-comms.TELEGRAM_BOT_TOKEN"] [data-test="replace"]')
+      .trigger('click')
+    const field = wrapper.get('[data-test="secret-value"]')
+    await field.setValue('-----BEGIN OPENSSH PRIVATE KEY-----')
+    expect(enter(field.element)).toBe(false)
+    await flushPromises()
+    expect(puts(asked)).toEqual([])
+    await field.setValue('typed-token-0789')
+    expect(enter(field.element)).toBe(true)
+    await flushPromises()
+    expect(puts(asked)).toEqual([
+      { base: BASE, stack: 'comms', key: 'TELEGRAM_BOT_TOKEN', value: 'typed-token-0789' },
+    ])
+    // the list of secrets: a key's Enter is a line there too
+    const missing = await open({
+      [PASSPORT]: { ...ready(), missing: ['comms.ZOOM_SECRET'] },
+      [SECRET_PUT]: { version: 8 },
+    })
+    await missing.wrapper.get('[data-test="missing-open"]').trigger('click')
+    const asking = missing.wrapper.get('[data-test="ask-comms.ZOOM_SECRET"] textarea')
+    await asking.setValue('\n-----BEGIN PRIVATE KEY-----')
+    expect(enter(asking.element)).toBe(false)
+    await asking.setValue('typed-zoom-0789')
+    expect(enter(asking.element)).toBe(true)
+  })
 })

@@ -142,6 +142,26 @@ describe('the updates of the components', () => {
     expect(brandAct(at('test', { brand: [] }))).toBeNull()
   })
 
+  // DM-235, delivery 2 (R1 of the gate): the branch's newest commit as the
+  // repository has it now (through the Panel's GitHub app) decides; the
+  // box's mirror only where the Panel read no head of the slot
+  it('test_probe_DM_235_the_brand_by_the_repository_s_head', () => {
+    const slot = components().brand[0]!
+    const fresh = 'f'.repeat(40)
+    const withHeads = (brand: Components['brand'], heads: Record<string, string>) =>
+      known({ server: server({ role: 'test', components: components({ brand }) }), heads })
+    // the mirror says the newest stands; the repository has newer: lit
+    expect(brandAct(withHeads([slot], { skin: fresh }))?.off).toBeNull()
+    // the mirror says newer; the repository's newest is what stands: not lit
+    const behind = [{ ...slot, release: 'fedcba987654' }]
+    expect(brandAct(withHeads(behind, { skin: 'fedcba987654' + 'a'.repeat(28) }))?.off).toEqual({
+      key: 'comp.brand.latest',
+    })
+    // the mirror blind, the repository read: known, not "no data"
+    const blind = [{ ...slot, remote: { unmeasured: 'no-key' } }]
+    expect(brandAct(withHeads(blind, { skin: fresh }))?.off).toBeNull()
+  })
+
   it('the product: its version into the passport -- typed on test, a tag on prod (DM-310)', () => {
     // changed by DM-310 (the dispatcher's Р3): the version goes into the
     // passport's product.ref, then "Apply on the server"

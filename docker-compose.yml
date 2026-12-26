@@ -23,6 +23,10 @@ services:
       BACKUP_USER: ${BACKUP_USER:?}
       BACKUP_PORT: ${BACKUP_PORT:?}
       BACKUP_HOST_KEY: ${BACKUP_HOST_KEY:?}
+      # DM-235: the Panel's GitHub app -- the option `github` (its flag) and
+      # the app's number; with the option off the machine writes its literal
+      GITHUB_APP: ${GITHUB_APP:?}
+      GITHUB_APP_ID: ${GITHUB_APP_ID:?}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

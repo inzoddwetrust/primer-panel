@@ -17,6 +17,25 @@ export interface Choice {
   note: 'newest' | 'current' | 'branch'
   // the branch: its newest commit is not what runs (the box's mirror says)
   fresh?: boolean
+  // DM-235: the row chosen when the window opens
+  chosen?: boolean
+  // DM-235: the moment shown beside it -- a release's tag set, the commit
+  // that runs made, the branch's newest commit made; and that commit
+  at?: string | null
+  commit?: string | null
+  // DM-235: a release against a commit that runs -- older (true), newer
+  // (false), not known (null: no dates); compared by the dates of the
+  // commits, never of the tag (a new tag may be set on old code)
+  older?: boolean | null
+}
+
+// DM-235: what the repository says of the dates (`GET …/tags` through the
+// Panel's GitHub app): each tag -- when it was set and when its commit was
+// made; when the commit that runs was made; the branch's newest commit.
+export interface Dates {
+  tags: Record<string, { tagged_at: string; committed_at: string }>
+  running: string | null
+  head: { commit: string; committed_at: string } | null
 }
 
 const TAG = /^v?\d+(\.\d+)*$/
@@ -42,24 +61,55 @@ export function newerOf(product: Product, tags: readonly string[]): string | nul
 
 // The rows of the product's window: the newest, the one that runs, and on a
 // test server the newest of its branch (mock-up "Update 2").
+// Changed by DM-235 (the owner found it on 21.12): no going back unsaid. On a
+// server that runs a commit (of a branch, or a commit itself) the newest
+// release may be older code -- it is compared by the dates of the commits,
+// and with no dates it is not called newer; the window opens on the branch's
+// newest (a branch) or on what runs (a commit), a release only on a tag.
 export function productChoices(
   product: Product,
   tags: readonly string[],
   branch: string | null,
+  dates: Dates | null = null,
 ): Choice[] {
   const rows: Choice[] = []
-  const newer = newerOf(product, tags)
-  if (newer !== null) rows.push({ value: newer, note: 'newest' })
   const running = runningOf(product)
-  if (running !== null) rows.push({ value: running, note: 'current' })
+  const onTag = running !== null && TAG.test(running)
+  const [newest] = newestFirst(tags)
+  const ofTag = (tag: string) => dates?.tags[tag] ?? null
+  if (onTag) {
+    const newer = newerOf(product, tags)
+    if (newer !== null) {
+      rows.push({ value: newer, note: 'newest', at: ofTag(newer)?.tagged_at, older: false })
+    }
+  } else if (newest !== undefined) {
+    const made = ofTag(newest)?.committed_at
+    const runs = dates?.running
+    const older = made && runs && running !== null ? Date.parse(made) < Date.parse(runs) : null
+    rows.push({ value: newest, note: 'newest', at: ofTag(newest)?.tagged_at, older })
+  }
+  if (running !== null) {
+    const at = onTag ? ofTag(running)?.tagged_at : dates?.running
+    rows.push({ value: running, note: 'current', at })
+  }
   // a branch, not a version: its newest commit (a tag is in the rows above)
   if (branch !== null && !TAG.test(branch)) {
     rows.push({
       value: branch,
       note: 'branch',
       fresh: behindHead(releaseOf(product.release), product.remote),
+      at: dates?.head?.committed_at,
+      commit: dates?.head?.commit.slice(0, 7),
     })
   }
+  const first =
+    product.kind === 'branch'
+      ? rows.find((row) => row.note === 'branch')
+      : !onTag
+        ? rows.find((row) => row.note === 'current')
+        : undefined
+  const chosen = first ?? rows.find((row) => row.note === 'newest') ?? rows[0]
+  if (chosen) chosen.chosen = true
   return rows
 }
 
@@ -69,8 +119,8 @@ export function partChoices(service: ServiceComponent): Choice[] {
   const rows: Choice[] = []
   // the newest of the form X.Y.Z, not what runs (DM-326, Р5)
   const newest = newestOf(service)
-  if (newest !== null) rows.push({ value: newest, note: 'newest' })
-  if (running !== null) rows.push({ value: running, note: 'current' })
+  if (newest !== null) rows.push({ value: newest, note: 'newest', chosen: true })
+  if (running !== null) rows.push({ value: running, note: 'current', chosen: newest === null })
   return rows
 }
 

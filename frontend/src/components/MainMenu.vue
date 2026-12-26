@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useMeStore } from '../stores/me'
@@ -25,11 +25,25 @@ const SECTION: Record<string, string> = {
   people: 'people',
 }
 const section = computed(() => SECTION[String(route.name ?? '')] ?? '')
+
+// DM-235: on a phone the menu is one line that scrolls sideways -- the open
+// section is brought into sight, the rest stays where it is
+const nav = ref<HTMLElement | null>(null)
+function showOpen(): void {
+  const line = nav.value
+  const open = line?.querySelector<HTMLElement>('a.on')
+  if (!line || !open || line.scrollWidth <= line.clientWidth) return
+  const end = open.offsetLeft + open.offsetWidth
+  if (open.offsetLeft < line.scrollLeft) line.scrollLeft = open.offsetLeft
+  else if (end > line.scrollLeft + line.clientWidth) line.scrollLeft = end - line.clientWidth
+}
+onMounted(showOpen)
+watch([section, me], () => void nextTick(showOpen))
 </script>
 
 <template>
   <div class="menu">
-    <nav class="nav" :aria-label="t('menu.sections')" data-test="menu">
+    <nav ref="nav" class="nav" :aria-label="t('menu.sections')" data-test="menu">
       <RouterLink :class="{ on: section === 'fleet' }" :to="{ name: 'fleet' }">{{
         t('menu.fleet')
       }}</RouterLink>

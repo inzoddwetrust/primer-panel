@@ -134,6 +134,8 @@ export function reply(
     'GET /connect': world.connect,
   }
   if (key in table) return said(table[key] as Json)
+  // DM-235: a brand slot's tags (`?slot=`) -- the fixture's tags, no head
+  if (key.startsWith('GET /tags?slot=')) return said(world.tags)
   if (key === 'GET /ai') return { status: 200, text: 'the server, as text' }
   if (key === 'POST /declared') {
     const ref = String((body as { ref?: unknown } | null)?.ref ?? '')

@@ -214,9 +214,12 @@ const minutesLeft = computed(() => {
   font-weight: 500;
   color: var(--hi);
 }
+/* changed by DM-235: the basis is its size -- in the note's column the
+   common `.st` (flex 0 0 10px) made it 16x10 */
 .hint-note .st {
   width: 16px;
   height: 16px;
+  flex: 0 0 16px;
   margin-top: 3px;
 }
 .look {

@@ -199,6 +199,13 @@ const base = (extra: Record<string, Json>): World =>
       [`GET /projects/${PROJECT.id}/members`]: MEMBERS,
       [`GET /projects/${PROJECT.id}/invites`]: INVITES,
       [`GET /projects/${PROJECT.id}/backups`]: { others: [] },
+      // DM-235: the repositories the project reads -- its own first
+      [`GET /projects/${PROJECT.id}/repos`]: [
+        { repo: 'example-org/orbit', product: true },
+        { repo: 'example-org/orbit-brand', product: false },
+        { repo: 'example-org/relay', product: false },
+      ],
+      [`GET /projects/${SECOND.id}/repos`]: [{ repo: 'example-org/harbor', product: true }],
       [`GET /projects/${SECOND.id}`]: PROJECTS[1],
       [`GET /projects/${SECOND.id}/members`]: MEMBERS.slice(0, 2),
       [`GET /projects/${SECOND.id}/invites`]: [],

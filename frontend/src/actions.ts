@@ -150,6 +150,10 @@ export interface Known {
   // DM-323 (Б8): the tags of the product's repository now (GitHub);
   // null or absent -- not read, `live: false` -- GitHub did not answer
   tags?: { tags: string[]; live: boolean } | null
+  // DM-235 (R1 of the gate): the newest commit of each brand slot's branch as
+  // the repository has it now (through the Panel's GitHub app), by slot;
+  // a slot not in it -- the box's mirror says
+  heads?: Record<string, string> | null
   // A moment as the page shows it ("17 February"), and a size of bytes.
   when: (moment: string) => string
   size: (bytes: number) => string

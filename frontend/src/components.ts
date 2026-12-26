@@ -229,9 +229,21 @@ export function brandAct(known: Known): Act | null {
   if (brand.length === 0 || !can(known, 'update')) return null
   const changes: Change[] = known.changes ?? []
   const asked = changes.some((c) => c.component.startsWith('brand '))
-  const newer = brand.some((b) => b.kind === 'branch' && behindHead(releaseOf(b.release), b.remote))
+  // changed by DM-235 (R1 of the gate): the branch's newest commit as the
+  // repository has it now, where the Panel read it; else the box's mirror
+  const live = (slot: string) => known.heads?.[slot] ?? null
+  const behind = (b: Brand) => {
+    const head = live(b.slot)
+    if (head === null) return behindHead(releaseOf(b.release), b.remote)
+    const commit = commitOf(releaseOf(b.release) ?? '')
+    return commit !== '' && !head.startsWith(commit) && !commit.startsWith(head)
+  }
+  const newer = brand.some((b) => b.kind === 'branch' && behind(b))
   const unknown = brand.some(
-    (b) => b.kind === 'branch' && (!measured(b.remote) || b.remote.head === undefined),
+    (b) =>
+      b.kind === 'branch' &&
+      live(b.slot) === null &&
+      (!measured(b.remote) || b.remote.head === undefined),
   )
   return {
     id: 'update-brand',

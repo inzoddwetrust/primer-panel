@@ -94,6 +94,12 @@ class Settings(BaseSettings):
     # the host's public key, one line of known_hosts' form ("ssh-ed25519 AAAA..."):
     # a host without it is never trusted
     backup_host_key: str = Field(default="", validation_alias="BACKUP_HOST_KEY")
+    # DM-235: the Panel's GitHub app (the option `github` of its passport): the
+    # flag of the option and the app's number -- off, the number is the
+    # machine's literal and the Panel reads GitHub as before (app.github);
+    # the app's private key is a file (/run/panel/github-app.key), no variable
+    github_app: bool = Field(default=False, validation_alias="GITHUB_APP")
+    github_app_id: str = Field(default="", validation_alias="GITHUB_APP_ID")
 
     @field_validator("backup_port", mode="before")
     @classmethod

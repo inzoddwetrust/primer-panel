@@ -287,6 +287,12 @@ async function press(wrapper: VueWrapper, id: string, typed?: string): Promise<v
   // window, the newest chosen, its button
   const update = wrapper.find('[data-test="update-go"]')
   if (update.exists()) {
+    // Changed by DM-235, by the dispatcher's word: the window opens on what
+    // runs or on the branch, a release is chosen by hand -- the product's
+    // update has its row of the newest release, always; a part's, if any
+    const release = wrapper.find('[data-test="version-newest"] input')
+    if (id === 'update-shop') expect(release.exists(), id).toBe(true)
+    if (release.exists()) await release.setValue(true)
     await update.trigger('click')
     await flushPromises()
     return
@@ -311,6 +317,25 @@ function ids(wrapper: VueWrapper, group: string): string[] {
 }
 
 describe('a server’s card', () => {
+  // DM-235, delivery 2, row 7: the Panel's GitHub app not on the repository --
+  // said which repository and whose account installs it, with its link; the
+  // versions below are the box's mirror's, as before the app
+  it('test_probe_DM_235_no_app_offers_the_server_s_versions', async () => {
+    const install = {
+      repo: 'o/shop',
+      account: 'o',
+      url: 'https://github.com/apps/made-up/installations/new',
+    }
+    const { wrapper } = await card(components('test'), {
+      'GET /api/v1/servers/s1/tags': { tags: [], live: false, said: 'app-absent', install },
+    })
+    await wrapper.get('[data-test="button-update-shop"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="update-install"]').text()).toContain('o/shop')
+    expect(wrapper.get('[data-test="update-install"] a').attributes('href')).toBe(install.url)
+    expect(wrapper.get('[data-test="version-newest"] b').text()).toBe('v1.2.0')
+  })
+
   it('test_probe_DM_155_each_button_queues_its_own_verb', async () => {
     // Changed by DM-229, by the dispatcher's word: the hooks of the old form
     // (`command`, `queue`, a field per argument) are gone with it; every
@@ -345,6 +370,9 @@ describe('a server’s card', () => {
     // packages' update is the button of their tile, the machine's a tile of
     // "Do something"; every button still queues its own verb with its own
     // arguments, written out the same way.
+    // Changed by DM-235, by the dispatcher's word: the window opens on what
+    // runs or on the branch, a release is chosen by hand (`press`) -- the
+    // product's row of its newest release is there, the claim is the same.
     type Sent = { verb: string; args: Record<string, unknown> } | { put?: unknown; apply: true }
     const expected: Record<string, Record<string, Sent>> = {
       test: {

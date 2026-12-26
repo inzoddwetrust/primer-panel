@@ -17,6 +17,9 @@ export interface ServerScreen {
   tab?: 'passport'
   // the `data-test` of what is pressed before the picture
   press?: string
+  // DM-235: a row of the window chosen after the press (its `data-test`) --
+  // a server on a branch opens the window on its branch
+  choose?: string
   // the part of the page pictured too, beside the whole page
   part?: string
   // what must be on the page before the picture
@@ -38,6 +41,7 @@ export const SERVER_SCREENS: ServerScreen[] = [
     name: 'mock-u2-choose',
     world: mock.choose,
     press: 'button-update-orbit',
+    choose: 'version-newest',
     part: '[role=dialog]',
     ready: '[data-test^="update-back-"]',
   },

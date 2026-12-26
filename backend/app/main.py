@@ -50,6 +50,8 @@ from app.core.state import Core, install
 from app.editions import EDITIONS
 from app.fleet.card import router as card_router
 from app.fleet.router import router as fleet_router
+from app.github.app import GitHubApp
+from app.github.lists import router as repos_router
 from app.mcp import book
 from app.mcp.server import PATH as MCP_PATH
 from app.mcp.server import build as build_mcp
@@ -113,6 +115,8 @@ def create_app(
         redis=redis,
         comms=comms,
         ops=OpsRepo(settings.ops_repo, ops_places or OpsPlaces()),
+        # DM-235: the option `github` on -- the Panel reads GitHub by its app
+        github=GitHubApp(settings.github_app_id) if settings.github_app else None,
     )
     head = script_head()
     # DM-249: the Panel's /mcp -- one per application: its session manager
@@ -198,6 +202,7 @@ def create_app(
     app.include_router(agent_router)
     app.include_router(fleet_router)
     app.include_router(card_router)  # DM-323
+    app.include_router(repos_router)  # DM-235
     app.include_router(runs_router)
     app.include_router(passport_router)
     # DM-249: exactly /mcp, every method, no redirect of a trailing slash (an

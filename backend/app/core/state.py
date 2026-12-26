@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.access.comms import CommsClient
 from app.config import Settings
+from app.github.app import GitHubApp
 from app.ops.repo import OpsRepo
 
 
@@ -33,6 +34,8 @@ class Core:
     ops: OpsRepo
     # DM-246: wakes the passports' background work after a change
     wake: asyncio.Event = field(default_factory=asyncio.Event)
+    # DM-235: the Panel's GitHub app; None -- the option `github` is off
+    github: GitHubApp | None = None
     # DM-249: wakes the round of comms' book (``app.mcp.book``) after a change
     # of the grant ``mcp`` or of an account -- set once the change committed
     book: asyncio.Event = field(default_factory=asyncio.Event)

@@ -113,6 +113,16 @@
     "all_rights": "every right",
     "appoint_open": "Choose a person"
   },
+  "repos": {
+    "heading": "Repositories",
+    "lead": "The project’s servers and the Panel read only these. The Panel’s owner changes the list.",
+    "product": "the product",
+    "remove": "Remove",
+    "remove_title": "Remove {repo}?",
+    "remove_why": "The project's servers will not be able to update from it.",
+    "add": "Add",
+    "placeholder": "owner/name"
+  },
   "invites": {
     "heading": "Invite a person",
     "none": "No invites.",
@@ -1466,6 +1476,8 @@
     "title": "Update {name}",
     "going_title": "Updating {name} to {to}",
     "newest": "the newest",
+    "newest_release": "the newest release",
+    "release": "a release",
     "now": "on the server now",
     "part_now": "On the server now · comes with {product}",
     "branch": "Newest on {branch}",
@@ -1477,6 +1489,11 @@
     "keep": "Keep {name} {version}",
     "part_only": "Only {name} changes. {product} and every other part stay as they are.",
     "go": "Update to {version}",
+    "go_back": "Go back to {version}",
+    "older": "Older than what runs now",
+    "no_app": "The Panel’s GitHub app is not on {repo}",
+    "no_app_who": "The owner of {account} installs it. Below: the versions the server last fetched.",
+    "no_app_link": "Install on GitHub",
     "go_part": "Update {name} to {version}",
     "hide": "Hide",
     "step_now": "now",

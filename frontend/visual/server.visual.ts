@@ -51,6 +51,7 @@ for (const screen of SERVER_SCREENS) {
     await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => undefined)
     if (screen.press) {
       await page.locator(`[data-test="${screen.press}"]`).first().click()
+      if (screen.choose) await page.locator(`[data-test="${screen.choose}"]`).first().click()
       if (screen.ready) await page.locator(screen.ready).first().waitFor()
       await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => undefined)
     }

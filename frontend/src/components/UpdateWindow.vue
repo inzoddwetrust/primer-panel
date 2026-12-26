@@ -9,6 +9,11 @@
 // the same window shows the update going -- its steps in words -- and may be
 // hidden: the card shows how far it is. `product.ref`, "Change" and a
 // separate "Apply" are never shown.
+// Changed by DM-235: each row with its moment (a release -- its tag set; what
+// runs -- its commit made; the branch -- its newest commit); the row chosen
+// first is the choices' (`chosen`); a release older than what runs is said
+// in yellow and its button is "Go back to"; with no app of the Panel on the
+// repository, who installs it and the link, the server's versions below.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useApi } from '../api/client'
@@ -25,7 +30,7 @@ import {
   type Going,
 } from '../updates'
 import { stepWord } from '../words'
-import { length } from '../when'
+import { dayAndTime, length } from '../when'
 import { codeText } from '../codes'
 
 const props = defineProps<{
@@ -41,15 +46,17 @@ const props = defineProps<{
   error: unknown
   // a press of Update going -- the button waits
   starting: boolean
+  // DM-235: the Panel's GitHub app is not on the repository -- who installs it
+  install?: { repo: string; account: string; url: string } | null
 }>()
 const emit = defineEmits<{ close: []; go: [{ version: string; keep: string[] }] }>()
 const { t, locale } = useI18n()
 const api = useApi()
 
-const chosen = ref(
-  props.choices.find((c) => c.note === 'newest')?.value ?? props.choices[0]?.value ?? '',
-)
+const chosen = ref(props.choices.find((c) => c.chosen)?.value ?? props.choices[0]?.value ?? '')
 const current = computed(() => props.choices.find((c) => c.note === 'current')?.value ?? null)
+// DM-235: the chosen release is older code than what runs
+const back = computed(() => props.choices.find((c) => c.value === chosen.value)?.older === true)
 
 // --- what comes with the version: its `declared`, asked for here ---------------
 const READ_AGAIN_MS = 5000
@@ -119,12 +126,19 @@ function go(): void {
 }
 
 function noteOf(choice: Choice): string {
-  if (choice.note === 'newest') return t('update.newest')
+  const at = choice.at ? ` · ${dayAndTime(choice.at, t, locale.value)}` : ''
+  if (choice.note === 'newest') {
+    if (props.kind === 'part') return t('update.newest')
+    // DM-235: with no dates a release against a commit is not called newer
+    return (choice.older === null ? t('update.release') : t('update.newest_release')) + at
+  }
   if (choice.note === 'current') {
     return props.kind === 'part'
       ? t('update.part_now', { product: props.product })
-      : t('update.now')
+      : t('update.now') + at
   }
+  // DM-235: the branch's newest commit, as the repository has it now
+  if (choice.commit) return `${choice.commit}${at}`
   // the box's mirror holds newer code of the branch than runs (DM-238)
   return choice.fresh ? t('comp.product.behind') : t('update.branch_note')
 }
@@ -203,6 +217,15 @@ const title = computed(() =>
       </div>
     </template>
     <div v-else class="mb">
+      <div v-if="install" class="ybox" role="alert" data-test="update-install">
+        <b>{{ t('update.no_app', { repo: install.repo }) }}</b>
+        <p>{{ t('update.no_app_who', { account: install.account }) }}</p>
+        <p>
+          <a :href="install.url" target="_blank" rel="noopener noreferrer">{{
+            t('update.no_app_link')
+          }}</a>
+        </p>
+      </div>
       <div v-if="choices.length" class="vlist" role="radiogroup">
         <label
           v-for="choice in choices"
@@ -218,6 +241,9 @@ const title = computed(() =>
         </label>
       </div>
       <p v-else class="fine" data-test="update-no-versions">{{ t('update.no_versions') }}</p>
+      <div v-if="back" class="ybox" data-test="update-older">
+        <b>{{ t('update.older') }}</b>
+      </div>
 
       <!-- DM-380: a branch read anew -- what comes is of its last reading while
            it goes; one that did not go says why; the new one -- no mark -->
@@ -302,7 +328,9 @@ const title = computed(() =>
           {{
             kind === 'part'
               ? t('update.go_part', { name: subject, version: chosen })
-              : t('update.go', { version: chosen })
+              : back
+                ? t('update.go_back', { version: chosen })
+                : t('update.go', { version: chosen })
           }}
         </button>
       </template>

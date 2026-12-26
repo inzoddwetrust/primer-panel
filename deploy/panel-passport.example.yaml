@@ -37,6 +37,14 @@ languages: [en, ru]              # English and Russian, as primer.yaml
 default_language: en
 
 options: [telegram, login, oauth]  # all required by the Panel (options_required)
+# DM-235: the option `github` -- the Panel reads the repositories of its
+# projects through its own GitHub app, read only. Not required: without it the
+# Panel reads GitHub with no key, as before. To turn it on: `github` into the
+# list above, `GITHUB_APP_ID: "<the app's number>"` into params.primer-panel,
+# and its private key (the .pem GitHub gave, whole) into asked.primer-panel:
+#     GITHUB_APP_KEY: |
+#       <-----BEGIN RSA PRIVATE KEY----- ... the app's private key ...>
+#       <-----END RSA PRIVATE KEY----->
 
 access:
   mode: deploy-keys                # the machine mints a key per repository and waits for it in GitHub

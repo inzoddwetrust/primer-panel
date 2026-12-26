@@ -313,10 +313,23 @@ describe('DM-323', () => {
       'components/McpGrants.vue': 'a list of switches, each change one click',
       'views/ServerView.vue': 'the choice of a product command; its arguments are a window',
     }
+    // Changed by DM-235, by the dispatcher's word 26.12: the repositories of
+    // a project -- one name typed beside its list, on the page (the owner's
+    // picture); exactly the form and the field of that block, and no other
+    // tag of the page outside a window
+    const exactly: Record<string, string[]> = {
+      'views/ProjectView.vue': ['views/ProjectView.vue: form', 'views/ProjectView.vue: input'],
+    }
     const found = vueFiles(SRC).flatMap((path) =>
       outside(readFileSync(path, 'utf-8')).map((tag) => `${relative(SRC, path)}: ${tag}`),
     )
-    expect(found.filter((hit) => !(hit.split(':')[0]! in allowed))).toEqual([])
+    const fileOf = (hit: string) => hit.split(':')[0]!
+    expect(found.filter((hit) => !(fileOf(hit) in allowed) && !(fileOf(hit) in exactly))).toEqual(
+      [],
+    )
+    for (const [file, tags] of Object.entries(exactly)) {
+      expect(found.filter((hit) => fileOf(hit) === file)).toEqual(tags)
+    }
     // SecretsBox is used in a window or on the new server's page alone
     for (const path of vueFiles(SRC)) {
       const name = relative(SRC, path)

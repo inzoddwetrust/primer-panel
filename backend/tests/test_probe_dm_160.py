@@ -52,14 +52,16 @@ def test_probe_DM_160_comms_is_the_panel_s_dependency() -> None:
     by the dispatcher's word 23.12: the lock is comms v4.6.1 (the door's
     consent from Chrome; no migration since v4.6.0). Changed by DM-398, by
     the dispatcher's word 24.12: the lock is comms v4.6.2 ("Allow" pressed
-    twice keeps the connection; no migration since v4.6.0)."""
+    twice keeps the connection; no migration since v4.6.0). Changed by DM-235,
+    by the dispatcher's word 26.12: the option github, the Panel's GitHub app,
+    not required."""
     product = _product()
     comms = product.dependencies["comms"]
     assert comms.repo == "git@github.com:aivis-one/comms.git"
     assert comms.version == ">=4.3,<5"
     assert dict(comms.data) == {"profile": "comms-profile"}
     assert list(product.editions["core"].services) == ["comms"]
-    assert list(product.options) == ["telegram", "login", "oauth"]
+    assert list(product.options) == ["telegram", "login", "oauth", "github"]
     assert list(product.options_required) == ["telegram", "login", "oauth"]
     seams = {k: v.from_ for k, v in product.env.items() if isinstance(v, Seam)}
     assert seams == {"COMMS_API_URL": "comms", "COMMS_SERVICE_TOKEN": "comms"}
