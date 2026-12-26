@@ -14,7 +14,6 @@ through -- before the cache, before GitHub: a repository not in the list is
 not asked of GitHub and not read from the cache another project filled.
 """
 
-import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
@@ -28,6 +27,7 @@ from app.audit.models import ActorKind
 from app.audit.service import record
 from app.core.errors import ErrorClass, PanelError
 from app.core.state import Core
+from app.github.names import github_of as github_of
 from app.projects.models import Project, ProjectRepo
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/repos")
@@ -35,19 +35,9 @@ router = APIRouter(prefix="/api/v1/projects/{project_id}/repos")
 Reads = Annotated[Scope, Depends(ProjectRead())]
 OwnerWrites = Annotated[Scope, Depends(ProjectWrite(superadmin_only=True))]
 
-GITHUB = re.compile(
-    r"^(?:git@github\.com:|https://github\.com/|ssh://git@(?:ssh\.)?github\.com(?::\d+)?/)"
-    r"(?P<owner>[A-Za-z0-9_.-]+)/(?P<repo>[A-Za-z0-9_.-]+?)(?:\.git)?/?$"
-)
 NAME = r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
 CACHE = "github:tags:"
 """The prefix of the readings of a repository kept in Redis (``app.fleet.card``)."""
-
-
-def github_of(repo: str) -> str | None:
-    """``<owner>/<repo>`` of a repository of GitHub, or ``None``."""
-    found = GITHUB.match(repo.strip())
-    return None if found is None else f"{found['owner']}/{found['repo']}"
 
 
 class RepoIn(BaseModel):

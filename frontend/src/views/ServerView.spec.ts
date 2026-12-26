@@ -317,6 +317,45 @@ function ids(wrapper: VueWrapper, group: string): string[] {
 }
 
 describe('a server’s card', () => {
+  // DM-235, delivery 2a, item 6: the tile's "… is out" on a server that runs
+  // a commit -- by the dates of the commits, the window's data; no dates --
+  // no release called out; on a tag -- as before, by the versions
+  it('test_probe_DM_235_the_tile_says_out_by_the_commits_dates', async () => {
+    const dated = (committed: string) => ({
+      tags: ['v1.2.0', 'v1.1.0'],
+      live: true,
+      said: null,
+      dated: { 'v1.2.0': { tagged_at: '2026-12-26T10:00:00Z', committed_at: committed } },
+      running: '2026-12-20T10:00:00Z',
+      head: null,
+    })
+    const out = async (tags: unknown, server: unknown = components('test')) => {
+      const extra = tags === undefined ? {} : { 'GET /api/v1/servers/s1/tags': tags }
+      const { wrapper } = await card(server, extra)
+      const said = wrapper.find('[data-test="product-newer"]')
+      return said.exists() ? said.text() : null
+    }
+    // a commit: its code newer -- out; older -- not; no dates -- not
+    expect(await out(dated('2026-12-22T10:00:00Z'))).toBe('v1.2.0 is out')
+    expect(await out(dated('2026-12-18T10:00:00Z'))).toBeNull()
+    expect(await out({ tags: ['v1.2.0'], live: true, said: null })).toBeNull()
+    expect(await out(undefined)).toBeNull()
+    // and with no dates not "up to date" either: only when it was installed
+    const { wrapper } = await card(components('test'))
+    expect(wrapper.find('[data-test="product-up-to-date"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="product-installed"]').exists()).toBe(true)
+    // a tag: by the versions, as before (the mirror's v1.2.0 above v1.1.0)
+    const onTag = components('test')
+    const tagged = {
+      ...onTag,
+      components: {
+        ...onTag.components,
+        product: { ...onTag.components.product, release: 'v1.1.0', ref: 'v1.1.0', kind: 'tag' },
+      },
+    }
+    expect(await out(undefined, tagged)).toBe('v1.2.0 is out')
+  })
+
   // DM-235, delivery 2, row 7: the Panel's GitHub app not on the repository --
   // said which repository and whose account installs it, with its link; the
   // versions below are the box's mirror's, as before the app

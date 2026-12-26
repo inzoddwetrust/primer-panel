@@ -1517,6 +1517,7 @@
     "add_setting": "Add the setting",
     "open_more": "Update…",
     "installed": "installed {when}",
+    "installed_alone": "Installed {when}",
     "part_ahead": "On a test server a part can go ahead of the product.",
     "part_follows": "When a release of {product} brings this version or a newer one, {name} simply follows {product} again.",
     "going_plain": "Updating {name}",

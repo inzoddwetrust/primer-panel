@@ -51,7 +51,7 @@ def test_the_migrated_schema_is_the_models(migrated_db: str) -> None:
     # test server; changed by DM-249: the grant mcp, a command's way, a
     # person's version in comms; changed by DM-377: a key-look beside a run, a
     # command nobody started
-    assert script_head() == "0017"  # changed by DM-235: the projects' lists
+    assert script_head() == "0018"  # changed by DM-235: the lists; the trail kept
     assert _differences(migrated_db) == []
 
 
@@ -68,9 +68,10 @@ def test_the_migrations_go_down_and_up_again(migrated_db: str) -> None:
     assert query_scalar(migrated_db, "SELECT to_regproc('audit_append_only')") is None
     command.upgrade(alembic_config(), "head")
     assert (
-        query_scalar(migrated_db, "SELECT version_num FROM alembic_version") == "0017"
+        query_scalar(migrated_db, "SELECT version_num FROM alembic_version") == "0018"
     )  # changed by DM-325: the head is the auto-update; by DM-249: /mcp; by
-    # DM-235: the lists of the projects' repositories
+    # DM-235: the lists of the projects' repositories; the trail of a
+    # deleted project kept (0018)
     assert _differences(migrated_db) == []
 
 

@@ -43,6 +43,7 @@ from app.access.permissions import (
     effective,
     parse_permissions,
 )
+from app.access.projects import checked_repo, checked_slug, made
 from app.access.rules import NOT_FOUND, Scope
 from app.audit.models import ActorKind
 from app.audit.service import record
@@ -178,12 +179,12 @@ async def cascade(
 async def create_project(
     session: AsyncSession, actor: Actor, slug: str, name: str, kind: str, repo: str
 ) -> Project:
-    taken = await session.scalar(select(Project.id).where(Project.slug == slug))
-    if taken is not None:
-        raise PanelError(ErrorClass.CONFLICT, f"The project {slug} exists")
-    project = Project(slug=slug, name=name, kind=kind, repo=repo)
-    session.add(project)
-    await session.flush()
+    # changed by DM-235 (delivery 2a): the repository is GitHub's; a short
+    # name taken -- said at its field, with the project that holds it, also
+    # when another maker came first between the check and the write
+    checked_repo(repo)
+    await checked_slug(session, slug)
+    project = await made(session, slug, name, kind, repo)
     record(
         session,
         actor_kind=ActorKind.USER,

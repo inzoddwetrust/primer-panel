@@ -59,6 +59,39 @@ export function newerOf(product: Product, tags: readonly string[]): string | nul
   return newest === running ? null : newest
 }
 
+// The tile's "… is out" (DM-235, delivery 2a): on a tag -- as before, by the
+// versions; on a commit -- a release is out only when its commit is newer
+// than the one that runs, by the dates of the commits (the window's data);
+// with no dates no release is called out.
+export function outOf(
+  product: Product,
+  tags: readonly string[],
+  dates: Dates | null,
+): string | null {
+  const running = runningOf(product)
+  if (running === null || TAG.test(running)) return newerOf(product, tags)
+  const [newest] = newestFirst(tags)
+  const made = newest === undefined ? undefined : dates?.tags[newest]?.committed_at
+  const runs = dates?.running
+  if (!made || !runs) return null
+  return Date.parse(made) > Date.parse(runs) ? (newest ?? null) : null
+}
+
+// Whether the tile may say "Up to date" (DM-235, delivery 2a): on a commit
+// with a release out and no dates the Panel does not know -- neither "out"
+// nor "up to date", only when it was installed.
+export function comparedOf(
+  product: Product,
+  tags: readonly string[],
+  dates: Dates | null,
+): boolean {
+  const running = runningOf(product)
+  if (running === null || TAG.test(running)) return true
+  const [newest] = newestFirst(tags)
+  if (newest === undefined) return true
+  return Boolean(dates?.tags[newest]?.committed_at && dates?.running)
+}
+
 // The rows of the product's window: the newest, the one that runs, and on a
 // test server the newest of its branch (mock-up "Update 2").
 // Changed by DM-235 (the owner found it on 21.12): no going back unsaid. On a

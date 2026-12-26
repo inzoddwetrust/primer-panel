@@ -26,6 +26,9 @@ const props = defineProps<{
   since: string | null
   mayUpdate: boolean
   mayRollBack: boolean
+  // DM-235 (delivery 2a): false -- a commit runs and the releases' dates are
+  // not known: neither "out" nor "up to date", only when it was installed
+  compared?: boolean
   ai: () => Promise<string>
 }>()
 const emit = defineEmits<{
@@ -99,6 +102,9 @@ const look = computed(() => {
         }}</span>
         <span v-else-if="newer" class="say ac" data-test="product-newer">{{
           t('update.is_out', { version: newer })
+        }}</span>
+        <span v-else-if="compared === false" class="say" data-test="product-installed">{{
+          since ? t('update.installed_alone', { when: since }) : ''
         }}</span>
         <span v-else class="say" data-test="product-up-to-date"
           >{{ t('update.up_to_date')

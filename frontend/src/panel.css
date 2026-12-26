@@ -190,9 +190,12 @@
   border-radius: 9px;
 }
 /* a switch: a right on or off (DM-249) */
-.p input.sw {
+/* changed by DM-235: a switch is a checkbox -- the rule of the checkboxes
+   (20x20, below) came later with the same weight and made it a circle; the
+   type in the selector puts the switch above it */
+.p input.sw[type='checkbox'] {
   appearance: none;
-  flex: none;
+  flex: 0 0 36px;
   position: relative;
   width: 36px;
   height: 20px;
@@ -202,7 +205,7 @@
   cursor: pointer;
   transition: background 0.15s;
 }
-.p input.sw::after {
+.p input.sw[type='checkbox']::after {
   content: '';
   position: absolute;
   top: 2px;
@@ -213,17 +216,17 @@
   background: var(--hi);
   transition: transform 0.15s;
 }
-.p input.sw:checked {
+.p input.sw[type='checkbox']:checked {
   background: var(--ac);
 }
-.p input.sw:checked::after {
+.p input.sw[type='checkbox']:checked::after {
   transform: translateX(16px);
 }
-.p input.sw:disabled {
+.p input.sw[type='checkbox']:disabled {
   opacity: 0.55;
   cursor: default;
 }
-.p input.sw:focus-visible {
+.p input.sw[type='checkbox']:focus-visible {
   outline: 2px solid var(--ac);
   outline-offset: 2px;
 }

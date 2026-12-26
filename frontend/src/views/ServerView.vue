@@ -66,7 +66,8 @@ import { unanswered } from '../restart'
 import { STREAM, type KeyWait, type Line, type RunPage, type StreamSource } from '../run'
 import { useRuntimeConfig } from '../config-key'
 import {
-  newerOf,
+  outOf,
+  comparedOf,
   partChoices,
   productChoices,
   type Dates,
@@ -673,6 +674,8 @@ onMounted(async () => {
   if (mayVerb('verb')) void loadVerbs()
   if (head.value) void loadBranch()
   if (head.value) void loadHeads()
+  // DM-235 (delivery 2a): the tile's "… is out" -- by the repository's dates
+  if (head.value?.components?.product) void loadTags()
   // changed by FIX DM-344: the window "Apply on the server" never opens by
   // itself -- a passport saved and not applied is the strip's to say; an
   // apply or an update the database holds as queued or going is followed
@@ -733,7 +736,27 @@ const mirrorTags = computed(() => {
   const remote = product.value?.remote
   return remote && !('unmeasured' in remote) ? remote.tags.map((tag) => tag.tag) : []
 })
-const newer = computed(() => (product.value ? newerOf(product.value, mirrorTags.value) : null))
+// changed by DM-235 (delivery 2a): the tile's "… is out" -- the repository's
+// versions and dates where the Panel read them (the window's data), else
+// the box's mirror; on a commit with no dates no release is called out
+const liveTags = computed(() =>
+  tags.value?.live === true ? (tags.value.tags ?? []) : mirrorTags.value,
+)
+const dates = computed((): Dates | null =>
+  tags.value?.live === true && tags.value.dated
+    ? {
+        tags: tags.value.dated,
+        running: tags.value.running ?? null,
+        head: tags.value.head ?? null,
+      }
+    : null,
+)
+const newer = computed(() =>
+  product.value ? outOf(product.value, liveTags.value, dates.value) : null,
+)
+const compared = computed(() =>
+  product.value ? comparedOf(product.value, liveTags.value, dates.value) : true,
+)
 const parts = computed((): ServiceComponent[] => (known.value ? servicesOf(known.value) : []))
 const mayUpdate = computed(() => mayVerb('update') && head.value?.connected !== false)
 // the window: of the product (its stack) or of a part; null -- closed
@@ -766,22 +789,12 @@ async function openUpdate(kind: 'product' | 'part', stack: string): Promise<void
   }
   if (kind === 'product' && product.value) {
     await loadTags() // the repository's tags now; the mirror's when GitHub is silent
-    const live = tags.value?.live === true
-    const out = live ? (tags.value?.tags ?? []) : mirrorTags.value
     const onBranch = head.value?.role === 'test' ? branch.value : null
     // DM-235: the dates are the repository's, read through the Panel's app
-    const dates: Dates | null =
-      live && tags.value?.dated
-        ? {
-            tags: tags.value.dated,
-            running: tags.value.running ?? null,
-            head: tags.value.head ?? null,
-          }
-        : null
     updating.value = {
       kind,
       stack,
-      choices: productChoices(product.value, out, onBranch, dates),
+      choices: productChoices(product.value, liveTags.value, onBranch, dates.value),
       install: tags.value?.install ?? null,
     }
     return
@@ -1664,6 +1677,7 @@ function watchApply(): void {
             :name="productName"
             :running="runningOf(product)"
             :newer="newer"
+            :compared="compared"
             :going="going"
             :last="lastUpdate"
             :since="since"

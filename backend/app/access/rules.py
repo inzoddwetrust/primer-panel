@@ -159,12 +159,19 @@ class ProjectWrite(Rule):
     """A change in a project: the permission named, or the superadmin only."""
 
     def __init__(
-        self, permission: Permission | None = None, *, superadmin_only: bool = False
+        self,
+        permission: Permission | None = None,
+        *,
+        superadmin_only: bool = False,
+        archived: bool = False,
     ) -> None:
         if permission is None and not superadmin_only:
             raise ValueError("a write names its permission or is the superadmin's")
         self.permission = permission
         self.superadmin_only = superadmin_only
+        # DM-235 (delivery 2a): the deletion of a project goes on an archived
+        # one too; every other write refuses it
+        self.archived = archived
 
     async def __call__(
         self,
@@ -174,7 +181,7 @@ class ProjectWrite(Rule):
     ) -> Scope:
         scope = await _scope(session, actor, project_id, lock=True)
         _allowed(scope, self.permission, self.superadmin_only)
-        if scope.project.archived_at is not None:
+        if scope.project.archived_at is not None and not self.archived:
             raise PanelError(ErrorClass.CONFLICT, "The project is archived")
         return scope
 

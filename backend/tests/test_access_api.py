@@ -93,7 +93,13 @@ def test_an_invite_to_a_project_archived_since_is_refused(world: World) -> None:
 
 
 def test_only_the_superadmin_makes_projects_and_admins(world: World) -> None:
-    body = {"slug": "n", "name": "N", "kind": "service", "repo": "git@h:o/n.git"}
+    # changed by DM-235 (delivery 2a): a project's repository is GitHub's
+    body = {
+        "slug": "n",
+        "name": "N",
+        "kind": "service",
+        "repo": "git@github.com:o/n.git",
+    }
     world.call("admin_a", "POST", API + "/projects", body, expect=403)
     world.call("super", "POST", API + "/projects", body, expect=201)
     world.call("super", "POST", API + "/projects", body, expect=409)  # slug taken

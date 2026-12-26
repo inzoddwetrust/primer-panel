@@ -10,12 +10,14 @@ is the answer's.
 The keys here are made by the test or made up; none is anybody's."""
 # ruff: noqa: S608
 
+import asyncio
+import hashlib
 import json
 import logging
 import subprocess
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Coroutine, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -31,13 +33,19 @@ from pridem.stacks.declared import lacking
 from pridem.stacks.passport import load_passport
 from pridem.stacks.schema import Asked, Param, Product, load_primer_yaml
 from redis import Redis
+from sqlalchemy import text as sql
 
+import app.access.projects as projects_module
+import app.access.service as service_module
+import app.agent.connect as connect_module
 import app.fleet.card as card_module
 import app.github.app as github_app
+from app.agent.connect import RUNNING_PASSPORT, TOKEN_HEADER
+from app.core.database import make_engine
 from app.github.app import GitHubApp
 from app.github.lists import CACHE
 from app.ops.router import SecretIn
-from tests.conftest import alembic_config, execute, query_scalar, settings_for
+from tests.conftest import FRONTEND, alembic_config, execute, query_scalar, settings_for
 from tests.failing import inner_app
 from tests.ops import PASSPORT, SERVER, OpsSide
 from tests.people import World, work
@@ -46,6 +54,7 @@ from tests.test_key_wait import KEY, RUN, notice, waiting_run
 from tests.test_passport import put_field, put_secret, read
 from tests.test_passport import server as moved
 from tests.test_probe_dm_249 import Place, place  # noqa: F401 -- the fixture
+from tests.test_probe_dm_317 import NAME, RUNNING, running, token_in
 from tests.test_probe_dm_375 import _passport_with as passport_with
 from tests.test_replace import NEW_KEY, new_file, path
 from tests.test_replace import read as read_comms
@@ -945,3 +954,420 @@ def test_probe_DM_235_graphql_other_errors_keep_the_last(
         assert found["said"] == "github-down", body
         assert found["tags"] == ["v1.0.8", "v1.0.7"] and found["known_at"]
         assert found["install"] is None
+
+
+# --- delivery 2a: a project changed and deleted by the Panel's owner ----------
+
+P = "/api/v1/projects"
+
+
+def project_of(world: World, name: str) -> str:
+    return str(world.projects[name])
+
+
+def trail(world: World, action: str) -> list[dict[str, object]]:
+    rows = world.call("super", "GET", "/api/v1/audit", expect=200)
+    assert isinstance(rows, list)
+    return [row for row in rows if row["action"] == action]
+
+
+def rows_of(world: World, table: str, project: str) -> object:
+    return query_scalar(
+        world.url, f"SELECT count(*) FROM {table} WHERE project_id = '{project}'"
+    )
+
+
+def test_probe_DM_235_the_owner_changes_a_project(world: World) -> None:
+    """2a, item 1. A project with no server: its name, short name and
+    repository change; a new repository that was a row of the list leaves
+    it (the product's is no row); each change -- a line of the trail with
+    what was and what is; the same values again -- no line."""
+    world.project("fresh")
+    pid = project_of(world, "fresh")
+    repos = f"{P}/{pid}/repos"
+    world.call("super", "POST", repos, {"repo": "o/fresh-2"}, expect=200)
+    made = world.call("super", "PATCH", f"{P}/{pid}", {"name": "Fresh"}, expect=200)
+    assert isinstance(made, dict)
+    assert (made["name"], made["has_servers"]) == ("Fresh", False)
+    body = {"slug": "fresh-2", "repo": "git@github.com:O/Fresh-2.git"}
+    changed = world.call("super", "PATCH", f"{P}/{pid}", body, expect=200)
+    assert isinstance(changed, dict)
+    assert (changed["slug"], changed["repo"]) == ("fresh-2", body["repo"])
+    assert world.call("super", "GET", repos) == [{"repo": "O/Fresh-2", "product": True}]
+    world.call("super", "PATCH", f"{P}/{pid}", {"name": "Fresh"}, expect=200)
+    world.call("super", "PATCH", f"{P}/{pid}", {}, expect=422)
+    lines = [row["details"] for row in trail_of(world, pid, "project.change")]
+    assert lines == [
+        {"before": {"name": "FRESH"}, "after": {"name": "Fresh"}},
+        {
+            "before": {"slug": "fresh", "repo": "git@github.com:o/fresh.git"},
+            "after": {"slug": "fresh-2", "repo": "git@github.com:O/Fresh-2.git"},
+        },
+    ]
+
+
+def trail_of(world: World, project: str, action: str) -> list[dict[str, object]]:
+    rows = world.call("super", "GET", f"/api/v1/audit?project_id={project}")
+    assert isinstance(rows, list)
+    return [row for row in rows if row["action"] == action]
+
+
+def test_probe_DM_235_servers_close_the_short_name_and_repository(
+    world: World,
+) -> None:
+    """2a, item 1. A project with a row of servers -- a detached one too: its
+    short name and repository stay, said why at the field; its name still
+    changes; it says so (``has_servers``)."""
+    world.project("held")
+    pid = project_of(world, "held")
+    fleet_server(world, "held-test", "held", detached=True)
+    found = world.call("super", "GET", f"{P}/{pid}", expect=200)
+    assert isinstance(found, dict) and found["has_servers"] is True
+    for field_, value in (("slug", "held-2"), ("repo", "git@github.com:o/held-2.git")):
+        refused = world.call(
+            "super", "PATCH", f"{P}/{pid}", {field_: value}, expect=409
+        )
+        assert isinstance(refused, dict)
+        assert (refused["code"], refused["field"]) == ("project-has-servers", field_)
+    world.call("super", "PATCH", f"{P}/{pid}", {"name": "Held"}, expect=200)
+
+
+def test_probe_DM_235_the_owner_deletes_a_project(world: World) -> None:
+    """2a, item 2. A project with no server, archived even: the short name
+    typed again, it goes for good -- its people, invites, registration
+    tokens and list with it; its short name is free; the trail stays and is
+    read by its id; the deletion names what went and who."""
+    world.project("gone")
+    pid = project_of(world, "gone")
+    world.staff("super", "gone", "outsider", [])
+    world.invite("super", "gone", [])
+    world.call("super", "POST", f"{P}/{pid}/servers/running", expect=201)
+    world.call("super", "POST", f"{P}/{pid}/repos", {"repo": "o/gone-skin"}, expect=200)
+    world.call("super", "POST", f"{P}/{pid}/archive", expect=200)
+    tables = ("memberships", "invites", "registration_tokens", "project_repos")
+    assert all(rows_of(world, t, pid) for t in tables)
+    wrong = world.call("super", "DELETE", f"{P}/{pid}", {"confirm": "Gone"}, expect=422)
+    assert isinstance(wrong, dict) and wrong["code"] == "confirm-mismatch"
+    world.call("super", "DELETE", f"{P}/{pid}", {"confirm": "gone"}, expect=204)
+    assert [rows_of(world, t, pid) for t in tables] == [0, 0, 0, 0]
+    world.call("super", "GET", f"{P}/{pid}", expect=404)
+    world.call("super", "DELETE", f"{P}/{pid}", {"confirm": "gone"}, expect=404)
+    [deleted] = trail(world, "project.delete")
+    assert deleted["project_id"] == pid
+    assert deleted["actor_id"] == str(world.people["super"].id)
+    assert deleted["details"] == {
+        "slug": "gone",
+        "name": "GONE",
+        "kind": "product",
+        "repo": "git@github.com:o/gone.git",
+        "archived": True,
+    }
+    rows = world.call("super", "GET", f"/api/v1/audit?project_id={pid}")
+    assert isinstance(rows, list)
+    assert [row["action"] for row in rows][:1] == ["project.create"]
+    assert rows[-1]["action"] == "project.delete"
+    world.project("gone")  # the short name is free
+
+
+def test_probe_DM_235_a_project_with_servers_is_not_deleted(world: World) -> None:
+    """2a, item 2. A row of servers -- a detached one too: not deleted,
+    said why; nothing of it gone."""
+    world.project("kept")
+    pid = project_of(world, "kept")
+    fleet_server(world, "kept-test", "kept", detached=True)
+    world.invite("super", "kept", [])
+    refused = world.call(
+        "super", "DELETE", f"{P}/{pid}", {"confirm": "kept"}, expect=409
+    )
+    assert isinstance(refused, dict) and refused["code"] == "project-has-servers"
+    assert rows_of(world, "invites", pid) == 1
+    world.call("super", "GET", f"{P}/{pid}", expect=200)
+
+
+def test_probe_DM_235_only_the_owner_changes_or_deletes(world: World) -> None:
+    """2a, items 1-2. The project's admin, its member: 403; a person of
+    another project: 404; the owner's trail -- the owner's alone."""
+    world.project("own")
+    pid = project_of(world, "own")
+    world.staff("super", "own", "staff_a", ["seeds"])
+    for who, code in (("staff_a", 403), ("admin_a", 404)):
+        world.call(who, "PATCH", f"{P}/{pid}", {"name": "X"}, expect=code)
+        world.call(who, "DELETE", f"{P}/{pid}", {"confirm": "own"}, expect=code)
+    world.call("admin_a", "GET", "/api/v1/audit", expect=403)
+    world.call("admin_a", "GET", f"/api/v1/audit?project_id={pid}", expect=403)
+    assert world.call("super", "GET", f"{P}/{pid}", expect=200)
+
+
+def test_probe_DM_235_the_form_of_a_project(world: World) -> None:
+    """2a, item 4. The repository is an address of GitHub -- made or changed;
+    a short name taken -- said at its field with the project that holds it."""
+    world.project("mx")
+    world.call("super", "PATCH", f"{P}/{project_of(world, 'mx')}", {"name": "djmuxes"})
+    body = {
+        "slug": "new",
+        "name": "N",
+        "kind": "product",
+        "repo": "it@github.com:o/n.git",
+    }
+    refused = world.call("super", "POST", P, body, expect=422)
+    assert isinstance(refused, dict)
+    assert (refused["code"], refused["field"]) == ("repo-not-github", "repo")
+    taken = world.call(
+        "super",
+        "POST",
+        P,
+        {**body, "slug": "mx", "repo": "git@github.com:o/n.git"},
+        expect=409,
+    )
+    assert isinstance(taken, dict)
+    assert (taken["code"], taken["field"], taken["taken_by"]) == (
+        "slug-taken",
+        "slug",
+        "djmuxes",
+    )
+    assert taken["error"]["message"] == "mx is taken by djmuxes"
+    world.project("other")
+    pid = project_of(world, "other")
+    again = world.call("super", "PATCH", f"{P}/{pid}", {"slug": "mx"}, expect=409)
+    assert isinstance(again, dict) and again["taken_by"] == "djmuxes"
+    wrong = world.call(
+        "super", "PATCH", f"{P}/{pid}", {"repo": "https://gitlab.com/o/x"}, expect=422
+    )
+    assert isinstance(wrong, dict) and wrong["code"] == "repo-not-github"
+
+
+def test_probe_DM_235_a_short_name_taken_at_the_write(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2a, the dispatcher's 8. Another maker came first between the check and
+    the write (the check let it pass): the unique index refuses -- still
+    ``409 slug-taken`` with the holder, made or changed; never a 500."""
+    world.project("first")
+
+    async def passes(*_: object) -> None:
+        return None
+
+    monkeypatch.setattr(service_module, "checked_slug", passes)
+    monkeypatch.setattr(projects_module, "checked_slug", passes)
+    body = {
+        "slug": "first",
+        "name": "N",
+        "kind": "product",
+        "repo": "git@github.com:o/n.git",
+    }
+    made = world.call("super", "POST", P, body, expect=409)
+    assert isinstance(made, dict) and (made["code"], made["taken_by"]) == (
+        "slug-taken",
+        "FIRST",
+    )
+    world.project("second")
+    pid = project_of(world, "second")
+    changed = world.call("super", "PATCH", f"{P}/{pid}", {"slug": "first"}, expect=409)
+    assert isinstance(changed, dict) and changed["code"] == "slug-taken"
+
+
+# --- 2a: one order of locks, two connections -----------------------------------
+
+PAUSE_S = 0.6
+Asks = Callable[[httpx.AsyncClient], Coroutine[object, object, int]]
+"""A request of the tests, by its client: its status."""
+
+
+def both(
+    world: World,
+    first: Asks,
+    second: Asks,
+    held: asyncio.Event,
+) -> tuple[int, int]:
+    """``first`` until it holds its locks (``held``), then ``second``; both
+    answers' statuses -- a deadlock is a 500 (``40P01``), never hidden."""
+
+    async def run() -> tuple[int, int]:
+        transport = httpx.ASGITransport(app=world.client.app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://testserver"
+        ) as client:
+            one = asyncio.create_task(first(client))
+            await asyncio.wait_for(held.wait(), 10)
+            two = await second(client)
+            return await one, two
+
+    portal = world.client.portal
+    assert portal is not None
+    found = portal.call(asyncio.wait_for, run(), 30)
+    assert isinstance(found, tuple)
+    return found
+
+
+SAID: list[object] = []
+"""The codes the requests of ``request`` were answered with, in order."""
+
+
+def request(
+    world: World, method: str, path: str, body: object = None, who: str = "super"
+) -> Asks:
+    async def go(client: httpx.AsyncClient) -> int:
+        headers = {**world.people[who].headers, **FRONTEND}
+        answer = await client.request(method, path, json=body, headers=headers)
+        said = answer.json() if answer.content else None
+        SAID.append(said.get("code") if isinstance(said, dict) else None)
+        return answer.status_code
+
+    return go
+
+
+def paused(monkeypatch: pytest.MonkeyPatch, module: object, name: str) -> asyncio.Event:
+    """``module.name`` (async) waits a while before it runs: the request that
+    calls it holds its locks meanwhile; the event says it is there."""
+    real = getattr(module, name)
+    event = asyncio.Event()
+
+    async def slow(*args: object, **kwargs: object) -> object:
+        event.set()
+        await asyncio.sleep(PAUSE_S)
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(module, name, slow)
+    return event
+
+
+def test_probe_DM_235_a_connecting_box_holds_off_the_change(
+    ops_world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2a, locks. A box connecting holds its token (``running_passport``):
+    the deletion and the change of the repository answer 409
+    ``server-connecting`` at once -- never a wait that would let the box make
+    a server of the old repository; the box goes to its end (201); then the
+    project has a server -- 409 ``project-has-servers``."""
+    pid = project_of(ops_world, "a")
+    for at, second in enumerate(
+        (
+            request(ops_world, "DELETE", f"{P}/{pid}", {"confirm": "a"}),
+            request(
+                ops_world, "PATCH", f"{P}/{pid}", {"repo": "git@github.com:o/b2.git"}
+            ),
+        )
+    ):
+        token = token_in(running(ops_world))
+        text = RUNNING.replace(NAME, f"{NAME}-{at}")
+
+        async def connects(
+            client: httpx.AsyncClient, given: str = token, body: str = text
+        ) -> int:
+            answer = await client.post(
+                RUNNING_PASSPORT,
+                content=body.encode(),
+                headers={TOKEN_HEADER: given, "Content-Type": "application/yaml"},
+            )
+            return answer.status_code
+
+        held = paused(monkeypatch, connect_module, "secrets_key")
+        SAID.clear()
+        box, change = both(ops_world, connects, second, held)
+        assert (box, change, SAID) == (201, 409, ["server-connecting"])
+        monkeypatch.undo()
+    said = ops_world.call("super", "DELETE", f"{P}/{pid}", {"confirm": "a"}, expect=409)
+    assert isinstance(said, dict) and said["code"] == "project-has-servers"
+    found = ops_world.call("super", "GET", f"{P}/{pid}")
+    assert isinstance(found, dict) and found["repo"] == "git@github.com:o/a.git"
+
+
+def test_probe_DM_235_an_invite_accepted_beside_the_deletion(
+    ops_world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2a, locks. An invite accepted and the project deleted at once, both
+    ways: no deadlock. The deletion first -- the invite is gone (404); the
+    acceptance first -- its person goes with the project (204)."""
+    for order in ("delete-first", "accept-first"):
+        ops_world.project(f"race-{order}")
+        pid = project_of(ops_world, f"race-{order}")
+        token = ops_world.invite("super", f"race-{order}", [])
+        accept = request(
+            ops_world,
+            "POST",
+            "/api/v1/invites/accept",
+            {"token": token},
+            who="outsider",
+        )
+        delete_ = request(
+            ops_world, "DELETE", f"{P}/{pid}", {"confirm": f"race-{order}"}
+        )
+        if order == "delete-first":
+            held = paused(monkeypatch, projects_module, "_no_box_connecting")
+            deleted, accepted = both(ops_world, delete_, accept, held)
+            assert (deleted, accepted) == (204, 404)
+        else:
+            accepted, deleted = accepted_first(ops_world, token, accept, delete_)
+            assert (accepted, deleted) == (201, 204)
+            assert rows_of(ops_world, "memberships", pid) == 0
+        monkeypatch.undo()
+
+
+def accepted_first(
+    world: World,
+    token: str,
+    accept: Asks,
+    delete_: Asks,
+) -> tuple[int, int]:
+    """The acceptance holds the project's row first: a third connection holds
+    the invite's row, so the acceptance -- the project's row taken, as it
+    takes it first -- waits there; the deletion comes and waits for the
+    project's row; the invite let go -- both end."""
+    digest = hashlib.sha256(token.encode()).hexdigest()
+
+    async def run() -> tuple[int, int]:
+        engine = make_engine(world.url)
+        transport = httpx.ASGITransport(app=world.client.app)
+        try:
+            async with (
+                engine.connect() as gate,
+                httpx.AsyncClient(
+                    transport=transport, base_url="http://testserver"
+                ) as client,
+            ):
+                await gate.begin()
+                await gate.execute(
+                    sql(
+                        "SELECT id FROM invites "
+                        f"WHERE token_hash = '{digest}' FOR UPDATE"
+                    )
+                )
+                one = asyncio.create_task(accept(client))
+                await asyncio.sleep(PAUSE_S)
+                two = asyncio.create_task(delete_(client))
+                await asyncio.sleep(PAUSE_S)
+                await gate.rollback()
+                return await one, await two
+        finally:
+            await engine.dispose()
+
+    portal = world.client.portal
+    assert portal is not None
+    found = portal.call(asyncio.wait_for, run(), 30)
+    assert isinstance(found, tuple)
+    return found
+
+
+def test_probe_DM_235_a_token_issued_beside_the_deletion(
+    ops_world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2a, locks. A token of a running server issued and the project deleted
+    at once, both ways: no deadlock. The deletion first -- the issue finds no
+    project (404); the issue first -- its token goes with the project."""
+    for order in ("delete-first", "issue-first"):
+        ops_world.project(f"tok-{order}")
+        pid = project_of(ops_world, f"tok-{order}")
+        issue = request(ops_world, "POST", f"{P}/{pid}/servers/running")
+        delete_ = request(
+            ops_world, "DELETE", f"{P}/{pid}", {"confirm": f"tok-{order}"}
+        )
+        if order == "delete-first":
+            held = paused(monkeypatch, projects_module, "_no_box_connecting")
+            deleted, issued = both(ops_world, delete_, issue, held)
+            assert (deleted, issued) == (204, 404)
+        else:
+            held = paused(monkeypatch, connect_module, "known")
+            issued, deleted = both(ops_world, issue, delete_, held)
+            assert (issued, deleted) == (201, 204)
+            assert rows_of(ops_world, "registration_tokens", pid) == 0
+        monkeypatch.undo()

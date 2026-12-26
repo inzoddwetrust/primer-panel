@@ -93,6 +93,14 @@ def _foreign_cases(w: World) -> dict[tuple[str, str], list[Request]]:
         ("POST", "/invites/accept"): [
             ("POST", "/invites/accept", {"token": "not-a-token-of-any-invite"})
         ],
+        # Added by DM-235 (delivery 2a), by the dispatcher's word: the project
+        # changed and deleted by the Panel's owner
+        ("PATCH", "/projects/{project_id}"): [
+            ("PATCH", f"/projects/{b}", {"name": "X"})
+        ],
+        ("DELETE", "/projects/{project_id}"): [
+            ("DELETE", f"/projects/{b}", {"confirm": "b"})
+        ],
     }
 
 
@@ -109,6 +117,9 @@ def _no_object_cases(w: World) -> dict[tuple[str, str], tuple[str, str, object, 
         # Added by DM-152: the closed list of permissions, no object.
         ("GET", "/permissions"): ("GET", "/permissions", None, 200),
         ("GET", "/projects"): ("GET", "/projects", None, 200),
+        # Added by DM-235 (delivery 2a), by the dispatcher's word: the trail
+        # of the Panel's owner
+        ("GET", "/audit"): ("GET", "/audit", None, 403),
         ("POST", "/projects"): ("POST", "/projects", project, 403),
         ("GET", "/users"): ("GET", "/users", None, 403),
         ("GET", "/panel-grants"): ("GET", "/panel-grants", None, 403),
@@ -160,6 +171,8 @@ def test_probe_DM_149_foreign_object_is_not_found_on_every_route(world: World) -
     nothing at all. Routes with no object of a project show nothing of B.
 
     Changed by DM-152: the list of permissions is a route with no object.
+    Changed by DM-235, by the dispatcher's word 26.12: the project changed and
+    deleted (PATCH, DELETE of a project), the owner's trail (GET /audit).
     """
     cases = _foreign_cases(world)
     no_object = _no_object_cases(world)
@@ -381,6 +394,9 @@ def _superadmin_rows(url: str) -> object:
 def test_probe_DM_149_superadmin_is_exactly_the_passport_id(
     world: World, migrated_db: str, redis_url: str
 ) -> None:
+    """Changed by DM-235, by the dispatcher's word 26.12: a project's
+    repository is an address of GitHub -- the projects made here name one, so
+    a refusal stays the refusal of the right, never of the form."""
     old, new = world.people["super"], world.people["admin_a"]
     b = world.projects["b"]
     for who, mark in (("super", True), ("admin_a", False)):
@@ -398,7 +414,12 @@ def test_probe_DM_149_superadmin_is_exactly_the_passport_id(
         assert (
             client.get(f"/api/v1/projects/{b}", headers=new.headers).status_code == 200
         )
-        body = {"slug": "n", "name": "N", "kind": "product", "repo": "r"}
+        body = {
+            "slug": "n",
+            "name": "N",
+            "kind": "product",
+            "repo": "git@github.com:o/n.git",
+        }
         assert (
             client.post("/api/v1/projects", json=body, headers=new.headers).status_code
             == 201
@@ -408,7 +429,12 @@ def test_probe_DM_149_superadmin_is_exactly_the_passport_id(
         assert (
             client.get(f"/api/v1/projects/{b}", headers=old.headers).status_code == 404
         )
-        body = {"slug": "m", "name": "M", "kind": "product", "repo": "r"}
+        body = {
+            "slug": "m",
+            "name": "M",
+            "kind": "product",
+            "repo": "git@github.com:o/n.git",
+        }
         assert (
             client.post("/api/v1/projects", json=body, headers=old.headers).status_code
             == 403

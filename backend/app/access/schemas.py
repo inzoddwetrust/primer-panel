@@ -37,6 +37,23 @@ class ProjectIn(Body):
     repo: str = Field(min_length=1, max_length=300, pattern=r"^\S+$")
 
 
+class ProjectChangeIn(Body):
+    """DM-235 (delivery 2a): what the Panel's owner changes of a project --
+    its name always; its short name and repository while it has no server."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    slug: str | None = Field(default=None, pattern=SLUG)
+    repo: str | None = Field(
+        default=None, min_length=1, max_length=300, pattern=r"^\S+$"
+    )
+
+
+class ProjectDeleteIn(Body):
+    """DM-235 (delivery 2a): the project's short name, typed again."""
+
+    confirm: str = Field(min_length=1, max_length=63)
+
+
 class PermissionsIn(Body):
     permissions: list[Permission]
 
@@ -75,6 +92,9 @@ class ProjectOut(Answer):
     repo: str
     created_at: datetime
     archived_at: datetime | None
+    # DM-235 (delivery 2a): the project has a row of servers, a detached one
+    # too -- its short name and repository stay, it is not deleted
+    has_servers: bool
 
 
 class UserOut(Answer):

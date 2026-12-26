@@ -14,7 +14,7 @@ from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.access import service
+from app.access import projects, service
 from app.access.actor import Actor
 from app.access.models import Invite, Membership, PanelGrant, User
 from app.access.permissions import Permission, canonical, effective
@@ -39,6 +39,8 @@ from app.access.schemas import (
     PermissionsIn,
     PermissionsOut,
     ProjectAccessOut,
+    ProjectChangeIn,
+    ProjectDeleteIn,
     ProjectIn,
     ProjectOut,
     UserOut,
@@ -49,7 +51,7 @@ from app.core.database import get_db_reader, get_db_session
 from app.core.ratelimit import rate_limit
 from app.core.state import Core, get_core, get_redis, get_settings
 from app.ops.repo import store_name
-from app.projects.models import Project
+from app.projects.models import Project, Server
 
 router = APIRouter(prefix="/api/v1")
 
@@ -64,6 +66,36 @@ MemberReads = Annotated[Scope, Depends(ProjectRead())]
 PeopleReads = Annotated[Scope, Depends(ProjectRead(Permission.PEOPLE))]
 PeopleWrites = Annotated[Scope, Depends(ProjectWrite(Permission.PEOPLE))]
 SuperadminWrites = Annotated[Scope, Depends(ProjectWrite(superadmin_only=True))]
+
+
+def _project_out(project: Project, has_servers: bool) -> ProjectOut:
+    return ProjectOut(
+        id=project.id,
+        slug=project.slug,
+        name=project.name,
+        kind=project.kind,
+        repo=project.repo,
+        created_at=project.created_at,
+        archived_at=project.archived_at,
+        has_servers=has_servers,
+    )
+
+
+async def _with_servers(session: AsyncSession, ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """Of ``ids``, the projects with a row of servers -- a detached one too."""
+    if not ids:
+        return set()
+    rows = await session.scalars(
+        select(Server.project_id).where(Server.project_id.in_(ids)).distinct()
+    )
+    return set(rows)
+
+
+async def _out(session: AsyncSession, project: Project) -> ProjectOut:
+    """A project as the API answers it (DM-235: with ``has_servers``)."""
+    return _project_out(
+        project, project.id in await _with_servers(session, [project.id])
+    )
 
 
 async def _members(session: AsyncSession, project_id: uuid.UUID) -> list[MemberOut]:
@@ -107,7 +139,7 @@ async def me(
     )
     projects = [
         ProjectAccessOut(
-            project=ProjectOut.model_validate(project),
+            project=await _out(session, project),
             is_admin=membership.is_admin,
             permissions=canonical(
                 effective(
@@ -146,7 +178,9 @@ async def list_projects(actor: AsAnyone, session: Reader) -> list[ProjectOut]:
         query = query.join(Membership, Membership.project_id == Project.id).where(
             Membership.user_id == actor.user_id, Membership.revoked_at.is_(None)
         )
-    return [ProjectOut.model_validate(p) for p in await session.scalars(query)]
+    found = list(await session.scalars(query))
+    held = await _with_servers(session, [p.id for p in found])
+    return [_project_out(p, p.id in held) for p in found]
 
 
 @router.post("/projects", status_code=201)
@@ -156,17 +190,49 @@ async def create_project(
     project = await service.create_project(
         session, actor, body.slug, body.name, body.kind.value, body.repo
     )
-    return ProjectOut.model_validate(project)
+    return await _out(session, project)
 
 
 @router.get("/projects/{project_id}")
 async def get_project(scope: MemberReads) -> ProjectOut:
-    return ProjectOut.model_validate(scope.project)
+    return await _out(scope.session, scope.project)
 
 
 @router.post("/projects/{project_id}/archive")
 async def archive_project(scope: SuperadminWrites) -> ProjectOut:
-    return ProjectOut.model_validate(service.archive_project(scope))
+    return await _out(scope.session, service.archive_project(scope))
+
+
+@router.patch("/projects/{project_id}")
+async def change_project(body: ProjectChangeIn, scope: projects.Owns) -> ProjectOut:
+    """DM-235 (delivery 2a): the name; the short name and the repository
+    while the project has no server (``app.access.projects``)."""
+    changed = await projects.change(
+        scope, projects.ProjectChange(name=body.name, slug=body.slug, repo=body.repo)
+    )
+    return await _out(scope.session, changed)
+
+
+@router.delete("/projects/{project_id}", status_code=204)
+async def delete_project(body: ProjectDeleteIn, scope: projects.OwnsArchived) -> None:
+    """DM-235 (delivery 2a): the project deleted for good, archived or not,
+    while it has no server (``app.access.projects``)."""
+    await projects.remove(scope, body.confirm)
+
+
+@router.get("/audit")
+async def owner_audit(
+    actor: AsSuperadmin, session: Reader, project_id: uuid.UUID | None = None
+) -> list[AuditOut]:
+    """DM-235 (delivery 2a): the trail, the Panel's owner alone -- of a
+    project by its id, whether it is or was; with no id, the projects
+    deleted (``project.delete``): where the id of one gone is found."""
+    query = select(Audit).order_by(Audit.at)
+    if project_id is not None:
+        query = query.where(Audit.project_id == project_id)
+    else:
+        query = query.where(Audit.action == "project.delete")
+    return [AuditOut.model_validate(row) for row in await session.scalars(query)]
 
 
 @router.get("/projects/{project_id}/members")
@@ -230,8 +296,8 @@ async def revoke_invite(invite_id: uuid.UUID, scope: PeopleWrites) -> InviteOut:
 )
 async def accept_invite(body: AcceptIn, actor: AsAnyone, session: Writer) -> ProjectOut:
     membership = await service.accept_invite(session, actor, body.token)
-    project = await session.get(Project, membership.project_id)
-    return ProjectOut.model_validate(project)
+    project = await session.get_one(Project, membership.project_id)
+    return await _out(session, project)
 
 
 @router.get("/projects/{project_id}/audit")

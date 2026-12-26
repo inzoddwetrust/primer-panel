@@ -106,3 +106,20 @@ test('test_probe_DM_235_the_menu_is_one_line_on_a_phone', async ({ page }) => {
     expect(w).toBe(h)
   }
 })
+
+// DM-235, delivery 2a, item 5: the switches of MCP on the page of the admins
+// hold their 36 px -- the rule of the checkboxes made them circles of 20
+test('test_probe_DM_235_the_switches_hold_their_width', async ({ page }) => {
+  for (const width of [360, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await open(page, '/superadmin/admins', 'main h1')
+    const sizes = await page.evaluate(() =>
+      [...document.querySelectorAll('input.sw')].map((el) => {
+        const box = el.getBoundingClientRect()
+        return `${Math.round(box.width)}x${Math.round(box.height)}`
+      }),
+    )
+    expect(sizes.length, `${width}`).toBeGreaterThan(0)
+    for (const size of sizes) expect(size, `${width}`).toBe('36x20')
+  }
+})
